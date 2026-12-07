@@ -1,0 +1,12 @@
+# Só o necessário sobe para a Vercel. O APK em public/downloads/ sobe de propósito.
+.scratch/
+.kiro/
+docs/
+dados/
+test/
+android/
+scripts/
+*.db
+*.log
+.env
+.env.*

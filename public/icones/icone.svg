@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#1b1f3b"/>
+  <rect x="96" y="318" width="320" height="64" fill="#f2c14e" transform="rotate(-4 256 350)"/>
+  <rect x="150" y="128" width="212" height="150" rx="18" fill="none" stroke="#b3263e" stroke-width="18" stroke-dasharray="34 20"/>
+  <text x="256" y="252" text-anchor="middle" font-family="Arial Narrow, Roboto Condensed, Arial, sans-serif" font-weight="900" font-size="150" fill="#f6f1e7">G</text>
+</svg>

@@ -1,0 +1,30 @@
+# Tracker e arquivos de trabalho locais
+.scratch/
+.worktrees/
+
+# Ambientes, chaves e artefatos gerados
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.log
+node_modules/
+coverage/
+build/
+dist/
+
+# Editor e sistema
+.idea/
+.DS_Store
+
+# Dados locais do app, chave de assinatura e APK gerado
+dados/
+android/chave/
+public/downloads/
+*.keystore
+*.db
+*.db-wal
+*.db-shm
+.vercel/

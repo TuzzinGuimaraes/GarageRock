@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Garage Rock: mural para formar ou completar bandas e tocar presencialmente.">
+<meta name="theme-color" content="#1b1f3b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Garage Rock">
+<title>Garage Rock</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icones/apple-touch-icon.png">
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/js/app.js"></script>
+</head>
+<body>
+<a class="sr" href="#conteudo">Ir para o conteúdo</a>
+<header class="topo">
+  <div>
+    <a class="logo" href="/" data-link>Garage Rock</a>
+    <span id="acesso"></span>
+  </div>
+</header>
+<main id="conteudo" tabindex="-1">
+  <noscript><p class="vazio">Ative o JavaScript para usar o mural.</p></noscript>
+</main>
+<nav class="abas" aria-label="Navegação principal" hidden>
+  <div>
+    <a href="/" data-link data-aba="mural"><span class="icone" aria-hidden="true">▦</span><span>Mural</span></a>
+    <a href="/avisos" data-link data-aba="avisos"><span class="icone" aria-hidden="true">◉</span><span>Avisos</span><span class="contador" id="contador-avisos" hidden></span></a>
+    <a href="/conversas" data-link data-aba="conversas"><span class="icone" aria-hidden="true">✉</span><span>Conversas</span></a>
+    <a href="/meus-anuncios" data-link data-aba="meus"><span class="icone" aria-hidden="true">✎</span><span>Meus anúncios</span></a>
+  </div>
+</nav>
+<div id="aviso-app" role="status" aria-live="polite"></div>
+</body>
+</html>

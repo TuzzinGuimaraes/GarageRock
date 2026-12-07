@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Subagente: prompt curto",
+      "trigger": "PreToolUse",
+      "description": "Manter prompts de delegação em até 2000 caracteres, como no Medialist.",
+      "matcher": "orchestrate_subagent",
+      "action": {
+        "type": "command",
+        "command": "python3 -c 'import sys,json\nd=json.load(sys.stdin)\na=d.get(\"tool_input\") or d.get(\"toolInput\") or d.get(\"args\") or {}\nn=max([len(s.get(\"prompt_template\",\"\")) for s in a.get(\"stages\",[])] or [0])\nif n>2000:\n    sys.stderr.write(\"prompt_template com %d caracteres (limite 2000). Grave as instrucoes em .scratch/<feature>/instrucoes-NN.md e passe so o caminho.\" % n)\n    sys.exit(2)' "
+      }
+    }
+  ]
+}
