@@ -21,10 +21,12 @@ test('endereços malformados recebem 4xx e o servidor continua de pé', async ()
   assert.equal((await app.cliente().get('/api/anuncios')).status, 200);
 });
 
-test('/api/ping responde sem sessão', async () => {
+test('/api/ping e assetlinks respondem sem sessão', async () => {
   const r = await app.cliente().get('/api/ping');
   assert.equal(r.status, 200);
   assert.deepEqual(r.dados, { ok: true });
+  const links = (await app.cliente().get('/.well-known/assetlinks.json')).dados;
+  assert.equal(links[0].target.package_name, 'br.app.garagerock.twa');
 });
 
 test('Origin nula e corpo que não é objeto são recusados sem erro 500', async () => {
@@ -34,21 +36,23 @@ test('Origin nula e corpo que não é objeto são recusados sem erro 500', async
   assert.equal(r.status, 400);
 });
 
-test('notificações saem com a sessão: sair, trocar senha e suspensão encerram o push do aparelho', async () => {
+test('notificações saem com a sessão: sair e suspensão encerram o push do aparelho', async () => {
   const lia = await novaConta(app, { nome: 'Lia' });
   const rui = await novaConta(app, { nome: 'Rui' });
+  const admin = await novaConta(app, { nome: 'Admin' });
+  await app.db.executar("UPDATE usuarios SET papel = 'admin' WHERE id = ?", admin.id);
   const trio = await publicar(lia, anuncioMusico());
   const outroAparelho = app.cliente();
   await outroAparelho.post('/api/entrar', { email: lia.email, senha: 'senha-segura' });
-  await outroAparelho.post('/api/push/assinatura', { endpoint: 'https://push.exemplo/roubado', keys: { p256dh: 'p', auth: 'a' } });
+  await outroAparelho.post('/api/push/assinatura', { endpoint: 'https://push.exemplo/outro', keys: { p256dh: 'p', auth: 'a' } });
   await lia.post('/api/push/assinatura', { endpoint: 'https://push.exemplo/atual', keys: { p256dh: 'p', auth: 'a' } });
-  await lia.post('/api/conta/senha', { senhaAtual: 'senha-segura', novaSenha: 'nova-senha-1' });
   const endpoints = async () => (await app.db.todos('SELECT endpoint FROM push_assinaturas ORDER BY id')).map(x => x.endpoint);
+  await outroAparelho.post('/api/sair');
   assert.deepEqual(await endpoints(), ['https://push.exemplo/atual'], 'o aparelho desconectado deixa de receber');
   app.enviados.length = 0;
   await rui.post(`/api/anuncios/${trio.id}/interesse`, { vagas: [trio.vagasAbertas[0].id] });
   await app.aguardarPush();
   assert.deepEqual(app.enviados.map(e => e.endpoint), ['https://push.exemplo/atual']);
-  await lia.post('/api/sair');
-  assert.deepEqual(await endpoints(), []);
+  await admin.post(`/api/admin/usuarios/${lia.id}/suspender`);
+  assert.deepEqual(await endpoints(), [], 'suspensão encerra assinaturas');
 });

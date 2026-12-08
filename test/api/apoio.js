@@ -62,22 +62,21 @@ let seq = 0;
 export async function novaConta(app, dados = {}) {
   const c = app.cliente();
   const email = dados.email || `pessoa${++seq}@exemplo.com`;
-  const r = await c.post('/api/cadastro', { email, email2: email, senha: 'senha-segura', nome: dados.nome || `Pessoa ${seq}`,
-    instrumentos: dados.instrumentos || ['Voz'], maiorIdade: true });
+  const r = await c.post('/api/cadastro', {
+    email, email2: email, senha: 'senha-segura', senha2: 'senha-segura',
+    nome: dados.nome || `Pessoa ${seq}`,
+    instrumentos: dados.instrumentos || ['Voz'], maiorIdade: true
+  });
   if (r.status !== 200) throw new Error('cadastro falhou: ' + JSON.stringify(r.dados));
-  c.id = r.dados.usuario.id; c.email = email; c.codigo = r.dados.codigoRecuperacao;
+  c.id = r.dados.usuario.id; c.email = email;
   return c;
 }
 
 export const anuncioMusico = (extra = {}) => ({
-  tipo: 'musico', titulo: 'Trio de garagem', cidade: 'Recife', bairro: 'Boa Vista', estilos: ['Rock', 'Indie'],
+  titulo: 'Trio de garagem', estilos: ['Rock', 'Indie'],
   descricao: 'Já temos guitarra e baixo. Queremos compor músicas próprias.', objetivo: 'Repertório autoral', frequencia: 'Semanal',
   horarios: 'Sábados à tarde', referencias: [{ tipo: 'gravacao', url: 'https://exemplo.com/demo', titulo: 'Demo' }],
   vagas: ['Voz', 'Bateria'], formacao: [{ instrumento: 'Guitarra', nome: 'Lia' }, { instrumento: 'Baixo', nome: 'Caio' }], ...extra
-});
-export const anuncioBanda = (extra = {}) => ({
-  tipo: 'banda', titulo: 'Baterista procura maracatu', cidade: 'Olinda', estilos: ['Maracatu'],
-  descricao: 'Toco bateria há seis anos e quero tocar maracatu.', objetivo: 'Tocar no Carnaval', frequencia: 'Semanal', oferece: ['Bateria'], ...extra
 });
 
 export async function publicar(c, dados = anuncioMusico()) {

@@ -20,7 +20,7 @@ test('formação sem conta aparece para visitantes', async () => {
   assert.equal(d.integrantes[0].estado, undefined);
 });
 
-test('convite por link: aceite do convidado + confirmação do autor; depois o integrante retira', async () => {
+test('convite por link: aceite gera aviso ao autor + confirmação; depois o integrante retira', async () => {
   assert.equal((await ana.post(`/api/anuncios/${trio.id}/integrantes/${baixo.id}/convite`)).status, 403);
   const { token } = (await lia.post(`/api/anuncios/${trio.id}/integrantes/${baixo.id}/convite`)).dados;
   assert.equal((await caio.get('/api/convites/token-falso')).status, 404);
@@ -28,6 +28,9 @@ test('convite por link: aceite do convidado + confirmação do autor; depois o i
   assert.equal((await lia.post(`/api/convites/${token}/aceitar`, { aparecer: true })).status, 400, 'autor não aceita o próprio');
   assert.equal((await lia.post(`/api/anuncios/${trio.id}/integrantes/${baixo.id}/confirmar`)).status, 400, 'ainda sem aceite');
   assert.equal((await caio.post(`/api/convites/${token}/aceitar`, { aparecer: true })).status, 200);
+  const avisosLia = (await lia.get('/api/avisos')).dados;
+  assert.equal(avisosLia[0].tipo, 'convite');
+  assert.equal(avisosLia[0].anuncioId, trio.id);
   assert.equal((await ana.post(`/api/convites/${token}/aceitar`, { aparecer: true })).status, 404, 'convite de uso único');
   let d = (await ana.get('/api/anuncios/' + trio.id)).dados;
   assert.equal(d.integrantes[1].perfilId, undefined, 'sem confirmação do autor ainda não é vínculo');
@@ -42,4 +45,14 @@ test('convite por link: aceite do convidado + confirmação do autor; depois o i
   assert.equal((await ana.del('/api/vinculos/' + baixo.id)).status, 403);
   assert.equal((await caio.del('/api/vinculos/' + baixo.id)).status, 200);
   assert.equal((await lia.get('/api/anuncios/' + trio.id)).dados.integrantes[1].estado, 'sem-conta');
+});
+
+test('convite de anúncio removido pela moderação não pode ser aceito', async () => {
+  const admin = await novaConta(app, { nome: 'Admin' });
+  await app.db.executar("UPDATE usuarios SET papel = 'admin' WHERE id = ?", admin.id);
+  const outro = await publicar(lia);
+  const integ = outro.integrantes[0];
+  const { token } = (await lia.post(`/api/anuncios/${outro.id}/integrantes/${integ.id}/convite`)).dados;
+  await admin.post(`/api/admin/anuncios/${outro.id}/remover`);
+  assert.equal((await ana.post(`/api/convites/${token}/aceitar`, { aparecer: true })).status, 404);
 });

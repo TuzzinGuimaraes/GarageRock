@@ -57,7 +57,3 @@ Requer Docker. Gera `public/downloads/garage-rock.apk` (oferecido em `/instalar`
 ## iPhone
 
 Sem APK: Safari › Compartilhar › Adicionar à Tela de Início. Notificações exigem iOS 16.4+ com o app instalado. As instruções ficam em `/instalar`.
-
-## Recuperação de acesso
-
-Manual, pelo responsável, em `/admin`: confere e-mail + código de recuperação apresentados pela pessoa e gera uma senha temporária (uso único, 30 minutos). Sem senha nem código não há redefinição.

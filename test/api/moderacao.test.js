@@ -25,7 +25,6 @@ test('rotas de moderação recusam quem não é admin, no servidor', async () =>
     assert.equal((await c.get('/api/admin/denuncias')).status, 403);
     assert.equal((await c.post(`/api/admin/anuncios/${trio.id}/remover`)).status, 403);
     assert.equal((await c.post(`/api/admin/usuarios/${ana.id}/suspender`)).status, 403);
-    assert.equal((await c.post('/api/admin/recuperacao', { email: ana.email, codigo: ana.codigo })).status, 403);
   }
   assert.equal((await app.cliente().get('/api/admin/denuncias')).status, 401);
 });
