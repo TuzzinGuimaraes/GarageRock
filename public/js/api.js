@@ -31,10 +31,9 @@ export async function obterCatalogo() {
 }
 
 // Estado da sessão compartilhado pelas telas.
-export const sessao = { usuario: null, restrita: false };
+export const sessao = { usuario: null };
 export async function atualizarSessao() {
   const s = await api.get('/api/sessao');
   sessao.usuario = s.usuario;
-  sessao.restrita = s.restrita;
   return sessao;
 }

@@ -5,7 +5,7 @@ import { MOTIVOS_DENUNCIA } from './catalogo.js';
 import * as v from './validar.js';
 
 export function criarDenuncias({ db, agora, anuncios, contatos, perfis, contas }) {
-  const usuario = id => db.um('SELECT id, nome, instrumentos, cidade, descricao, experiencia, referencias, suspenso_em FROM usuarios WHERE id = ?', id);
+  const usuario = id => db.um('SELECT id, nome, instrumentos, descricao, experiencia, referencias, suspenso_em FROM usuarios WHERE id = ?', id);
 
   function exigirAdmin(ctx) {
     if (ctx?.usuario?.papel !== 'admin') throw proibido('Área restrita à moderação.');
@@ -15,13 +15,13 @@ export function criarDenuncias({ db, agora, anuncios, contatos, perfis, contas }
     if (tipo === 'perfil') {
       if (alvoId === ctx.usuario.id || !await perfis.podeVer(ctx, alvoId)) throw naoEncontrado('Perfil indisponível.');
       const u = await usuario(alvoId);
-      return { alvoUsuarioId: u.id, registro: { nome: u.nome, instrumentos: JSON.parse(u.instrumentos), cidade: u.cidade,
+      return { alvoUsuarioId: u.id, registro: { nome: u.nome, instrumentos: JSON.parse(u.instrumentos),
         descricao: u.descricao, experiencia: u.experiencia, referencias: JSON.parse(u.referencias) } };
     }
     if (tipo === 'anuncio') {
       const d = await anuncios.detalhe(ctx, alvoId, { temContato: await contatos.temContatoCom(ctx, alvoId) });
       exigir(!d.souAutor, 'Você não pode denunciar o próprio anúncio.');
-      return { alvoUsuarioId: d.autor.id, registro: { titulo: d.titulo, tipo: d.tipo, cidade: d.cidade, descricao: d.descricao,
+      return { alvoUsuarioId: d.autor.id, registro: { titulo: d.titulo, descricao: d.descricao,
         objetivo: d.objetivo, referencias: d.referencias, autor: { id: d.autor.id, nome: d.autor.nome } } };
     }
     const m = await db.um('SELECT * FROM mensagens WHERE id = ?', alvoId);
@@ -59,23 +59,36 @@ export function criarDenuncias({ db, agora, anuncios, contatos, perfis, contas }
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, ctx.usuario.id, tipo, alvoId, alvoUsuarioId, d.motivo, detalhe, JSON.stringify(registro), agora());
     },
 
+    // Sem N+1: carrega usuários, anúncios e contagens em lote.
     async fila(ctx, estado = 'aberta') {
       exigirAdmin(ctx);
       exigir(estado === 'aberta' || estado === 'resolvida', 'Estado inválido.');
-      const r = [];
-      for (const x of await db.todos('SELECT * FROM denuncias WHERE estado = ? ORDER BY id DESC LIMIT 200', estado)) {
-        const alvo = x.alvo_usuario_id ? await usuario(x.alvo_usuario_id) : null;
-        const anuncio = x.alvo_tipo === 'anuncio' ? await db.um('SELECT removido_em FROM anuncios WHERE id = ?', x.alvo_id) : null;
-        r.push({
+      const linhas = await db.todos('SELECT * FROM denuncias WHERE estado = ? ORDER BY id DESC LIMIT 200', estado);
+      if (!linhas.length) return [];
+      const userIds = [...new Set(linhas.flatMap(x => [x.denunciante_id, x.alvo_usuario_id].filter(Boolean)))];
+      const anuncioIds = [...new Set(linhas.filter(x => x.alvo_tipo === 'anuncio').map(x => x.alvo_id))];
+      const alvoIds = [...new Set(linhas.map(x => x.alvo_usuario_id).filter(Boolean))];
+      const [usuarios, anunciosLista, contagens] = await Promise.all([
+        db.todos('SELECT id, nome, suspenso_em FROM usuarios WHERE id = ANY(?::bigint[])', userIds),
+        anuncioIds.length ? db.todos('SELECT id, removido_em FROM anuncios WHERE id = ANY(?::bigint[])', anuncioIds) : [],
+        alvoIds.length ? db.todos('SELECT alvo_usuario_id, COUNT(*) AS n FROM denuncias WHERE alvo_usuario_id = ANY(?::bigint[]) GROUP BY alvo_usuario_id', alvoIds) : []
+      ]);
+      const userPor = new Map(usuarios.map(u => [u.id, u]));
+      const anuncioPor = new Map(anunciosLista.map(a => [a.id, a]));
+      const totalPor = new Map(contagens.map(c => [c.alvo_usuario_id, c.n]));
+      return linhas.map(x => {
+        const alvo = x.alvo_usuario_id ? userPor.get(x.alvo_usuario_id) : null;
+        const anuncio = x.alvo_tipo === 'anuncio' ? anuncioPor.get(x.alvo_id) : null;
+        const total = x.alvo_usuario_id ? (totalPor.get(x.alvo_usuario_id) || 0) : 0;
+        return {
           id: x.id, alvoTipo: x.alvo_tipo, alvoId: x.alvo_id, motivo: MOTIVOS_DENUNCIA[x.motivo], detalhe: x.detalhe,
           registro: JSON.parse(x.registro), criadaEm: x.criada_em, estado: x.estado, resolucao: x.resolucao,
-          denunciante: (await usuario(x.denunciante_id)).nome,
+          denunciante: userPor.get(x.denunciante_id)?.nome || 'Conta',
           alvoUsuario: alvo ? { id: alvo.id, nome: alvo.nome, suspenso: Boolean(alvo.suspenso_em) } : null,
           anuncioRemovido: anuncio ? Boolean(anuncio.removido_em) : undefined,
-          outrasDenuncias: x.alvo_usuario_id ? (await db.um('SELECT COUNT(*) AS n FROM denuncias WHERE alvo_usuario_id = ? AND id <> ?', x.alvo_usuario_id, x.id)).n : 0
-        });
-      }
-      return r;
+          outrasDenuncias: Math.max(0, total - 1)
+        };
+      });
     },
 
     async resolver(ctx, id, resolucao) {

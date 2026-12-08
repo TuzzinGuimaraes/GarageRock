@@ -1,4 +1,4 @@
-// Casca da SPA: roteador por History API, cabeçalho, abas, contador de avisos e service worker.
+// Casca da SPA: roteador por History API, cabeçalho, abas, contadores e service worker.
 import { h, avatar, avisar } from './dom.js';
 import { api, sessao, atualizarSessao, ErroApi } from './api.js';
 import { telaMural } from './telas/mural.js';
@@ -8,7 +8,7 @@ import { telaMeus, telaGerir } from './telas/meus.js';
 import { telaAvisos } from './telas/avisos.js';
 import { telaConversas, telaConversa } from './telas/conversas.js';
 import { telaMeuPerfil, telaPerfil, telaEditarPerfil } from './telas/perfil.js';
-import { telaEntrar, telaCadastro, telaPerdiAcesso, telaNovaSenha, telaConta } from './telas/conta.js';
+import { telaEntrar, telaCadastro, telaConta } from './telas/conta.js';
 import { telaConvite } from './telas/convite.js';
 import { telaAdmin } from './telas/admin.js';
 import { telaInstalar } from './telas/instalar.js';
@@ -30,8 +30,6 @@ const rotas = [
   ['/conta', telaConta, LOGADO, null],
   ['/entrar', telaEntrar, false, null],
   ['/cadastro', telaCadastro, false, null],
-  ['/perdi-acesso', telaPerdiAcesso, false, null],
-  ['/nova-senha', telaNovaSenha, false, null],
   ['/convite/:token', telaConvite, LOGADO, null],
   ['/instalar', telaInstalar, false, null],
   ['/admin', telaAdmin, LOGADO, null]
@@ -58,11 +56,14 @@ async function desenhar() {
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   const minha = ++geracao;
   const url = new URL(location.href);
-  if (sessao.restrita && url.pathname !== '/nova-senha') return ir('/nova-senha', { substituir: true });
   let alvo = null, params = {};
-  for (const r of rotas) {
-    const m = r.re.exec(url.pathname);
-    if (m) { alvo = r; r.nomes.forEach((n, i) => { params[n] = decodeURIComponent(m[i + 1]); }); break; }
+  try {
+    for (const r of rotas) {
+      const m = r.re.exec(url.pathname);
+      if (m) { alvo = r; r.nomes.forEach((n, i) => { params[n] = decodeURIComponent(m[i + 1]); }); break; }
+    }
+  } catch {
+    alvo = null;
   }
   marcarAba(alvo?.aba);
   if (!alvo) return mostrar([h('h1', { tabindex: -1, 'data-foco': '' }, 'Página não encontrada'), h('a', { href: '/', 'data-link': '' }, 'Voltar ao mural')]);
@@ -72,8 +73,10 @@ async function desenhar() {
     if (minha === geracao) mostrar(conteudo);
   } catch (e) {
     if (minha !== geracao) return;
-    if (e instanceof ErroApi && e.status === 401) { await atualizarSessao(); atualizarAcesso(); return ir('/entrar?volta=' + encodeURIComponent(url.pathname), { substituir: true }); }
-    if (e instanceof ErroApi && e.codigo === 'trocar-senha') { sessao.restrita = true; return ir('/nova-senha', { substituir: true }); }
+    if (e instanceof ErroApi && e.status === 401) {
+      await atualizarSessao(); atualizarAcesso();
+      return ir('/entrar?volta=' + encodeURIComponent(url.pathname + url.search), { substituir: true });
+    }
     mostrar([h('div', { class: 'cabecalho' }, h('h1', { tabindex: -1, 'data-foco': '' }, e.status === 404 ? 'Não encontrado' : 'Algo deu errado')),
       h('p', { class: 'dica' }, e.message), h('a', { href: '/', 'data-link': '' }, 'Voltar ao mural')]);
   }
@@ -96,19 +99,29 @@ function marcarAba(aba) {
 export function atualizarAcesso() {
   const alvo = document.getElementById('acesso');
   const u = sessao.usuario;
-  alvo.replaceChildren(u && !sessao.restrita
+  alvo.replaceChildren(u
     ? h('a', { class: 'botao-topo', href: '/perfil', 'data-link': '', 'aria-label': `Meu perfil (${u.nome})` }, avatar(u), h('span', { 'aria-hidden': 'true' }, 'Meu perfil'))
     : h('a', { class: 'botao-topo sem-avatar', href: '/entrar', 'data-link': '' }, 'Entrar'));
   atualizarContador();
 }
 
+function atualizarBadge(id, qtd) {
+  const n = document.getElementById(id);
+  if (!n) return;
+  n.hidden = !qtd;
+  if (qtd) n.replaceChildren(String(qtd > 99 ? '99+' : qtd), h('span', { class: 'sr' }, ' não lidos'));
+}
+
 export async function atualizarContador() {
-  const n = document.getElementById('contador-avisos');
-  if (!sessao.usuario || sessao.restrita) { n.hidden = true; return; }
+  if (!sessao.usuario) {
+    atualizarBadge('contador-avisos', 0);
+    atualizarBadge('contador-conversas', 0);
+    return;
+  }
   try {
-    const { naoLidos } = await api.get('/api/avisos/contagem');
-    n.hidden = !naoLidos;
-    n.replaceChildren(String(naoLidos), h('span', { class: 'sr' }, ' não lidos'));
+    const { naoLidos, conversasNaoLidas } = await api.get('/api/avisos/contagem');
+    atualizarBadge('contador-avisos', naoLidos);
+    atualizarBadge('contador-conversas', conversasNaoLidas);
   } catch { /* sem rede: mantém o último valor */ }
 }
 

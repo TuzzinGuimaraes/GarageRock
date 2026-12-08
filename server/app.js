@@ -22,10 +22,11 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 's
 const LIMITE_CORPO = 1024 * 1024;
 
 export function criarApp({ db, config, agora = Date.now, push, limites: maximos = {}, aoFundo = p => p.catch(e => console.error('tarefa em segundo plano falhou', e)) }) {
+  const notificar = (id, carga) => aoFundo(push.notificar(id, carga));
   const contas = criarContas({ db, agora });
-  const anuncios = criarAnuncios({ db, agora });
-  const contatos = criarContatos({ db, agora, anuncios, notificar: (id, carga) => aoFundo(push.notificar(id, carga)) });
-  const perfis = criarPerfis({ db, anuncios, contatos });
+  const anuncios = criarAnuncios({ db, agora, notificar });
+  const contatos = criarContatos({ db, agora, anuncios, notificar });
+  const perfis = criarPerfis({ db, agora, anuncios, contatos });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
   const pasta = path.join(config.raiz, 'public');
   const limitar = (chave, max) => contas.limitar(chave, max);
@@ -39,12 +40,8 @@ export function criarApp({ db, config, agora = Date.now, push, limites: maximos 
   };
   const logado = { auth: true };
 
-  rota('GET', '/api/sessao', ({ ctxBruto }) => ({
-    usuario: ctxBruto ? usuarioPublico(ctxBruto.usuario) : null,
-    restrita: Boolean(ctxBruto?.sessao.restrita)
-  }));
+  rota('GET', '/api/sessao', ({ ctx }) => ({ usuario: ctx ? usuarioPublico(ctx.usuario) : null }));
   rota('GET', '/api/catalogo', () => ({ instrumentos: INSTRUMENTOS, estilos: ESTILOS, motivos: MOTIVOS_DENUNCIA }));
-  rota('GET', '/api/distribuicao', () => ({ suporte: config.emailSuporte }));
   // Monitor externo (UptimeRobot): não toca no banco, para não manter a Neon acordada.
   rota('GET', '/api/ping', () => ({ ok: true }));
   rota('GET', '/api/assetlinks', ({ res }) => assetlinks(res));
@@ -53,37 +50,29 @@ export function criarApp({ db, config, agora = Date.now, push, limites: maximos 
     await limitar('cadastro:' + ip, maximos.cadastro ?? 20);
     const r = await contas.cadastrar(corpo);
     definirCookie(res, r.token);
-    return { usuario: r.usuario, codigoRecuperacao: r.codigo };
+    return { usuario: r.usuario };
   });
   rota('POST', '/api/entrar', async ({ corpo, ip, res }) => {
     await limitar('entrar:' + ip + ':' + String(corpo?.email ?? '').toLowerCase(), maximos.entrar ?? 10);
     const r = await contas.entrar(corpo);
-    definirCookie(res, r.token, r.restrita);
-    return { usuario: r.usuario, restrita: r.restrita };
+    definirCookie(res, r.token);
+    return { usuario: r.usuario };
   });
   rota('POST', '/api/sair', async ({ token, res }) => { await contas.sair(token); limparCookie(res); return { ok: true }; });
-  rota('POST', '/api/senha/nova', async ({ ctxBruto, corpo, token, res }) => {
-    if (!ctxBruto) throw naoAutenticado();
-    const codigoRecuperacao = await contas.definirNovaSenha(ctxBruto, corpo?.senha);
-    definirCookie(res, token); // a sessão deixa de ser restrita e passa a durar o prazo normal
-    return { codigoRecuperacao };
-  });
-  rota('POST', '/api/conta/senha', async ({ ctx, corpo }) => { await contas.trocarSenha(ctx, corpo?.senhaAtual, corpo?.novaSenha); return { ok: true }; }, logado);
-  rota('POST', '/api/conta/codigo', async ({ ctx, corpo }) => ({ codigoRecuperacao: await contas.novoCodigo(ctx, corpo?.senhaAtual) }), logado);
 
   rota('GET', '/api/perfil', ({ ctx }) => perfis.meu(ctx), logado);
   rota('PUT', '/api/perfil', async ({ ctx, corpo }) => { await perfis.editar(ctx, corpo); return perfis.meu(ctx); }, logado);
   rota('PUT', '/api/perfil/foto', async ({ ctx, corpo }) => { await perfis.definirFoto(ctx, corpo?.foto); return { ok: true }; }, logado);
   rota('DELETE', '/api/perfil/foto', async ({ ctx }) => { await perfis.removerFoto(ctx); return { ok: true }; }, logado);
   rota('GET', '/api/perfis/:id', ({ ctx, p }) => perfis.ver(ctx, p.id), logado);
-  rota('GET', '/api/perfis/:id/foto', async ({ ctx, p, res }) => {
+  rota('GET', '/api/perfis/:id/foto', async ({ ctx, p, q, res }) => {
     const f = await perfis.foto(ctx, p.id);
-    res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': 'private, max-age=300', 'Content-Length': f.bytes.length });
+    const cache = q.get('v') ? 'private, max-age=86400' : 'private, no-cache';
+    res.writeHead(200, { 'Content-Type': f.tipo, 'Cache-Control': cache, 'Content-Length': f.bytes.length });
     res.end(f.bytes);
   }, logado);
 
-  rota('GET', '/api/anuncios', ({ q }) => anuncios.buscar({ cidade: q.get('cidade'), tipo: q.get('tipo'), instrumento: q.get('instrumento'), estilo: q.get('estilo') }));
-  rota('GET', '/api/cidades', () => anuncios.cidades());
+  rota('GET', '/api/anuncios', ({ q }) => anuncios.buscar({ instrumento: q.get('instrumento'), estilo: q.get('estilo') }));
   rota('POST', '/api/anuncios', ({ ctx, corpo }) => anuncios.publicar(ctx, corpo), logado);
   rota('GET', '/api/anuncios/:id', async ({ ctx, p }) => {
     const d = await anuncios.detalhe(ctx, p.id, { temContato: await contatos.temContatoCom(ctx, Number(p.id)) });
@@ -96,7 +85,7 @@ export function criarApp({ db, config, agora = Date.now, push, limites: maximos 
   rota('POST', '/api/anuncios/:id/pausa', async ({ ctx, p, corpo }) => { await anuncios.pausar(ctx, p.id, corpo?.pausado); return { ok: true }; }, logado);
   rota('POST', '/api/anuncios/:id/confirmar', async ({ ctx, p }) => { await anuncios.confirmar(ctx, p.id); return { ok: true }; }, logado);
   rota('GET', '/api/anuncios/:id/interessados', ({ ctx, p }) => contatos.interessados(ctx, p.id), logado);
-  rota('POST', '/api/anuncios/:id/interesse', ({ ctx, p, corpo }) => contatos.demonstrarInteresse(ctx, p.id, corpo?.vagas), logado);
+  rota('POST', '/api/anuncios/:id/interesse', ({ ctx, p, corpo }) => contatos.demonstrarInteresse(ctx, p.id, corpo), logado);
   rota('DELETE', '/api/anuncios/:id/interesse', async ({ ctx, p }) => { await contatos.retirarInteresse(ctx, p.id); return { ok: true }; }, logado);
   rota('POST', '/api/anuncios/:id/integrantes', async ({ ctx, p, corpo }) => { await anuncios.adicionarIntegrante(ctx, p.id, corpo); return { ok: true }; }, logado);
   rota('DELETE', '/api/anuncios/:id/integrantes/:i', async ({ ctx, p }) => { await anuncios.removerIntegrante(ctx, p.id, p.i); return { ok: true }; }, logado);
@@ -111,10 +100,12 @@ export function criarApp({ db, config, agora = Date.now, push, limites: maximos 
   rota('GET', '/api/conversas', ({ ctx }) => contatos.conversas(ctx), logado);
   rota('GET', '/api/conversas/:id', ({ ctx, p }) => contatos.conversa(ctx, p.id), logado);
   rota('POST', '/api/conversas/:id/mensagens', ({ ctx, p, corpo }) => contatos.enviarMensagem(ctx, p.id, corpo?.texto), logado);
+  rota('POST', '/api/conversas/:id/decisao', ({ ctx, p, corpo }) => contatos.decidir(ctx, p.id, corpo?.decisao), logado);
+  rota('POST', '/api/conversas/:id/lida', async ({ ctx, p }) => { await contatos.marcarConversaLida(ctx, p.id); return { ok: true }; }, logado);
   rota('POST', '/api/conversas/:id/encerrar', async ({ ctx, p }) => { await contatos.encerrar(ctx, p.id); return { ok: true }; }, logado);
   rota('POST', '/api/conversas/:id/reabrir', async ({ ctx, p }) => { await contatos.reabrir(ctx, p.id); return { ok: true }; }, logado);
   rota('GET', '/api/avisos', ({ ctx }) => contatos.avisos(ctx), logado);
-  rota('GET', '/api/avisos/contagem', async ({ ctx }) => ({ naoLidos: await contatos.naoLidos(ctx) }), logado);
+  rota('GET', '/api/avisos/contagem', ({ ctx }) => contatos.contagens(ctx), logado);
   rota('POST', '/api/avisos/lidos', async ({ ctx, corpo }) => { await contatos.marcarLidos(ctx, corpo || {}); return { ok: true }; }, logado);
   rota('GET', '/api/bloqueios', ({ ctx }) => contatos.bloqueados(ctx), logado);
   rota('POST', '/api/bloqueios', async ({ ctx, corpo }) => { await contatos.bloquear(ctx, corpo?.usuarioId); return { ok: true }; }, logado);
@@ -131,18 +122,13 @@ export function criarApp({ db, config, agora = Date.now, push, limites: maximos 
   rota('POST', '/api/admin/anuncios/:id/remover', async ({ ctx, p }) => { await denuncias.removerAnuncio(ctx, p.id); return { ok: true }; }, logado);
   rota('POST', '/api/admin/usuarios/:id/suspender', async ({ ctx, p }) => { await denuncias.suspender(ctx, p.id); return { ok: true }; }, logado);
   rota('POST', '/api/admin/usuarios/:id/reativar', async ({ ctx, p }) => { await denuncias.reativar(ctx, p.id); return { ok: true }; }, logado);
-  rota('POST', '/api/admin/recuperacao', async ({ ctx, corpo }) => {
-    denuncias.exigirAdmin(ctx);
-    await limitar('recuperacao:' + ctx.usuario.id, 30);
-    return contas.recuperacaoManual(corpo?.email, corpo?.codigo);
-  }, logado);
 
   // ---------------- infraestrutura HTTP ----------------
   function seguro(req) {
     return config.cookieSeguro || (config.confiarProxy && req.headers['x-forwarded-proto'] === 'https');
   }
-  function definirCookie(res, token, restrita = false) {
-    const idade = Math.floor((restrita ? 30 * 60_000 : DURACAO_SESSAO) / 1000);
+  function definirCookie(res, token) {
+    const idade = Math.floor(DURACAO_SESSAO / 1000);
     res.setHeader('Set-Cookie', `sessao=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${idade}${seguro(res.req) ? '; Secure' : ''}`);
   }
   function limparCookie(res) {
@@ -196,13 +182,10 @@ export function criarApp({ db, config, agora = Date.now, push, limites: maximos 
       corpo = await lerCorpo(req);
     }
     const token = lerCookie(req);
-    const ctxBruto = await contas.sessao(token);
-    // Sessão restrita (senha temporária) só pode definir a nova senha.
-    const ctx = ctxBruto && !ctxBruto.sessao.restrita ? ctxBruto : null;
-    if (casou.auth && !ctx) throw ctxBruto ? new ErroHttp(403, 'Defina uma nova senha para continuar.', 'trocar-senha') : naoAutenticado();
-    // Atrás do proxy, vale o último endereço de X-Forwarded-For (o que o proxy acrescentou); os anteriores vêm do cliente.
+    const ctx = await contas.sessao(token);
+    if (casou.auth && !ctx) throw naoAutenticado();
     const ip = config.confiarProxy ? (req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress : req.socket.remoteAddress;
-    const r = await casou.fn({ req, res, p, q: url.searchParams, corpo, ctx, ctxBruto, token, ip });
+    const r = await casou.fn({ req, res, p, q: url.searchParams, corpo, ctx, token, ip });
     if (!res.headersSent) enviarJson(res, 200, r ?? { ok: true });
   }
 

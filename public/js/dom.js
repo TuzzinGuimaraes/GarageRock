@@ -29,14 +29,31 @@ export function tempo(ms) {
 
 export const data = ms => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
-export const tipoTexto = t => t === 'musico' ? 'Procuro músico' : 'Procuro banda';
-export const fita = tipo => h('span', { class: 'fita ' + tipo }, tipoTexto(tipo));
-export const local = a => a.bairro ? `${a.cidade} (${a.bairro})` : a.cidade;
+export function ehAppInstalado() {
+  return matchMedia('(display-mode: standalone)').matches ||
+    navigator.standalone === true ||
+    document.referrer.startsWith('android-app://');
+}
+
+const ESTADOS_CANDIDATURA = {
+  pendente: ['●', 'Em análise'],
+  aprovado: ['✓', 'Aprovado'],
+  recusado: ['✕', 'Não selecionado'],
+  retirado: ['↩', 'Candidatura retirada'],
+  'vaga-fechada': ['○', 'Vaga preenchida'],
+  encerrado: ['○', 'Contato encerrado']
+};
+
+export function seloCandidatura(estado) {
+  const info = ESTADOS_CANDIDATURA[estado] || ESTADOS_CANDIDATURA.pendente;
+  return h('span', { class: 'selo-status ' + estado }, h('span', { 'aria-hidden': 'true' }, info[0] + ' '), info[1]);
+}
 
 export function avatar(pessoa, tamanho = '') {
   const inicial = (pessoa?.nome || '?').trim()[0]?.toUpperCase() || '?';
+  const v = pessoa?.fotoVersao ? `?v=${pessoa.fotoVersao}` : '';
   return h('span', { class: 'avatar ' + tamanho, 'aria-hidden': 'true' },
-    pessoa?.temFoto ? h('img', { src: `/api/perfis/${pessoa.id}/foto`, alt: '' }) : inicial);
+    pessoa?.temFoto ? h('img', { src: `/api/perfis/${pessoa.id}/foto${v}`, alt: '' }) : inicial);
 }
 
 export function cabecalho(titulo, ...extras) {
@@ -56,17 +73,55 @@ export function avisar(texto, erro = false) {
   temporizador = setTimeout(() => { n.textContent = ''; }, 6000);
 }
 
-// Folha inferior acessível baseada em <dialog>. Devolve uma função para fechar.
-export function folha(titulo, conteudo, { aoFechar } = {}) {
+// Folha inferior acessível baseada em <dialog>, com botão Fechar e área de fundo clicável.
+export function folha(titulo, conteudo, { aoFechar, compacta = false } = {}) {
   const id = 'folha-' + Math.random().toString(36).slice(2);
-  const d = h('dialog', { 'aria-labelledby': id },
-    h('div', { class: 'folha' }, h('h2', { id, class: 'condensada' }, titulo), conteudo));
-  const fechar = () => { d.close(); };
+  let fechar;
+  const d = h('dialog', { class: compacta ? 'compacta' : '', 'aria-labelledby': id },
+    h('div', { class: 'folha' },
+      h('div', { class: 'folha-topo' },
+        h('h2', { id, class: 'condensada' }, titulo),
+        h('button', { type: 'button', class: 'fechar-folha', 'aria-label': 'Fechar', onclick: () => fechar() }, '✕')),
+      conteudo));
+  fechar = () => { if (d.open) d.close(); };
   d.addEventListener('close', () => { d.remove(); aoFechar?.(); });
   d.addEventListener('click', e => { if (e.target === d) fechar(); });
   document.body.append(d);
   d.showModal();
   return fechar;
+}
+
+export function confirmarFolha({ titulo, mensagem, textoConfirmar = 'Confirmar', perigo = false }) {
+  return new Promise(resolve => {
+    let decidido = false;
+    let fechar;
+    fechar = folha(titulo, [
+      h('p', {}, mensagem),
+      h('div', { class: 'pilha' },
+        h('button', { type: 'button', class: perigo ? 'perigo' : 'primario', onclick: () => { decidido = true; fechar(); resolve(true); } }, textoConfirmar),
+        h('button', { type: 'button', class: 'secundario', onclick: () => { decidido = true; fechar(); resolve(false); } }, 'Cancelar'))
+    ], { compacta: true, aoFechar: () => { if (!decidido) resolve(false); } });
+  });
+}
+
+export function pedirTextoFolha({ titulo, mensagem, rotulo = 'Texto', inicial = '', textoConfirmar = 'Salvar', max = 300 }) {
+  return new Promise(resolve => {
+    let decidido = false;
+    let fechar;
+    const campo = h('input', { type: 'text', value: inicial, maxlength: max, required: true });
+    const form = h('form', { class: 'pilha', onsubmit: e => {
+      e.preventDefault();
+      const v = campo.value.trim();
+      if (!v) return;
+      decidido = true; fechar(); resolve(v);
+    } },
+      mensagem ? h('p', { class: 'dica' }, mensagem) : null,
+      h('label', { class: 'campo' }, h('span', { class: 'rotulo' }, rotulo), campo),
+      h('button', { type: 'submit', class: 'primario' }, textoConfirmar),
+      h('button', { type: 'button', class: 'secundario', onclick: () => { decidido = true; fechar(); resolve(null); } }, 'Cancelar'));
+    fechar = folha(titulo, form, { compacta: true, aoFechar: () => { if (!decidido) resolve(null); } });
+    campo.focus();
+  });
 }
 
 export function erroDe(e) {

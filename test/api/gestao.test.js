@@ -27,11 +27,12 @@ test('fechar uma de duas: o anúncio continua só com a outra; o interesse naque
   assert.deepEqual((await rui.get('/api/conversas/' + contatoId)).dados.ativos, ['Bateria']);
 });
 
-test('fechar a última tira do mural; a conversa continua disponível', async () => {
+test('fechar a última tira do mural; a conversa continua e candidato vê estado vaga-fechada', async () => {
   await lia.patch(`/api/anuncios/${trio.id}/vagas/${id('Bateria')}`, { aberta: false });
   assert.equal(await noMural(), false);
   const conv = (await rui.get('/api/conversas/' + contatoId)).dados;
   assert.equal(conv.eventos.filter(e => e.tipo === 'mensagem').length, 1);
+  assert.equal(conv.estadoCandidatura, 'vaga-fechada');
   assert.equal((await rui.get('/api/anuncios/' + trio.id)).status, 200, 'quem tem contato ainda abre o detalhe');
   assert.equal((await app.cliente().get('/api/anuncios/' + trio.id)).status, 404);
   assert.equal((await lia.get('/api/meus-anuncios')).dados[0].estado, 'sem-vagas');
@@ -59,7 +60,7 @@ test('pausar e retomar não reabrem vagas fechadas', async () => {
   assert.deepEqual(await vagasNoMural(), ['Voz']);
 });
 
-test('30 dias sem atualizar pedem confirmação; sem ela em 7 dias sai do mural até reativar', async () => {
+test('30 dias sem atualizar pedem confirmação; pausado não pede; sem ela em 7 dias sai do mural até reativar', async () => {
   app.avancar(29);
   assert.equal((await lia.get('/api/meus-anuncios')).dados[0].confirmar, false);
   app.avancar(1.5);
@@ -67,6 +68,9 @@ test('30 dias sem atualizar pedem confirmação; sem ela em 7 dias sai do mural 
   assert.equal(meu.confirmar, true);
   assert.equal(meu.estado, 'no-mural');
   assert.equal(await noMural(), true);
+  await lia.post(`/api/anuncios/${trio.id}/pausa`, { pausado: true });
+  assert.equal((await lia.get('/api/meus-anuncios')).dados[0].confirmar, false, 'anúncio pausado não pede confirmação');
+  await lia.post(`/api/anuncios/${trio.id}/pausa`, { pausado: false });
   app.avancar(7);
   assert.equal((await lia.get('/api/meus-anuncios')).dados[0].estado, 'expirado');
   assert.equal(await noMural(), false);

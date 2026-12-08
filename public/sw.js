@@ -1,8 +1,8 @@
 // Service worker: casca do app em cache (abre rápido e sem rede) e notificações push.
 // A API nunca é servida do cache: dados sempre vêm do servidor.
-const VERSAO = 'garage-rock-v1';
+const VERSAO = 'garage-rock-v2';
 const CASCA = [
-  '/', '/styles.css', '/manifest.webmanifest', '/icones/icone.svg', '/icones/icone-192.png',
+  '/', '/styles.css', '/manifest.webmanifest', '/icones/icone.svg', '/icones/icone-192.png', '/icones/badge-96.png',
   '/js/app.js', '/js/api.js', '/js/dom.js', '/js/notificacoes.js', '/js/denuncia.js',
   '/js/telas/mural.js', '/js/telas/anuncio.js', '/js/telas/publicar.js', '/js/telas/meus.js', '/js/telas/avisos.js',
   '/js/telas/conversas.js', '/js/telas/perfil.js', '/js/telas/conta.js', '/js/telas/convite.js', '/js/telas/admin.js', '/js/telas/instalar.js'
@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok && (navegacao || CASCA.includes(url.pathname))) {
       const copia = r.clone();
-      caches.open(VERSAO).then(c => c.put(navegacao ? '/' : e.request, copia));
+      e.waitUntil(caches.open(VERSAO).then(c => c.put(navegacao ? '/' : e.request, copia)));
     }
     return r;
   }).catch(async () => (await caches.match(navegacao ? '/' : e.request)) || Response.error()));
@@ -34,8 +34,12 @@ self.addEventListener('push', e => {
   let dados = {};
   try { dados = e.data?.json() ?? {}; } catch { dados = { titulo: 'Garage Rock', corpo: e.data?.text() }; }
   e.waitUntil(self.registration.showNotification(dados.titulo || 'Garage Rock', {
-    body: dados.corpo || '', icon: '/icones/icone-192.png', badge: '/icones/icone-192.png',
-    data: { url: typeof dados.url === 'string' && dados.url.startsWith('/') ? dados.url : '/avisos' }, tag: dados.url || 'garage-rock'
+    body: dados.corpo || '',
+    icon: '/icones/icone-192.png',
+    badge: '/icones/badge-96.png',
+    renotify: true,
+    data: { url: typeof dados.url === 'string' && dados.url.startsWith('/') ? dados.url : '/avisos' },
+    tag: dados.url || 'garage-rock'
   }));
 });
 
