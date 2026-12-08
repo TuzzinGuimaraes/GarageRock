@@ -1,7 +1,14 @@
 // Site do projeto: o mesmo link funciona sem instalar; APK oficial para Android e PWA no iPhone.
-import { h, cabecalho } from '../dom.js';
+import { h, cabecalho, ehAppInstalado } from '../dom.js';
 
 export async function telaInstalar() {
+  if (ehAppInstalado()) {
+    return [
+      cabecalho('Aplicativo instalado'),
+      h('p', {}, 'Você já está usando o Garage Rock instalado neste celular.'),
+      h('a', { href: '/', 'data-link': '', class: 'secundario espaco' }, 'Voltar ao mural')
+    ];
+  }
   // O APK é um arquivo estático: existe se o servidor (ou a CDN) responder a ele.
   const apk = await fetch('/downloads/garage-rock.apk', { method: 'HEAD' }).then(r => r.ok && !(r.headers.get('content-type') || '').includes('text/html')).catch(() => false);
   return [
@@ -21,7 +28,6 @@ export async function telaInstalar() {
       h('li', {}, 'Abra este site no Safari.'),
       h('li', {}, 'Toque em Compartilhar (quadrado com seta para cima).'),
       h('li', {}, 'Escolha Adicionar à Tela de Início e confirme.'),
-      h('li', {}, 'Abra o Garage Rock pelo ícone. As notificações funcionam a partir do iOS 16.4, depois de instalar.')),
-    h('p', { class: 'dica' }, 'Problemas para entrar? Veja ', h('a', { href: '/perdi-acesso', 'data-link': '' }, 'Perdi o acesso'), '.')
+      h('li', {}, 'Abra o Garage Rock pelo ícone. As notificações funcionam a partir do iOS 16.4, depois de instalar.'))
   ];
 }
