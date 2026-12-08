@@ -1,29 +1,53 @@
 {
   "name": "garage-rock",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Garage Rock: mural para formar ou completar bandas presenciais (piloto).",
+  "description": "Garage Rock: mural para formar ou completar bandas presenciais.",
   "type": "module",
   "engines": {
     "node": "24.x"
   },
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node --watch server/index.js",
-    "test": "node --test --test-concurrency=1 test/api/*.test.js",
-    "test:e2e": "node --test --test-concurrency=1 test/e2e/*.test.js",
-    "admin": "node server/cli.js",
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "tsx watch server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "start": "tsx server/index.ts",
+    "test": "tsx --test --test-concurrency=1 test/api/*.test.ts",
+    "test:e2e": "tsx --test --test-concurrency=1 test/e2e/*.test.ts",
+    "admin": "tsx server/cli.ts",
     "icones": "node scripts/gerar-icones.js",
     "apk": "bash scripts/build-apk.sh",
-    "migrar": "node scripts/migrar.js"
+    "migrar": "tsx scripts/migrar.ts"
   },
   "dependencies": {
+    "@hono/node-server": "^1.14.0",
     "@vercel/functions": "^3.12.2",
+    "drizzle-orm": "^0.41.0",
+    "hono": "^4.7.0",
     "pg": "^8.23.1",
-    "web-push": "^4.0.0"
+    "web-push": "^4.0.0",
+    "zod": "^3.24.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.2",
-    "playwright-core": "^1.65.2"
+    "@tailwindcss/vite": "^4.1.0",
+    "@tanstack/react-query": "^5.72.0",
+    "@types/node": "^22.14.0",
+    "@types/pg": "^8.11.11",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/web-push": "^3.6.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "lucide-react": "^0.487.0",
+    "playwright-core": "^1.65.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.5.0",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
   }
 }

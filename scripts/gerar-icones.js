@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
-const pasta = path.resolve(import.meta.dirname, '..', 'public', 'icones');
+const pasta = path.resolve(import.meta.dirname, '..', 'web', 'public', 'icones');
 const svg = fs.readFileSync(path.join(pasta, 'icone.svg'), 'utf8');
 const saidas = [
   ['icone-192.png', 192, 0], ['icone-512.png', 512, 0], ['apple-touch-icon.png', 180, 0],

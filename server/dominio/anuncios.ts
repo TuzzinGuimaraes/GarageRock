@@ -1,0 +1,461 @@
+// Anúncios de banda/projeto (1+ integrante), vagas, formação/convites e mural público.
+import crypto from 'node:crypto';
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { anuncios, avisos, bloqueios, integrantes, interesses, usuarios, vagas } from '../db/schema.ts';
+import type { Banco } from '../db/index.ts';
+import type { ContextoSessao } from './contas.ts';
+import type { CargaPush } from '../push.ts';
+import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.ts';
+import { editarAnuncioSchema, instrumentoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.ts';
+import type { AnuncioDetalhe, AnuncioResumo, ConviteDetalhe, EstadoIntegrante, MeuAnuncio, SituacaoAnuncio, Vinculo } from '../../shared/tipos.ts';
+
+const DIA = 86_400_000;
+export const DIAS_PARA_CONFIRMAR = 30;
+export const DIAS_DE_PRAZO = 7;
+const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
+const json = <T>(s: string): T => JSON.parse(s) as T;
+
+function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]> {
+  const mapa = new Map<T[K], T[]>();
+  for (const x of linhas) {
+    let lista = mapa.get(x[chave]);
+    if (!lista) { lista = []; mapa.set(x[chave], lista); }
+    lista.push(x);
+  }
+  return mapa;
+}
+
+type LinhaAnuncio = typeof anuncios.$inferSelect;
+type LinhaVaga = typeof vagas.$inferSelect;
+type LinhaIntegrante = typeof integrantes.$inferSelect;
+
+export function criarAnuncios({
+  db,
+  agora,
+  notificar = async () => {}
+}: {
+  db: Banco;
+  agora: () => number;
+  notificar?: (usuarioId: number, carga: CargaPush) => void | Promise<void>;
+}) {
+  const porId = async (id: number) => (await db.orm.select().from(anuncios).where(eq(anuncios.id, id)).limit(1))[0];
+  const vagasDe = (id: number) => db.orm.select().from(vagas).where(eq(vagas.anuncioId, id)).orderBy(asc(vagas.ordem), asc(vagas.id));
+  const integrantesDe = (id: number) => db.orm.select().from(integrantes).where(eq(integrantes.anuncioId, id)).orderBy(asc(integrantes.ordem), asc(integrantes.id));
+  const autorDe = async (id: number) => (await db.orm.select({
+    id: usuarios.id,
+    nome: usuarios.nome,
+    instrumentos: usuarios.instrumentos,
+    suspensoEm: usuarios.suspensoEm,
+    temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
+    fotoAtualizadaEm: usuarios.fotoAtualizadaEm
+  }).from(usuarios).where(eq(usuarios.id, id)).limit(1))[0];
+
+  const temBloqueio = async (a: number, b: number) => Boolean((await db.orm.select({ x: bloqueios.bloqueadorId }).from(bloqueios).where(
+    or(
+      and(eq(bloqueios.bloqueadorId, a), eq(bloqueios.bloqueadoId, b)),
+      and(eq(bloqueios.bloqueadorId, b), eq(bloqueios.bloqueadoId, a))
+    )
+  ).limit(1))[0]);
+
+  function situacaoCom(a: LinhaAnuncio, listaVagas: LinhaVaga[], autor?: { suspensoEm: number | null }) {
+    const idade = agora() - a.atualizadoEm;
+    const expirado = idade >= (DIAS_PARA_CONFIRMAR + DIAS_DE_PRAZO) * DIA;
+    const semVagas = !a.formacaoAberta && !listaVagas.some(x => x.aberta);
+    let estado: SituacaoAnuncio = 'no-mural';
+    if (a.removidoEm) estado = 'removido';
+    else if (autor?.suspensoEm) estado = 'suspenso';
+    else if (a.pausado) estado = 'pausado';
+    else if (expirado) estado = 'expirado';
+    else if (semVagas) estado = 'sem-vagas';
+    return {
+      estado,
+      visivel: estado === 'no-mural',
+      confirmar: (estado === 'no-mural' || estado === 'expirado') && idade >= DIAS_PARA_CONFIRMAR * DIA,
+      confirmarAte: a.atualizadoEm + (DIAS_PARA_CONFIRMAR + DIAS_DE_PRAZO) * DIA
+    };
+  }
+
+  const situacao = async (a: LinhaAnuncio, listaVagas?: LinhaVaga[]) =>
+    situacaoCom(a, listaVagas ?? await vagasDe(a.id), await autorDe(a.autorId));
+
+  async function carregar(id: unknown): Promise<LinhaAnuncio> {
+    const a = await porId(validarId(id, 'Anúncio'));
+    if (!a) throw naoEncontrado('Anúncio não encontrado.');
+    return a;
+  }
+
+  async function doAutor(ctx: ContextoSessao, id: unknown): Promise<LinhaAnuncio> {
+    const a = await carregar(id);
+    if (a.autorId !== ctx.usuario.id) throw proibido('Só quem publicou pode alterar este anúncio.');
+    if (a.removidoEm) throw recusar('Este anúncio foi removido pela moderação.');
+    return a;
+  }
+
+  function montarResumo(a: LinhaAnuncio, listaVagas: LinhaVaga[], listaIntegrantes: LinhaIntegrante[], autor: { id: number; nome: string }): AnuncioResumo {
+    return {
+      id: a.id,
+      titulo: a.titulo,
+      estilos: json<string[]>(a.estilos),
+      vagasAbertas: listaVagas.filter(x => x.aberta).map(x => ({ id: x.id, instrumento: x.instrumento })),
+      formacaoAberta: Boolean(a.formacaoAberta),
+      jaTem: listaIntegrantes.map(i => i.instrumento),
+      publicadoEm: a.publicadoEm,
+      autor: { id: autor.id, nome: autor.nome }
+    };
+  }
+
+  async function algumVisivel(linhas: LinhaAnuncio[]): Promise<boolean> {
+    if (!linhas.length) return false;
+    const ids = linhas.map(a => a.id);
+    const autorIds = [...new Set(linhas.map(a => a.autorId))];
+    const [todasVagas, autores] = await Promise.all([
+      db.orm.select().from(vagas).where(inArray(vagas.anuncioId, ids)),
+      db.orm.select({ id: usuarios.id, suspensoEm: usuarios.suspensoEm }).from(usuarios).where(inArray(usuarios.id, autorIds))
+    ]);
+    const vagasPor = agruparPor(todasVagas, 'anuncioId');
+    const autorPor = new Map(autores.map(u => [u.id, u]));
+    return linhas.some(a => situacaoCom(a, vagasPor.get(a.id) || [], autorPor.get(a.autorId)).visivel);
+  }
+
+  return {
+    situacao, carregar, vagasDe,
+
+    async publicar(ctx: ContextoSessao, entrada: unknown) {
+      const d = validar(publicarAnuncioSchema, entrada);
+      const listaVagas = d.formacaoAberta ? [] : (d.vagas || []);
+      const t = agora();
+      return db.transacao(async tx => {
+        const [{ id }] = await tx.insert(anuncios).values({
+          autorId: ctx.usuario.id,
+          tipo: 'musico',
+          titulo: d.titulo,
+          cidade: '',
+          cidadeNorm: '',
+          bairro: '',
+          estilos: JSON.stringify(d.estilos),
+          descricao: d.descricao,
+          objetivo: d.objetivo,
+          frequencia: d.frequencia,
+          horarios: d.horarios,
+          referencias: JSON.stringify(d.referencias),
+          formacaoAberta: d.formacaoAberta ? 1 : 0,
+          oferece: '[]',
+          publicadoEm: t,
+          atualizadoEm: t
+        }).returning({ id: anuncios.id });
+        if (listaVagas.length) {
+          await tx.insert(vagas).values(listaVagas.map((inst, ordem) => ({ anuncioId: id, instrumento: inst, ordem })));
+        }
+        if (d.formacao.length) {
+          await tx.insert(integrantes).values(d.formacao.map((f, ordem) => ({ anuncioId: id, instrumento: f.instrumento, nome: f.nome, ordem })));
+        }
+        return { id };
+      });
+    },
+
+    async editar(ctx: ContextoSessao, id: unknown, entrada: unknown) {
+      const a = await doAutor(ctx, id);
+      const d = validar(editarAnuncioSchema, entrada);
+      await db.orm.update(anuncios).set({
+        titulo: d.titulo,
+        estilos: JSON.stringify(d.estilos),
+        descricao: d.descricao,
+        objetivo: d.objetivo,
+        frequencia: d.frequencia,
+        horarios: d.horarios,
+        referencias: JSON.stringify(d.referencias),
+        atualizadoEm: agora()
+      }).where(eq(anuncios.id, a.id));
+    },
+
+    async buscar(filtros: { instrumento?: string | null; estilo?: string | null } = {}): Promise<AnuncioResumo[]> {
+      const limite = agora() - (DIAS_PARA_CONFIRMAR + DIAS_DE_PRAZO) * DIA;
+      const linhas = await db.orm.select({
+        anuncio: anuncios,
+        autorNome: usuarios.nome,
+        autorSuspensoEm: usuarios.suspensoEm
+      })
+        .from(anuncios)
+        .innerJoin(usuarios, eq(usuarios.id, anuncios.autorId))
+        .where(and(
+          isNull(anuncios.removidoEm),
+          eq(anuncios.pausado, 0),
+          isNull(usuarios.suspensoEm),
+          gt(anuncios.atualizadoEm, limite)
+        ))
+        .orderBy(desc(anuncios.publicadoEm), desc(anuncios.id));
+
+      const inst = filtros.instrumento || '';
+      const estilo = filtros.estilo || '';
+      const candidatas = estilo ? linhas.filter(x => json<string[]>(x.anuncio.estilos).includes(estilo)) : linhas;
+      if (!candidatas.length) return [];
+
+      const ids = candidatas.map(x => x.anuncio.id);
+      const [todasVagas, todosIntegrantes] = await Promise.all([
+        db.orm.select().from(vagas).where(inArray(vagas.anuncioId, ids)).orderBy(asc(vagas.ordem), asc(vagas.id)),
+        db.orm.select().from(integrantes).where(inArray(integrantes.anuncioId, ids)).orderBy(asc(integrantes.ordem), asc(integrantes.id))
+      ]);
+      const vagasPor = agruparPor(todasVagas, 'anuncioId');
+      const intsPor = agruparPor(todosIntegrantes, 'anuncioId');
+
+      const resultado: AnuncioResumo[] = [];
+      for (const x of candidatas) {
+        const a = x.anuncio;
+        const vs = vagasPor.get(a.id) || [];
+        const autor = { id: a.autorId, nome: x.autorNome, suspensoEm: x.autorSuspensoEm };
+        if (!situacaoCom(a, vs, autor).visivel) continue;
+        if (inst && !a.formacaoAberta && !vs.some(v => v.aberta && v.instrumento === inst)) continue;
+        resultado.push(montarResumo(a, vs, intsPor.get(a.id) || [], autor));
+        if (resultado.length >= 300) break;
+      }
+      return resultado;
+    },
+
+    async detalhe(ctx: ContextoSessao | null, id: unknown, { temContato = false } = {}): Promise<AnuncioDetalhe> {
+      const a = await carregar(id);
+      const [listaVagas, listaIntegrantes, autor] = await Promise.all([vagasDe(a.id), integrantesDe(a.id), autorDe(a.autorId)]);
+      const sit = situacaoCom(a, listaVagas, autor);
+      const eu = ctx?.usuario;
+      const souAutor = eu?.id === a.autorId;
+      if (!sit.visivel && !souAutor && !temContato && eu?.papel !== 'admin') throw naoEncontrado('Este anúncio não está no mural agora.');
+      return {
+        ...montarResumo(a, listaVagas, listaIntegrantes, autor),
+        descricao: a.descricao,
+        objetivo: a.objetivo,
+        frequencia: a.frequencia,
+        horarios: a.horarios,
+        referencias: json(a.referencias),
+        situacao: sit.estado,
+        souAutor,
+        autor: {
+          id: autor.id,
+          nome: autor.nome,
+          instrumentos: eu ? json<string[]>(autor.instrumentos) : undefined,
+          temFoto: eu ? Boolean(autor.temFoto) : undefined,
+          fotoVersao: eu ? (autor.fotoAtualizadaEm || 0) : undefined
+        },
+        integrantes: listaIntegrantes.map(i => ({
+          id: i.id,
+          instrumento: i.instrumento,
+          nome: i.nome,
+          perfilId: eu && i.estado === 'vinculado' && i.aparecer ? (i.usuarioId ?? undefined) : undefined,
+          estado: souAutor ? (i.estado as EstadoIntegrante) : undefined
+        })),
+        vagas: souAutor ? listaVagas.map(x => ({ id: x.id, instrumento: x.instrumento, aberta: Boolean(x.aberta) })) : undefined
+      };
+    },
+
+    async meus(ctx: ContextoSessao): Promise<MeuAnuncio[]> {
+      const linhas = await db.orm.select().from(anuncios)
+        .where(eq(anuncios.autorId, ctx.usuario.id))
+        .orderBy(desc(anuncios.publicadoEm), desc(anuncios.id));
+      if (!linhas.length) return [];
+      const ids = linhas.map(a => a.id);
+      const [todasVagas, todosIntegrantes, autor] = await Promise.all([
+        db.orm.select().from(vagas).where(inArray(vagas.anuncioId, ids)).orderBy(asc(vagas.ordem), asc(vagas.id)),
+        db.orm.select().from(integrantes).where(inArray(integrantes.anuncioId, ids)).orderBy(asc(integrantes.ordem), asc(integrantes.id)),
+        autorDe(ctx.usuario.id)
+      ]);
+      const vagasPor = agruparPor(todasVagas, 'anuncioId');
+      const intsPor = agruparPor(todosIntegrantes, 'anuncioId');
+      return linhas.map(a => {
+        const vs = vagasPor.get(a.id) || [];
+        return {
+          ...montarResumo(a, vs, intsPor.get(a.id) || [], autor),
+          ...situacaoCom(a, vs, autor),
+          pausado: Boolean(a.pausado),
+          removido: Boolean(a.removidoEm),
+          vagas: vs.map(x => ({ id: x.id, instrumento: x.instrumento, aberta: Boolean(x.aberta) }))
+        };
+      });
+    },
+
+    async adicionarVaga(ctx: ContextoSessao, id: unknown, instrumento: unknown) {
+      const a = await doAutor(ctx, id);
+      exigir(!a.formacaoAberta, 'Este anúncio usa formação em aberto e não tem vagas específicas.');
+      const inst = validar(instrumentoSchema, instrumento);
+      await db.transacao(async tx => {
+        const n = (await vagasDe(a.id)).length;
+        exigir(n < 10, 'No máximo 10 vagas.');
+        await tx.insert(vagas).values({ anuncioId: a.id, instrumento: inst, ordem: n });
+        await tx.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
+      });
+    },
+
+    async alterarVaga(ctx: ContextoSessao, id: unknown, vagaId: unknown, aberta: unknown) {
+      const a = await doAutor(ctx, id);
+      exigir(typeof aberta === 'boolean', 'Indique se a vaga fica aberta.');
+      const vid = validarId(vagaId, 'Vaga');
+      const [vaga] = await db.orm.select().from(vagas).where(and(eq(vagas.id, vid), eq(vagas.anuncioId, a.id))).limit(1);
+      if (!vaga) throw naoEncontrado('Vaga não encontrada.');
+      const t = agora();
+      await db.transacao(async tx => {
+        await tx.update(vagas).set({ aberta: aberta ? 1 : 0 }).where(eq(vagas.id, vaga.id));
+        if (!aberta) {
+          await tx.update(interesses)
+            .set({ ativo: 0, encerradoEm: t, motivoFim: 'vaga-fechada' })
+            .where(and(eq(interesses.vagaId, vaga.id), eq(interesses.ativo, 1)));
+        }
+        await tx.update(anuncios).set({ atualizadoEm: t }).where(eq(anuncios.id, a.id));
+      });
+    },
+
+    async pausar(ctx: ContextoSessao, id: unknown, pausado: unknown) {
+      const a = await doAutor(ctx, id);
+      exigir(typeof pausado === 'boolean', 'Indique se o anúncio fica pausado.');
+      await db.orm.update(anuncios).set({ pausado: pausado ? 1 : 0 }).where(eq(anuncios.id, a.id));
+    },
+
+    async confirmar(ctx: ContextoSessao, id: unknown) {
+      const a = await doAutor(ctx, id);
+      await db.orm.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
+    },
+
+    async adicionarIntegrante(ctx: ContextoSessao, id: unknown, dados: unknown) {
+      const a = await doAutor(ctx, id);
+      const f = validar(integranteSchema, dados);
+      await db.transacao(async tx => {
+        const n = (await integrantesDe(a.id)).length;
+        exigir(n < 15, 'Formação: no máximo 15 integrantes.');
+        await tx.insert(integrantes).values({ anuncioId: a.id, instrumento: f.instrumento, nome: f.nome, ordem: n });
+      });
+    },
+
+    async removerIntegrante(ctx: ContextoSessao, id: unknown, integranteId: unknown) {
+      const a = await doAutor(ctx, id);
+      const iid = validarId(integranteId);
+      const removidos = await db.orm.delete(integrantes)
+        .where(and(eq(integrantes.id, iid), eq(integrantes.anuncioId, a.id)))
+        .returning({ id: integrantes.id });
+      if (!removidos.length) throw naoEncontrado('Integrante não encontrado.');
+    },
+
+    async gerarConvite(ctx: ContextoSessao, id: unknown, integranteId: unknown): Promise<string> {
+      const a = await doAutor(ctx, id);
+      const iid = validarId(integranteId);
+      const [i] = await db.orm.select().from(integrantes).where(and(eq(integrantes.id, iid), eq(integrantes.anuncioId, a.id))).limit(1);
+      if (!i) throw naoEncontrado('Integrante não encontrado.');
+      exigir(i.estado === 'sem-conta' || i.estado === 'convidado', 'Este integrante já respondeu ao convite.');
+      const token = crypto.randomBytes(24).toString('base64url');
+      await db.orm.update(integrantes)
+        .set({ estado: 'convidado', conviteHash: sha256(token), usuarioId: null })
+        .where(eq(integrantes.id, i.id));
+      return token;
+    },
+
+    async verConvite(ctx: ContextoSessao, token: unknown): Promise<ConviteDetalhe> {
+      const [i] = await db.orm.select().from(integrantes).where(eq(integrantes.conviteHash, sha256(String(token ?? '')))).limit(1);
+      if (!i || i.estado !== 'convidado') throw naoEncontrado('Convite inválido ou já usado.');
+      const a = (await porId(i.anuncioId))!;
+      const autor = await autorDe(a.autorId);
+      if (a.removidoEm || autor?.suspensoEm) throw naoEncontrado('Convite inválido ou já usado.');
+      if (await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível aceitar este convite.');
+      return {
+        instrumento: i.instrumento,
+        nome: i.nome,
+        anuncio: { id: a.id, titulo: a.titulo },
+        autor: autor.nome,
+        souAutor: ctx.usuario.id === a.autorId
+      };
+    },
+
+    async aceitarConvite(ctx: ContextoSessao, token: unknown, aparecer: unknown) {
+      const hash = sha256(String(token ?? ''));
+      const [i] = await db.orm.select().from(integrantes).where(eq(integrantes.conviteHash, hash)).limit(1);
+      if (!i || i.estado !== 'convidado') throw naoEncontrado('Convite inválido ou já usado.');
+      const a = (await porId(i.anuncioId))!;
+      const autor = await autorDe(a.autorId);
+      if (a.removidoEm || autor?.suspensoEm) throw naoEncontrado('Convite inválido ou já usado.');
+      if (a.autorId === ctx.usuario.id) throw recusar('Quem publicou não pode aceitar o próprio convite.');
+      if (await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível aceitar este convite.');
+      return db.transacao(async tx => {
+        const atualizados = await tx.update(integrantes)
+          .set({ estado: 'aceito', usuarioId: ctx.usuario.id, aparecer: aparecer === true ? 1 : 0, conviteHash: null })
+          .where(and(eq(integrantes.id, i.id), eq(integrantes.conviteHash, hash)))
+          .returning({ id: integrantes.id });
+        if (atualizados.length !== 1) throw naoEncontrado('Convite inválido ou já usado.');
+        await tx.insert(avisos).values({
+          usuarioId: a.autorId,
+          tipo: 'convite',
+          contatoId: null,
+          anuncioId: a.id,
+          deId: ctx.usuario.id,
+          resumo: `aceitou o convite como ${i.instrumento}`,
+          criadoEm: agora()
+        });
+        db.depois(() => notificar(a.autorId, {
+          titulo: 'Convite de formação aceito',
+          corpo: `${ctx.usuario.nome} aceitou aparecer como ${i.instrumento} em ${a.titulo}. Confirme o vínculo.`,
+          url: `/meus-anuncios/${a.id}`
+        }));
+        return { anuncioId: a.id };
+      });
+    },
+
+    async confirmarIntegrante(ctx: ContextoSessao, id: unknown, integranteId: unknown) {
+      const a = await doAutor(ctx, id);
+      const iid = validarId(integranteId);
+      const r = await db.orm.update(integrantes)
+        .set({ estado: 'vinculado' })
+        .where(and(eq(integrantes.id, iid), eq(integrantes.anuncioId, a.id), eq(integrantes.estado, 'aceito')))
+        .returning({ id: integrantes.id });
+      if (!r.length) throw recusar('Só é possível confirmar quem aceitou o convite.');
+    },
+
+    async retirarVinculo(ctx: ContextoSessao, integranteId: unknown) {
+      const iid = validarId(integranteId);
+      const [i] = await db.orm.select().from(integrantes).where(eq(integrantes.id, iid)).limit(1);
+      if (!i) throw naoEncontrado('Integrante não encontrado.');
+      const a = (await porId(i.anuncioId))!;
+      if (i.usuarioId !== ctx.usuario.id && a.autorId !== ctx.usuario.id) throw proibido();
+      await db.orm.update(integrantes)
+        .set({ estado: 'sem-conta', usuarioId: null, aparecer: 0, conviteHash: null })
+        .where(eq(integrantes.id, i.id));
+    },
+
+    async definirAparecer(ctx: ContextoSessao, integranteId: unknown, aparecer: unknown) {
+      const iid = validarId(integranteId);
+      const r = await db.orm.update(integrantes)
+        .set({ aparecer: aparecer === true ? 1 : 0 })
+        .where(and(eq(integrantes.id, iid), eq(integrantes.usuarioId, ctx.usuario.id)))
+        .returning({ id: integrantes.id });
+      if (!r.length) throw naoEncontrado('Vínculo não encontrado.');
+    },
+
+    async meusVinculos(ctx: ContextoSessao): Promise<Vinculo[]> {
+      const linhas = await db.orm.select({
+        id: integrantes.id,
+        anuncioId: integrantes.anuncioId,
+        titulo: anuncios.titulo,
+        instrumento: integrantes.instrumento,
+        estado: integrantes.estado,
+        aparecer: integrantes.aparecer
+      })
+        .from(integrantes)
+        .innerJoin(anuncios, eq(anuncios.id, integrantes.anuncioId))
+        .where(and(eq(integrantes.usuarioId, ctx.usuario.id), isNull(anuncios.removidoEm)))
+        .orderBy(asc(integrantes.id));
+      return linhas.map(i => ({
+        id: i.id,
+        anuncioId: i.anuncioId,
+        titulo: i.titulo,
+        instrumento: i.instrumento,
+        estado: i.estado as EstadoIntegrante,
+        aparecer: Boolean(i.aparecer)
+      }));
+    },
+
+    vinculadoVisivel: async (usuarioId: number) => {
+      const linhas = await db.orm.select({ anuncio: anuncios })
+        .from(integrantes)
+        .innerJoin(anuncios, eq(anuncios.id, integrantes.anuncioId))
+        .where(and(eq(integrantes.usuarioId, usuarioId), eq(integrantes.estado, 'vinculado'), eq(integrantes.aparecer, 1)));
+      return algumVisivel(linhas.map(x => x.anuncio));
+    },
+
+    temAnuncioVisivel: async (usuarioId: number) =>
+      algumVisivel(await db.orm.select().from(anuncios).where(eq(anuncios.autorId, usuarioId)))
+  };
+}
+
+export type ServicoAnuncios = ReturnType<typeof criarAnuncios>;
