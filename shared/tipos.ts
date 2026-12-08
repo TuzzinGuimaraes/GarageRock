@@ -53,6 +53,8 @@ export interface AnuncioResumo {
   id: number;
   titulo: string;
   estilos: string[];
+  objetivo: string;
+  frequencia: string;
   vagasAbertas: VagaAberta[];
   formacaoAberta: boolean;
   jaTem: string[];

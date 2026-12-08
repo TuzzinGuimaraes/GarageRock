@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft, Send } from 'lucide-react';
 import type { ConversaDetalhe, DecisaoCandidatura } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
@@ -37,7 +38,6 @@ export function ConversaPage() {
   const eu = usuario?.id;
   const msgs = conv ? conv.eventos.filter(e => e.tipo === 'mensagem') : [];
 
-  // Marca lida e rola para o fim ao abrir ou quando chegam novas mensagens.
   useEffect(() => {
     if (!conv) return;
     const total = msgs.length;
@@ -53,7 +53,6 @@ export function ConversaPage() {
       .catch(() => {});
   }, [conv?.id, msgs.length, qc]);
 
-  // Envio otimista: a mensagem aparece imediatamente na tela!
   const enviarMut = useMutation({
     mutationFn: (corpo: string) => api.post<{ id: number }>(`/api/conversas/${conv!.id}/mensagens`, { texto: corpo }),
     onMutate: async corpo => {
@@ -80,7 +79,6 @@ export function ConversaPage() {
     }
   });
 
-  // Decisão otimista da banda (aprovar / recusar / reconsiderar)
   const decisaoMut = useMutation({
     mutationFn: ({ decisao }: { decisao: DecisaoCandidatura; msg: string }) =>
       api.post(`/api/conversas/${conv!.id}/decisao`, { decisao }),
@@ -112,10 +110,10 @@ export function ConversaPage() {
   if (convQuery.isLoading) return <SkeletonPagina />;
   if (convQuery.error || !conv) {
     return (
-      <div className="grid gap-3 pt-4">
-        <h1 className="text-[1.9rem] font-extrabold">Não encontrado</h1>
+      <div className="grid gap-3 pt-6">
+        <h1 className="text-2xl font-bold text-forte">Não encontrado</h1>
         <p className="text-suave">{erroDe(convQuery.error)}</p>
-        <Link to="/conversas" className="font-bold text-acento underline">Voltar às conversas</Link>
+        <Link to="/conversas" className="font-semibold text-marca-texto underline">Voltar às conversas</Link>
       </div>
     );
   }
@@ -142,25 +140,30 @@ export function ConversaPage() {
   };
 
   return (
-    <div className="grid gap-2">
-      <Link to="/conversas" className="mt-1.5 inline-flex min-h-11 items-center font-extrabold text-acento no-underline">‹ Conversas</Link>
+    <div className="grid gap-2.5">
+      <div className="pt-2">
+        <Link to="/conversas" className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Conversas</span>
+        </Link>
+      </div>
 
-      <div className="flex items-center gap-2.5 pb-1">
+      <div className="flex items-center gap-2.5 rounded-xl border border-borda bg-superficie p-3">
         <Avatar pessoa={conv.outro} />
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <h1 tabIndex={-1} data-foco="" className="text-[1.5rem] font-extrabold leading-[1.1]">
+          <h1 tabIndex={-1} data-foco="" className="truncate text-[1.1rem] font-bold leading-tight text-forte">
             <Link to={`/anuncio/${conv.anuncio.id}`} className="text-inherit no-underline">{conv.anuncio.titulo}</Link>
           </h1>
-          <p className="text-[0.9rem] text-suave">{conv.souAutor ? 'Candidato: ' : 'Com '}{conv.outro.nome}</p>
+          <p className="truncate text-[0.82rem] text-suave">{conv.souAutor ? 'Candidato: ' : 'Com '}{conv.outro.nome}</p>
         </div>
-        <Link to={`/perfil/${conv.outro.id}`} className="btn-tactil flex min-h-11 flex-none items-center rounded-[10px] border-2 border-tinta bg-cartao px-3 font-extrabold text-tinta no-underline">
+        <Link to={`/perfil/${conv.outro.id}`} className="btn-tactil flex min-h-9 flex-none items-center rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline">
           Ver perfil
         </Link>
       </div>
 
-      <div className="grid gap-1.5 rounded-lg bg-fita px-3 py-2 font-bold text-tinta">
+      <div className="grid gap-1.5 rounded-xl border border-borda bg-superficie px-3.5 py-2.5 text-[0.86rem]">
         <SeloCandidatura estado={conv.estadoCandidatura} />
-        <p>{textoFaixa}</p>
+        <p className="font-semibold text-forte">{textoFaixa}</p>
       </div>
 
       {conv.souAutor && !conv.bloqueio && (
@@ -169,7 +172,7 @@ export function ConversaPage() {
             <button
               type="button"
               onClick={() => decisaoMut.mutate({ decisao: 'pendente', msg: 'Candidato voltou para em análise.' })}
-              className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-3 font-extrabold text-tinta"
+              className="btn-tactil min-h-10 rounded-xl border border-borda bg-superficie px-3 text-[0.85rem] font-bold text-forte"
             >
               Voltar p/ análise
             </button>
@@ -177,7 +180,7 @@ export function ConversaPage() {
             <button
               type="button"
               onClick={() => decisaoMut.mutate({ decisao: 'aprovado', msg: `${conv.outro.nome} aprovado! O candidato recebeu um aviso.` })}
-              className="btn-tactil min-h-11 rounded-[10px] bg-ok px-3 font-extrabold text-white"
+              className="btn-tactil min-h-10 rounded-xl bg-ok-tint px-3 text-[0.85rem] font-bold text-ok"
             >
               Aprovar candidato
             </button>
@@ -186,7 +189,7 @@ export function ConversaPage() {
             <button
               type="button"
               onClick={() => decisaoMut.mutate({ decisao: 'pendente', msg: 'Candidatura reaberta.' })}
-              className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-3 font-extrabold text-tinta"
+              className="btn-tactil min-h-10 rounded-xl border border-borda bg-superficie px-3 text-[0.85rem] font-bold text-forte"
             >
               Reconsiderar
             </button>
@@ -194,7 +197,7 @@ export function ConversaPage() {
             <button
               type="button"
               onClick={() => setConfirmacao('recusar')}
-              className="btn-tactil min-h-11 rounded-[10px] border-2 border-acento bg-cartao px-3 font-extrabold text-acento"
+              className="btn-tactil min-h-10 rounded-xl bg-erro-tint px-3 text-[0.85rem] font-bold text-erro"
             >
               Não selecionar
             </button>
@@ -206,51 +209,51 @@ export function ConversaPage() {
         <button
           type="button"
           onClick={() => setConfirmacao('retirar')}
-          className="inline-flex min-h-11 w-fit items-center font-bold text-acento underline"
+          className="inline-flex min-h-9 w-fit items-center text-[0.84rem] font-semibold text-erro underline"
         >
           Retirar minha candidatura
         </button>
       )}
 
       {conv.decisao === 'recusado' && (
-        <p className="rounded border-l-4 border-[#8a5a00] bg-[#fff4d6] px-3 py-2.5">
+        <p className="rounded-xl border border-erro/35 bg-erro-tint px-3.5 py-2.5 text-[0.86rem] text-erro">
           {conv.souAutor
             ? `Você marcou ${conv.outro.nome} como não selecionado. Novas mensagens ficam bloqueadas até reconsiderar.`
             : 'A banda seguiu com outro perfil desta vez. Novas mensagens nesta conversa foram encerradas.'}
         </p>
       )}
       {conv.encerrado && (
-        <p className="rounded border-l-4 border-[#8a5a00] bg-[#fff4d6] px-3 py-2.5">
+        <p className="rounded-xl border border-aviso/35 bg-aviso-tint px-3.5 py-2.5 text-[0.86rem] text-aviso">
           {conv.encerrado === 'eu'
             ? 'Você encerrou este contato. Só você pode reabrir.'
             : `${conv.outro.nome} encerrou este contato. Não é possível enviar mensagens.`}
         </p>
       )}
       {conv.bloqueio && (
-        <p className="rounded border-l-4 border-[#8a5a00] bg-[#fff4d6] px-3 py-2.5">
+        <p className="rounded-xl border border-erro/35 bg-erro-tint px-3.5 py-2.5 text-[0.86rem] text-erro">
           {conv.bloqueio === 'eu' ? `Você bloqueou ${conv.outro.nome}.` : 'Não é possível enviar mensagens para esta conta.'}
         </p>
       )}
 
-      <details>
-        <summary className="flex min-h-11 cursor-pointer items-center font-bold">⋯ Mais ações</summary>
-        <div className="flex flex-wrap items-center gap-2 pb-1.5">
+      <details className="text-[0.86rem]">
+        <summary className="flex min-h-9 cursor-pointer items-center font-semibold text-suave">⋯ Mais ações</summary>
+        <div className="flex flex-wrap items-center gap-2 pb-1 pt-2">
           {conv.encerrado === 'eu' ? (
-            <button type="button" onClick={() => executar(() => api.post(`/api/conversas/${conv.id}/reabrir`), 'Contato reaberto.')} className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-3.5 font-extrabold text-tinta">
+            <button type="button" onClick={() => executar(() => api.post(`/api/conversas/${conv.id}/reabrir`), 'Contato reaberto.')} className="btn-tactil min-h-9 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
               Reabrir contato
             </button>
           ) : !conv.encerrado && conv.decisao !== 'recusado' ? (
-            <button type="button" onClick={() => setConfirmacao('encerrar')} className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-3.5 font-extrabold text-tinta">
+            <button type="button" onClick={() => setConfirmacao('encerrar')} className="btn-tactil min-h-9 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
               Encerrar contato
             </button>
           ) : null}
 
           {conv.bloqueio === 'eu' ? (
-            <button type="button" onClick={() => executar(() => api.del(`/api/bloqueios/${conv.outro.id}`), 'Desbloqueado.')} className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-3.5 font-extrabold text-tinta">
+            <button type="button" onClick={() => executar(() => api.del(`/api/bloqueios/${conv.outro.id}`), 'Desbloqueado.')} className="btn-tactil min-h-9 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
               Desbloquear
             </button>
           ) : (
-            <button type="button" onClick={() => setConfirmacao('bloquear')} className="btn-tactil min-h-11 rounded-[10px] border-2 border-acento bg-cartao px-3.5 font-extrabold text-acento">
+            <button type="button" onClick={() => setConfirmacao('bloquear')} className="btn-tactil min-h-9 rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
               Bloquear
             </button>
           )}
@@ -258,26 +261,26 @@ export function ConversaPage() {
           <button
             type="button"
             onClick={() => setAlvoDenuncia({ alvoTipo: 'perfil', alvoId: conv.outro.id, rotulo: `Perfil de ${conv.outro.nome}` })}
-            className="min-h-11 font-bold text-acento underline"
+            className="min-h-9 px-2 text-[0.82rem] font-semibold text-suave underline"
           >
             Denunciar perfil
           </button>
         </div>
       </details>
 
-      <ol aria-label="Mensagens" aria-live="polite" className="mensagens my-2 grid gap-2">
+      <ol aria-label="Mensagens" aria-live="polite" className="mensagens my-1 grid gap-2">
         {conv.eventos.map((e, idx) => {
           if (e.tipo !== 'mensagem') {
             if (e.tipo === 'interesse') {
               const q = e.de === eu ? 'Você se candidatou' : `${conv.outro.nome} se candidatou`;
               return (
-                <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-[14px] border border-[#ead9a6] bg-[#fff6dc] px-3 py-2 text-center text-[0.9rem]">
+                <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-xl border border-borda bg-alta/70 px-3 py-1.5 text-center text-[0.8rem] text-suave">
                   ★ {q} {e.instrumentos.length ? 'para ' + juntar(e.instrumentos) : 'na formação em aberto'}, sem mensagem · {tempo(e.em)}
                 </li>
               );
             }
             return (
-              <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-[14px] border border-[#ead9a6] bg-[#fff6dc] px-3 py-2 text-center text-[0.9rem]">
+              <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-xl border border-borda bg-alta/70 px-3 py-1.5 text-center text-[0.8rem] text-suave">
                 ↩ {e.de === eu ? 'Você retirou' : `${conv.outro.nome} retirou`} a candidatura · {tempo(e.em)}
               </li>
             );
@@ -286,13 +289,15 @@ export function ConversaPage() {
           return (
             <li
               key={`m-${e.id}`}
-              className={`max-w-[82%] rounded-[14px] border px-3 py-2 ${
-                minha ? 'minha justify-self-end border-tinta bg-tinta text-papel' : 'border-borda bg-cartao'
+              className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[0.92rem] ${
+                minha
+                  ? 'minha justify-self-end rounded-br-sm bg-marca text-sobre-marca'
+                  : 'rounded-bl-sm border border-borda bg-superficie text-forte'
               }`}
             >
               <span className="sr-only">{minha ? 'Você: ' : `${conv.outro.nome}: `}</span>
               <span className="whitespace-pre-wrap break-words">{e.texto}</span>
-              <span className="mt-0.5 block text-[0.74rem] opacity-80">
+              <span className="mt-1 block text-[0.72rem] opacity-75">
                 {tempo(e.em)}
                 {!minha && e.id > 0 && (
                   <>
@@ -310,7 +315,7 @@ export function ConversaPage() {
                           mensagensDeContexto: aoRedor.map(m => ({ id: m.id, texto: m.texto, autor: m.de === eu ? 'Você' : conv.outro.nome }))
                         });
                       }}
-                      className="min-h-8 border-0 bg-transparent p-0 text-[0.78rem] text-inherit underline opacity-85"
+                      className="min-h-6 border-0 bg-transparent p-0 text-[0.74rem] text-inherit underline"
                     >
                       Denunciar
                     </button>
@@ -321,7 +326,7 @@ export function ConversaPage() {
           );
         })}
         {msgs.length === 0 && (
-          <li className="max-w-[95%] justify-self-center rounded-[14px] border border-[#ead9a6] bg-[#fff6dc] px-3 py-2 text-center text-[0.9rem]">
+          <li className="max-w-[95%] justify-self-center rounded-xl border border-borda bg-superficie px-3.5 py-2.5 text-center text-[0.84rem] text-suave">
             Nenhuma mensagem ainda. Você pode escrever primeiro ou esperar {conv.outro.nome}.
           </li>
         )}
@@ -330,7 +335,7 @@ export function ConversaPage() {
 
       {podeEscrever && (
         <form
-          className="sticky bottom-[calc(var(--abas)+env(safe-area-inset-bottom))] flex items-end gap-2 bg-papel py-2"
+          className="sticky bottom-[calc(var(--abas)+env(safe-area-inset-bottom))] -mx-4 flex items-end gap-2 border-t border-borda bg-nav/95 px-4 py-2.5 backdrop-blur"
           onSubmit={e => {
             e.preventDefault();
             if (!texto.trim() || enviarMut.isPending) return;
@@ -345,14 +350,15 @@ export function ConversaPage() {
             aria-label={`Mensagem para ${conv.outro.nome}`}
             value={texto}
             onChange={e => setTexto(e.target.value)}
-            className="h-12 min-h-12 flex-1 resize-none rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2.5"
+            className="h-11 min-h-11 flex-1 resize-none rounded-xl border border-borda bg-superficie px-3 py-2.5 text-forte"
           />
           <button
             type="submit"
             disabled={!texto.trim() || enviarMut.isPending}
-            className="btn-tactil min-h-12 rounded-[10px] bg-acento px-4 font-extrabold text-white disabled:bg-[#c9bfb0] disabled:text-[#3a3a3a]"
+            className="btn-tactil inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-45"
           >
-            Enviar
+            <Send className="h-4 w-4" aria-hidden="true" />
+            <span>Enviar</span>
           </button>
         </form>
       )}

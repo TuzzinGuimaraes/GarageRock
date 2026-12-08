@@ -1,7 +1,8 @@
-// Lista de Meus Anúncios e vínculos de formação em que a pessoa aparece.
+// Minha banda: lista de anúncios publicados e vínculos de formação.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronRight, Plus } from 'lucide-react';
 import type { MeuAnuncio, SituacaoAnuncio, Vinculo } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -9,23 +10,25 @@ import { dataCurta } from '../lib/formato.ts';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
-export const SITUACAO_INFO: Record<SituacaoAnuncio, [string, string, string, string]> = {
-  'no-mural': ['●', 'No mural', 'visível para quem busca no mural', 'text-ok'],
-  'pausado': ['‖', 'Pausado', 'ninguém vê no mural; vagas e conversas mantidas', 'text-suave'],
-  'sem-vagas': ['○', 'Fora do mural', 'sem vagas abertas; reabra uma para voltar', 'text-acento'],
-  'expirado': ['○', 'Fora do mural', 'faltou confirmar que ainda procura', 'text-acento'],
-  'removido': ['✕', 'Removido', 'retirado pela moderação', 'text-acento'],
-  'suspenso': ['✕', 'Fora do mural', 'conta suspensa', 'text-acento']
+export const SITUACAO_INFO: Record<SituacaoAnuncio, { rotulo: string; explica: string; pill: string; ponto: string }> = {
+  'no-mural': { rotulo: 'No mural', explica: 'visível no mural', pill: 'bg-ok-tint text-ok', ponto: 'bg-ok' },
+  'pausado': { rotulo: 'Pausado', explica: 'oculto; vagas e conversas mantidas', pill: 'bg-aviso-tint text-aviso', ponto: 'bg-aviso' },
+  'sem-vagas': { rotulo: 'Fora do mural', explica: 'sem vagas abertas', pill: 'bg-alta text-suave', ponto: 'bg-suave' },
+  'expirado': { rotulo: 'Fora do mural', explica: 'confirme que ainda procura', pill: 'bg-erro-tint text-erro', ponto: 'bg-erro' },
+  'removido': { rotulo: 'Removido', explica: 'retirado pela moderação', pill: 'bg-erro-tint text-erro', ponto: 'bg-erro' },
+  'suspenso': { rotulo: 'Fora do mural', explica: 'conta suspensa', pill: 'bg-erro-tint text-erro', ponto: 'bg-erro' }
 };
 
-export function LinhaSituacao({ estado }: { estado: SituacaoAnuncio }) {
-  const [simbolo, rotulo, explica, cor] = SITUACAO_INFO[estado];
+export function LinhaSituacao({ estado, compacto = false }: { estado: SituacaoAnuncio; compacto?: boolean }) {
+  const info = SITUACAO_INFO[estado];
   return (
-    <p className={`situacao font-extrabold ${cor}`}>
-      <span aria-hidden="true">{simbolo} </span>
-      {rotulo}
-      <span className="font-normal text-suave"> · {explica}</span>
-    </p>
+    <span className="situacao inline-flex flex-wrap items-center gap-1.5">
+      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.74rem] font-bold ${info.pill}`}>
+        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${info.ponto}`} />
+        {info.rotulo}
+      </span>
+      {!compacto && <span className="text-[0.8rem] text-suave">{info.explica}</span>}
+    </span>
   );
 }
 
@@ -72,75 +75,95 @@ export function MeusAnunciosPage() {
   });
 
   return (
-    <div className="grid gap-3">
-      <div className="grid justify-items-start gap-1.5 pb-1 pt-4">
-        <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold leading-[1.08]">Meus anúncios</h1>
+    <div className="grid gap-4 pt-4">
+      <div className="flex items-center justify-between gap-2">
+        <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Minha banda</h1>
+        <Link
+          to="/publicar"
+          className="btn-tactil inline-flex min-h-9 items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca no-underline"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>Novo anúncio</span>
+        </Link>
       </div>
-
-      <Link
-        to="/publicar"
-        className="btn-tactil flex min-h-12 w-full items-center justify-center rounded-[10px] bg-acento px-4 font-extrabold text-white no-underline"
-      >
-        + Novo anúncio
-      </Link>
 
       {meusQuery.isLoading ? (
         <SkeletonLista n={2} />
       ) : meusQuery.data && meusQuery.data.length > 0 ? (
         <ul className="grid gap-2.5">
-          {meusQuery.data.map(a => (
-            <li key={a.id}>
-              <Link
-                to={`/meus-anuncios/${a.id}`}
-                className="btn-tactil grid justify-items-start gap-1 rounded-[10px] border border-borda border-l-[6px] border-l-tinta bg-cartao px-3.5 py-3 text-inherit no-underline"
-              >
-                <span className="font-condensada text-[1.4rem] font-extrabold leading-[1.1]">{a.titulo}</span>
-                <span className="text-[0.93rem] text-suave">{a.estilos.join(', ')}</span>
-                <LinhaSituacao estado={a.estado} />
-                {a.confirmar && !a.removido && (
-                  <span className="text-[0.85rem] font-extrabold text-acento">
-                    {a.estado === 'expirado' ? 'Reative para voltar ao mural' : `Confirme até ${dataCurta(a.confirmarAte)} que ainda procura`}
-                  </span>
-                )}
-                <span className="text-[0.9rem] font-extrabold text-acento">Gerenciar ›</span>
-              </Link>
-            </li>
-          ))}
+          {meusQuery.data.map(a => {
+            const abertas = a.vagas.filter(v => v.aberta).length;
+            return (
+              <li key={a.id}>
+                <Link
+                  to={`/meus-anuncios/${a.id}`}
+                  className="btn-tactil flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie p-3.5 text-inherit no-underline"
+                >
+                  <div className="grid min-w-0 gap-1.5">
+                    <span className="truncate text-[1.02rem] font-bold text-forte">{a.titulo}</span>
+                    <span className="truncate text-[0.82rem] text-suave">
+                      {a.estilos.join(', ')}
+                      {!a.formacaoAberta ? ` · ${abertas} vaga${abertas === 1 ? '' : 's'} aberta${abertas === 1 ? '' : 's'}` : ' · Formação aberta'}
+                    </span>
+                    <LinhaSituacao estado={a.estado} compacto />
+                    {a.confirmar && !a.removido && (
+                      <span className="text-[0.8rem] font-semibold text-aviso">
+                        {a.estado === 'expirado' ? 'Reative para voltar ao mural' : `Confirme até ${dataCurta(a.confirmarAte)}`}
+                      </span>
+                    )}
+                  </div>
+                  <ChevronRight className="h-5 w-5 flex-none text-suave" aria-hidden="true" />
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <p className="my-2 text-suave">Você ainda não publicou. Publique um anúncio para montar ou completar sua banda.</p>
+        <div className="grid justify-items-center gap-2 rounded-xl border border-borda bg-superficie p-6 text-center">
+          <p className="font-bold text-forte">Você ainda não publicou nenhuma banda</p>
+          <p className="text-[0.86rem] text-suave">Crie um anúncio em 3 passos simples para encontrar músicos.</p>
+          <Link
+            to="/publicar"
+            className="btn-tactil mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Criar meu primeiro anúncio</span>
+          </Link>
+        </div>
       )}
 
       {vinculosQuery.data && vinculosQuery.data.length > 0 && (
-        <>
-          <h2 className="mt-3 text-[0.78rem] font-extrabold uppercase tracking-[0.14em] text-suave">Formações em que você aparece</h2>
+        <section className="grid gap-2.5 pt-2">
+          <h2 className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Formações em que você aparece</h2>
           <ul className="grid gap-2.5">
             {vinculosQuery.data.map(v => (
-              <li key={v.id} className="grid gap-2.5 rounded-[10px] border border-borda bg-cartao p-3.5">
-                <p><strong>{v.titulo}</strong> · {v.instrumento}</p>
-                <p className="text-[0.93rem] text-suave">
-                  {v.estado === 'aceito' ? 'Aguardando confirmação de quem publicou' : 'Vínculo confirmado'}
-                </p>
-                <label className="flex min-h-12 items-center gap-3 rounded-[10px] border border-borda bg-cartao px-3 py-1.5">
+              <li key={v.id} className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-3.5">
+                <div>
+                  <p className="font-bold text-forte">{v.titulo} · {v.instrumento}</p>
+                  <p className="text-[0.82rem] text-suave">
+                    {v.estado === 'aceito' ? 'Aguardando confirmação de quem publicou' : 'Vínculo confirmado'}
+                  </p>
+                </div>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-1.5 text-[0.88rem]">
                   <input
                     type="checkbox"
                     checked={v.aparecer}
                     onChange={e => aparecerMut.mutate({ id: v.id, aparecer: e.target.checked })}
-                    className="h-[22px] w-[22px] flex-none accent-acento"
+                    className="h-5 w-5 flex-none accent-marca"
                   />
                   <span>Mostrar meu perfil neste anúncio</span>
                 </label>
                 <button
                   type="button"
                   onClick={() => setRetirarAlvo(v)}
-                  className="btn-tactil min-h-11 rounded-[10px] border-2 border-acento bg-cartao px-4 font-extrabold text-acento"
+                  className="btn-tactil min-h-10 rounded-xl border border-erro/40 bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
                 >
                   Retirar meu vínculo
                 </button>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {retirarAlvo && (

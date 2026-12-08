@@ -2,14 +2,15 @@ import { fotoUrl } from '../lib/formato.ts';
 
 interface Props {
   pessoa: { id: number; nome?: string; temFoto?: boolean; fotoVersao?: number };
-  tamanho?: 'mini' | 'normal' | 'grande';
+  tamanho?: 'mini' | 'pequeno' | 'normal' | 'grande';
   srcOverride?: string | null;
 }
 
 const TAMANHOS = {
-  mini: 'h-6 w-6 text-xs',
-  normal: 'h-9 w-9 text-sm',
-  grande: 'h-[88px] w-[88px] text-[2.2rem]'
+  mini: 'h-6 w-6 text-[0.7rem]',
+  pequeno: 'h-7 w-7 text-[0.74rem]',
+  normal: 'h-9 w-9 text-[0.84rem]',
+  grande: 'h-20 w-20 text-[1.9rem]'
 };
 
 export function Avatar({ pessoa, tamanho = 'normal', srcOverride }: Props) {
@@ -18,7 +19,7 @@ export function Avatar({ pessoa, tamanho = 'normal', srcOverride }: Props) {
   return (
     <span
       aria-hidden="true"
-      className={`grid flex-none place-items-center overflow-hidden rounded-full bg-acento font-extrabold text-white ${TAMANHOS[tamanho]}`}
+      className={`grid flex-none place-items-center overflow-hidden rounded-full bg-marca font-bold text-sobre-marca ${TAMANHOS[tamanho]}`}
     >
       {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : inicial}
     </span>

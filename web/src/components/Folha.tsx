@@ -1,4 +1,4 @@
-// Folha inferior acessível baseada em <dialog>, com botão Fechar (44x44) e backdrop clicável.
+// Folha inferior acessível baseada em <dialog>, com puxador, botão Fechar (40x40) e backdrop clicável.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
@@ -32,19 +32,22 @@ export function Folha({ titulo, compacta = false, aoFechar, children }: FolhaPro
       className={`folha-dialog ${compacta ? 'compacta' : ''}`}
       onClick={e => { if (e.target === dialogRef.current) aoFechar(); }}
     >
-      <div className="folha-corpo grid gap-3">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-borda bg-papel pb-2 pt-3.5">
-          <h2 id={tituloId} className="font-condensada text-[1.3rem] font-extrabold leading-tight">
-            {titulo}
-          </h2>
-          <button
-            type="button"
-            aria-label="Fechar"
-            onClick={aoFechar}
-            className="btn-tactil grid h-11 w-11 flex-none place-items-center rounded-full border border-borda bg-cartao text-tinta"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+      <div className="folha-corpo grid gap-3.5">
+        <div className="sticky top-0 z-10 grid gap-2 border-b border-borda bg-superficie pb-2.5 pt-2.5">
+          <div className="mx-auto h-1 w-10 rounded-full bg-suave/30" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={tituloId} className="text-[1.05rem] font-bold leading-tight text-forte">
+              {titulo}
+            </h2>
+            <button
+              type="button"
+              aria-label="Fechar"
+              onClick={aoFechar}
+              className="btn-tactil grid h-9 w-9 flex-none place-items-center rounded-full bg-alta text-texto"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
         {children}
       </div>
@@ -67,14 +70,14 @@ export function FolhaConfirmar({
 }: ConfirmarProps) {
   return (
     <Folha titulo={titulo} compacta aoFechar={aoCancelar}>
-      <p>{mensagem}</p>
-      <div className="grid gap-2.5">
+      <p className="text-[0.93rem] text-suave">{mensagem}</p>
+      <div className="grid gap-2">
         <button
           type="button"
           disabled={carregando}
           onClick={aoConfirmar}
-          className={`btn-tactil min-h-12 rounded-[10px] px-4 font-extrabold ${
-            perigo ? 'border-2 border-acento bg-cartao text-acento' : 'bg-acento text-white'
+          className={`btn-tactil min-h-11 rounded-xl px-4 font-bold disabled:opacity-50 ${
+            perigo ? 'bg-erro-tint text-erro border border-erro/40' : 'bg-marca text-sobre-marca'
           }`}
         >
           {textoConfirmar}
@@ -82,7 +85,7 @@ export function FolhaConfirmar({
         <button
           type="button"
           onClick={aoCancelar}
-          className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta"
+          className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
         >
           Cancelar
         </button>
@@ -115,8 +118,8 @@ export function FolhaPedirTexto({
           if (v) aoConfirmar(v);
         }}
       >
-        <label className="grid gap-1">
-          <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">{rotulo}</span>
+        <label className="grid gap-1.5">
+          <span className="text-[0.78rem] font-semibold uppercase tracking-wider text-suave">{rotulo}</span>
           <input
             type="text"
             value={valor}
@@ -124,16 +127,16 @@ export function FolhaPedirTexto({
             maxLength={max}
             required
             autoFocus
-            className="min-h-[46px] w-full rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
+            className="min-h-11 w-full rounded-xl border border-borda bg-fundo px-3 py-2 text-forte"
           />
         </label>
-        <button type="submit" className="btn-tactil min-h-12 rounded-[10px] bg-acento px-4 font-extrabold text-white">
+        <button type="submit" className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca">
           {textoConfirmar}
         </button>
         <button
           type="button"
           onClick={aoCancelar}
-          className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta"
+          className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
         >
           Cancelar
         </button>

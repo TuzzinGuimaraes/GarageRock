@@ -29,9 +29,9 @@ export function AdminPage() {
 
   if (usuario?.papel !== 'admin') {
     return (
-      <div className="grid gap-2 pt-4">
-        <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold">Moderação</h1>
-        <p>Área restrita.</p>
+      <div className="grid gap-2 pt-6">
+        <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Moderação</h1>
+        <p className="text-suave">Área restrita.</p>
       </div>
     );
   }
@@ -47,77 +47,81 @@ export function AdminPage() {
   const fila = filaQuery.data || [];
 
   return (
-    <div className="grid gap-3">
-      <div className="grid justify-items-start gap-1 pb-1 pt-4">
-        <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold leading-[1.08]">Moderação</h1>
-      </div>
+    <div className="grid gap-4 pt-4">
+      <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Moderação</h1>
 
-      <div role="group" aria-label="Fila" className="grid grid-cols-2 overflow-hidden rounded-[10px] border-2 border-tinta">
+      <div role="group" aria-label="Fila" className="grid grid-cols-2 gap-1 rounded-xl bg-alta p-1">
         <Link
           to="/admin"
           aria-current={estado === 'aberta' ? 'page' : undefined}
-          className={`flex min-h-11 items-center justify-center font-bold no-underline ${estado === 'aberta' ? 'bg-tinta text-papel' : 'bg-cartao text-tinta'}`}
+          className={`flex min-h-9 items-center justify-center rounded-lg text-[0.84rem] font-bold no-underline ${
+            estado === 'aberta' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
+          }`}
         >
           Abertas
         </Link>
         <Link
           to="/admin?estado=resolvida"
           aria-current={estado === 'resolvida' ? 'page' : undefined}
-          className={`flex min-h-11 items-center justify-center border-l-2 border-tinta font-bold no-underline ${estado === 'resolvida' ? 'bg-tinta text-papel' : 'bg-cartao text-tinta'}`}
+          className={`flex min-h-9 items-center justify-center rounded-lg text-[0.84rem] font-bold no-underline ${
+            estado === 'resolvida' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
+          }`}
         >
           Resolvidas
         </Link>
       </div>
 
-      <h2 className="mt-2 text-[0.78rem] font-extrabold uppercase tracking-[0.14em] text-suave">
-        {estado === 'aberta' ? `Denúncias abertas · ${fila.length}` : 'Denúncias resolvidas'}
-      </h2>
-      <p className="text-[0.92rem] text-suave">Análise manual: uma denúncia isolada não pune ninguém automaticamente.</p>
+      <div>
+        <h2 className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">
+          {estado === 'aberta' ? `Denúncias abertas · ${fila.length}` : 'Denúncias resolvidas'}
+        </h2>
+        <p className="mt-0.5 text-[0.84rem] text-suave">Análise manual: uma denúncia isolada não pune ninguém automaticamente.</p>
+      </div>
 
       {filaQuery.isLoading ? (
         <SkeletonLista n={2} />
       ) : fila.length > 0 ? (
         <ul className="grid gap-2.5">
           {fila.map(d => (
-            <li key={d.id} className="grid gap-2.5 rounded-[10px] border border-borda bg-cartao p-3.5">
-              <p className="text-[0.75rem] font-black uppercase tracking-[0.12em] text-acento">{d.alvoTipo} · {d.motivo}</p>
-              <p className="text-[0.9rem] text-suave">Por {d.denunciante} · {tempo(d.criadaEm)}</p>
-              {d.detalhe && <p className="whitespace-pre-wrap break-words">“{d.detalhe}”</p>}
+            <li key={d.id} className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-4">
+              <p className="text-[0.74rem] font-bold uppercase tracking-wider text-erro">{d.alvoTipo} · {d.motivo}</p>
+              <p className="text-[0.82rem] text-suave">Por {d.denunciante} · {tempo(d.criadaEm)}</p>
+              {d.detalhe && <p className="whitespace-pre-wrap break-words text-forte">“{d.detalhe}”</p>}
               <RegistroDenuncia d={d} />
               {d.alvoUsuario && (
-                <p className="text-[0.9rem] text-suave">
+                <p className="text-[0.82rem] text-suave">
                   Conta: {d.alvoUsuario.nome}{d.alvoUsuario.suspenso ? ' (suspensa)' : ''} · outras denúncias: {d.outrasDenuncias}
                 </p>
               )}
               {estado === 'aberta' ? (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   {d.alvoTipo === 'anuncio' && !d.anuncioRemovido && (
-                    <button type="button" onClick={() => setRemoverAlvo(d.alvoId)} className="btn-tactil min-h-11 rounded-[10px] border-2 border-acento bg-cartao px-3.5 font-extrabold text-acento">
+                    <button type="button" onClick={() => setRemoverAlvo(d.alvoId)} className="btn-tactil min-h-9 rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
                       Remover anúncio
                     </button>
                   )}
                   {d.alvoUsuario && !d.alvoUsuario.suspenso && (
-                    <button type="button" onClick={() => setSuspenderAlvo(d.alvoUsuario)} className="btn-tactil min-h-11 rounded-[10px] border-2 border-acento bg-cartao px-3.5 font-extrabold text-acento">
+                    <button type="button" onClick={() => setSuspenderAlvo(d.alvoUsuario)} className="btn-tactil min-h-9 rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
                       Suspender conta
                     </button>
                   )}
                   {d.alvoUsuario?.suspenso && (
-                    <button type="button" onClick={() => executar(() => api.post(`/api/admin/usuarios/${d.alvoUsuario!.id}/reativar`), 'Conta reativada.')} className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-3.5 font-extrabold text-tinta">
+                    <button type="button" onClick={() => executar(() => api.post(`/api/admin/usuarios/${d.alvoUsuario!.id}/reativar`), 'Conta reativada.')} className="btn-tactil min-h-9 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte">
                       Reativar conta
                     </button>
                   )}
-                  <button type="button" onClick={() => setResolverAlvo(d.id)} className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-3.5 font-extrabold text-tinta">
+                  <button type="button" onClick={() => setResolverAlvo(d.id)} className="btn-tactil min-h-9 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte">
                     Resolver
                   </button>
                 </div>
               ) : (
-                <p className="text-[0.9rem] text-suave">Resolução: {d.resolucao}</p>
+                <p className="text-[0.84rem] text-suave">Resolução: {d.resolucao}</p>
               )}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="my-2 text-suave">Nada na fila.</p>
+        <p className="text-suave">Nada na fila.</p>
       )}
 
       {removerAlvo !== null && (
@@ -162,16 +166,16 @@ function RegistroDenuncia({ d }: { d: DenunciaAdmin }) {
     const contexto = (r.contexto || []) as { remetente: string; texto: string }[];
     return (
       <div className="grid gap-2">
-        <p><strong>Mensagem de {remetente.nome}</strong> · anúncio “{String(r.anuncio)}”</p>
-        <p className="whitespace-pre-wrap break-words rounded-[10px] border border-borda bg-papel/50 p-3">{mensagem.texto}</p>
+        <p className="text-[0.88rem]"><strong className="text-forte">Mensagem de {remetente.nome}</strong> · anúncio “{String(r.anuncio)}”</p>
+        <p className="whitespace-pre-wrap break-words rounded-xl border border-borda bg-fundo p-3 text-[0.88rem] text-forte">{mensagem.texto}</p>
         {contexto.length > 0 ? (
           <>
-            <p className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">Contexto anexado por quem denunciou</p>
+            <p className="text-[0.72rem] font-bold uppercase tracking-wider text-suave">Contexto anexado</p>
             <ul className="grid gap-1">
-              {contexto.map((m, i) => <li key={i} className="whitespace-pre-wrap break-words text-[0.9rem]">{m.remetente}: {m.texto}</li>)}
+              {contexto.map((m, i) => <li key={i} className="whitespace-pre-wrap break-words text-[0.84rem] text-texto">{m.remetente}: {m.texto}</li>)}
             </ul>
           </>
-        ) : <p className="text-[0.9rem] text-suave">Sem contexto anexado.</p>}
+        ) : <p className="text-[0.82rem] text-suave">Sem contexto anexado.</p>}
       </div>
     );
   }
@@ -179,17 +183,17 @@ function RegistroDenuncia({ d }: { d: DenunciaAdmin }) {
     const autor = r.autor as { nome: string };
     return (
       <div className="grid gap-1">
-        <p><strong>{String(r.titulo)}</strong> · por {autor.nome}</p>
-        <p className="whitespace-pre-wrap break-words text-[0.9rem]">{String(r.descricao)}</p>
+        <p className="text-[0.88rem]"><strong className="text-forte">{String(r.titulo)}</strong> · por {autor.nome}</p>
+        <p className="whitespace-pre-wrap break-words text-[0.84rem] text-suave">{String(r.descricao)}</p>
       </div>
     );
   }
   const insts = (r.instrumentos || []) as string[];
   return (
     <div className="grid gap-1">
-      <p><strong>Perfil: {String(r.nome)}</strong> · {insts.join(', ')}</p>
-      {Boolean(r.descricao) && <p className="whitespace-pre-wrap break-words text-[0.9rem]">{String(r.descricao)}</p>}
-      {Boolean(r.experiencia) && <p className="whitespace-pre-wrap break-words text-[0.9rem]">{String(r.experiencia)}</p>}
+      <p className="text-[0.88rem]"><strong className="text-forte">Perfil: {String(r.nome)}</strong> · {insts.join(', ')}</p>
+      {Boolean(r.descricao) && <p className="whitespace-pre-wrap break-words text-[0.84rem] text-suave">{String(r.descricao)}</p>}
+      {Boolean(r.experiencia) && <p className="whitespace-pre-wrap break-words text-[0.84rem] text-suave">{String(r.experiencia)}</p>}
     </div>
   );
 }
