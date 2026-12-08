@@ -1,7 +1,8 @@
-// Perfil próprio, visualização de outros perfis (com bloqueio direto) e edição de perfil/foto.
+// Perfil próprio (com seletor de tema Dispositivo/Claro/Escuro), visualização de outros perfis e edição.
 import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
 import { editarPerfilSchema } from '@shared/schemas';
 import type { ConversaResumo, PerfilMeu, PerfilPublico, Referencia } from '@shared/tipos';
@@ -11,6 +12,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { prepararFoto } from '../lib/formato.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
+import { SeletorTema } from '../components/SeletorTema.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia } from '../components/FolhaDenuncia.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
@@ -18,30 +20,37 @@ import { ListaReferencias } from './AnuncioPage.tsx';
 
 function CorpoPerfil({ p }: { p: PerfilPublico }) {
   return (
-    <>
-      <div className="grid justify-items-center gap-1.5 pb-1 pt-3 text-center">
+    <div className="grid gap-4">
+      <div className="grid justify-items-center gap-2 rounded-2xl border border-borda bg-superficie p-5 text-center">
         <Avatar pessoa={p} tamanho="grande" />
-        <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold leading-[1.08]">{p.nome}</h1>
+        <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold leading-tight text-forte">{p.nome}</h1>
         <div className="flex flex-wrap justify-center gap-1.5">
           {p.instrumentos.map(i => (
-            <span key={i} className="rounded-md bg-tinta px-2.5 py-0.5 font-bold text-papel">{i}</span>
+            <span key={i} className="rounded-md bg-marca-tint px-2.5 py-0.5 text-[0.8rem] font-semibold text-marca-texto">{i}</span>
           ))}
         </div>
       </div>
 
-      <h2 className="mb-1.5 mt-5 text-[0.78rem] font-extrabold uppercase tracking-[0.14em] text-suave">Experiência</h2>
-      <p className="whitespace-pre-wrap break-words">{p.experiencia || 'Não informada.'}</p>
-
-      <h2 className="mb-1.5 mt-5 text-[0.78rem] font-extrabold uppercase tracking-[0.14em] text-suave">Sobre</h2>
-      <p className="whitespace-pre-wrap break-words">{p.descricao || 'Não informado.'}</p>
+      {(p.experiencia || p.descricao) && (
+        <div className="grid gap-3.5 rounded-xl border border-borda bg-superficie p-4">
+          <div>
+            <h2 className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Experiência</h2>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[0.92rem] text-texto">{p.experiencia || 'Não informada.'}</p>
+          </div>
+          <div className="border-t border-borda pt-3">
+            <h2 className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Sobre</h2>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[0.92rem] text-texto">{p.descricao || 'Não informado.'}</p>
+          </div>
+        </div>
+      )}
 
       {p.referencias.length > 0 && (
-        <>
-          <h2 className="mb-1.5 mt-5 text-[0.78rem] font-extrabold uppercase tracking-[0.14em] text-suave">Referências e gravações</h2>
+        <section>
+          <h2 className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Referências e gravações</h2>
           <ListaReferencias lista={p.referencias} />
-        </>
+        </section>
       )}
-    </>
+    </div>
   );
 }
 
@@ -55,24 +64,31 @@ export function MeuPerfilPage() {
 
   if (isLoading || !p) return <SkeletonPagina />;
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-4 pt-4">
       <CorpoPerfil p={p} />
-      <p className="mt-3 rounded border-l-4 border-fita bg-cartao px-3 py-2">
-        É assim que as bandas veem você quando você se candidata. Quem tem conta também vê seu perfil a partir dos seus anúncios. Não existe lista pública de pessoas.
-      </p>
-      <div className="mt-3 grid gap-2.5">
-        <Link to="/perfil/editar" className="btn-tactil flex min-h-12 items-center justify-center rounded-[10px] bg-acento px-4 font-extrabold text-white no-underline">
-          Editar perfil
+
+      <SeletorTema />
+
+      <div className="divide-y divide-borda overflow-hidden rounded-xl border border-borda bg-superficie">
+        <Link to="/perfil/editar" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-forte no-underline">
+          <span>Editar perfil e instrumentos</span>
+          <ChevronRight className="h-4 w-4 text-suave" aria-hidden="true" />
         </Link>
-        <Link to="/conta" className="btn-tactil flex min-h-11 items-center justify-center rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta no-underline">
-          Conta e notificações
+        <Link to="/conta" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-forte no-underline">
+          <span>Conta e notificações</span>
+          <ChevronRight className="h-4 w-4 text-suave" aria-hidden="true" />
         </Link>
         {usuario?.papel === 'admin' && (
-          <Link to="/admin" className="btn-tactil flex min-h-11 items-center justify-center rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta no-underline">
-            Moderação
+          <Link to="/admin" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-forte no-underline">
+            <span>Moderação</span>
+            <ChevronRight className="h-4 w-4 text-suave" aria-hidden="true" />
           </Link>
         )}
       </div>
+
+      <p className="text-center text-[0.8rem] text-suave">
+        As bandas veem este perfil quando você se candidata. Não existe diretório público de pessoas.
+      </p>
     </div>
   );
 }
@@ -101,10 +117,10 @@ export function VerPerfilPage() {
   if (perfilQuery.isLoading) return <SkeletonPagina />;
   if (perfilQuery.error || !perfilQuery.data) {
     return (
-      <div className="grid gap-3 pt-4">
-        <h1 className="text-[1.9rem] font-extrabold">Não encontrado</h1>
+      <div className="grid gap-3 pt-6">
+        <h1 className="text-2xl font-bold text-forte">Não encontrado</h1>
         <p className="text-suave">{erroDe(perfilQuery.error)}</p>
-        <Link to="/" className="font-bold text-acento underline">Voltar ao mural</Link>
+        <Link to="/" className="font-semibold text-marca-texto underline">Voltar ao mural</Link>
       </div>
     );
   }
@@ -113,32 +129,33 @@ export function VerPerfilPage() {
   const comEla = (convsQuery.data || []).filter(c => c.outro.id === p.id);
 
   return (
-    <div className="grid gap-2">
-      <button
-        type="button"
-        onClick={() => navigate(-1)}
-        className="mt-1.5 inline-flex min-h-11 w-fit items-center font-extrabold text-acento"
-      >
-        ‹ Voltar
-      </button>
+    <div className="grid gap-4 pb-4">
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Voltar</span>
+        </button>
+      </div>
 
       <CorpoPerfil p={p} />
 
       {comEla.map(c => (
-        <div key={c.id} className="mt-3 grid gap-2.5 rounded-[10px] border-2 border-tinta bg-cartao p-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <strong>{c.anuncio.titulo}</strong>
+        <div key={c.id} className="grid gap-2.5 rounded-xl border border-marca/50 bg-superficie p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-forte">{c.anuncio.titulo}</strong>
             <SeloCandidatura estado={c.estadoCandidatura} />
           </div>
-          <Link to={`/conversa/${c.id}`} className="btn-tactil flex min-h-12 items-center justify-center rounded-[10px] bg-acento px-4 font-extrabold text-white no-underline">
+          <Link to={`/conversa/${c.id}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl bg-marca px-4 font-bold text-sobre-marca no-underline">
             Abrir conversa
           </Link>
         </div>
       ))}
 
-      <p className="mt-2 text-[0.92rem] text-suave">Os perfis não ficam num diretório público.</p>
-
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5 pt-1">
         {p.bloqueado ? (
           <button
             type="button"
@@ -150,7 +167,7 @@ export function VerPerfilPage() {
                 qc.invalidateQueries({ queryKey: qk.bloqueios });
               } catch (ex) { avisar(erroDe(ex), true); }
             }}
-            className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta"
+            className="btn-tactil min-h-10 rounded-xl border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte"
           >
             Desbloquear
           </button>
@@ -158,7 +175,7 @@ export function VerPerfilPage() {
           <button
             type="button"
             onClick={() => setConfirmarBloq(true)}
-            className="btn-tactil min-h-11 rounded-[10px] border-2 border-acento bg-cartao px-4 font-extrabold text-acento"
+            className="btn-tactil min-h-10 rounded-xl bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
           >
             Bloquear
           </button>
@@ -166,7 +183,7 @@ export function VerPerfilPage() {
         <button
           type="button"
           onClick={() => setDenunciarAberto(true)}
-          className="min-h-11 font-bold text-acento underline"
+          className="min-h-10 px-2 text-[0.84rem] font-semibold text-suave underline"
         >
           Denunciar perfil
         </button>
@@ -234,14 +251,17 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
   };
 
   return (
-    <div>
-      <Link to="/perfil" className="mt-1.5 inline-flex min-h-11 items-center font-extrabold text-acento no-underline">‹ Meu perfil</Link>
-      <div className="grid justify-items-start gap-1 pb-2 pt-1">
-        <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold leading-[1.08]">Editar perfil</h1>
+    <div className="grid gap-4 pb-6">
+      <div className="pt-2">
+        <Link to="/perfil" className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Meu perfil</span>
+        </Link>
+        <h1 tabIndex={-1} data-foco="" className="mt-1 text-[1.45rem] font-bold text-forte">Editar perfil</h1>
       </div>
 
       <form
-        className="grid gap-3.5 pb-4"
+        className="grid gap-4"
         onSubmit={async e => {
           e.preventDefault();
           setErro('');
@@ -267,71 +287,77 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
           }
         }}
       >
-        <fieldset className="grid gap-2.5">
-          <legend className="mb-1 font-extrabold">Foto (opcional)</legend>
-          <div className="flex items-center gap-3">
+        <fieldset className="grid gap-3 rounded-xl border border-borda bg-superficie p-4">
+          <legend className="sr-only">Foto (opcional)</legend>
+          <div className="flex items-center gap-3.5">
             <Avatar pessoa={{ ...p, temFoto }} tamanho="grande" srcOverride={previaSrc} />
+            <div className="grid gap-2">
+              <label className="btn-tactil inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border border-borda bg-fundo px-3 text-[0.84rem] font-bold text-forte">
+                <span>Escolher foto</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Escolher foto"
+                  className="sr-only"
+                  onChange={async e => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      const foto = await prepararFoto(f);
+                      await api.put('/api/perfil/foto', { foto });
+                      setTemFoto(true);
+                      setPreviaSrc(foto);
+                      qc.invalidateQueries({ queryKey: qk.meuPerfil });
+                      await atualizarSessao();
+                      avisar('Foto atualizada.');
+                    } catch (ex) { avisar(erroDe(ex), true); }
+                  }}
+                />
+              </label>
+              {temFoto && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await api.del('/api/perfil/foto');
+                      setTemFoto(false);
+                      setPreviaSrc(null);
+                      qc.invalidateQueries({ queryKey: qk.meuPerfil });
+                      await atualizarSessao();
+                      avisar('Foto removida.');
+                    } catch (ex) { avisar(erroDe(ex), true); }
+                  }}
+                  className="w-fit text-[0.82rem] font-semibold text-erro"
+                >
+                  Remover foto
+                </button>
+              )}
+            </div>
           </div>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            aria-label="Escolher foto"
-            onChange={async e => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              try {
-                const foto = await prepararFoto(f);
-                await api.put('/api/perfil/foto', { foto });
-                setTemFoto(true);
-                setPreviaSrc(foto);
-                qc.invalidateQueries({ queryKey: qk.meuPerfil });
-                await atualizarSessao();
-                avisar('Foto atualizada.');
-              } catch (ex) { avisar(erroDe(ex), true); }
-            }}
-          />
-          {temFoto && (
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await api.del('/api/perfil/foto');
-                  setTemFoto(false);
-                  setPreviaSrc(null);
-                  qc.invalidateQueries({ queryKey: qk.meuPerfil });
-                  await atualizarSessao();
-                  avisar('Foto removida.');
-                } catch (ex) { avisar(erroDe(ex), true); }
-              }}
-              className="inline-flex min-h-11 w-fit items-center font-bold text-acento underline"
-            >
-              Remover foto
-            </button>
-          )}
         </fieldset>
 
-        <label className="grid gap-1">
-          <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">Nome de exibição</span>
+        <label className="grid gap-1.5">
+          <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Nome de exibição</span>
           <input
             type="text"
             maxLength={40}
             required
             value={nome}
             onChange={e => setNome(e.target.value)}
-            className="min-h-[46px] w-full rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
+            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte"
           />
         </label>
 
         <fieldset className="grid gap-2">
-          <legend className="mb-1 font-extrabold">Instrumentos (inclusive voz)</legend>
+          <legend className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Instrumentos (inclusive voz)</legend>
           <div className="flex flex-wrap gap-1.5">
             {INSTRUMENTOS.map(i => {
               const marcado = instrumentos.includes(i);
               return (
                 <label key={i} className="marcador relative cursor-pointer">
                   <input type="checkbox" checked={marcado} onChange={() => toggleInst(i)} className="sr-only" />
-                  <span className={`inline-flex min-h-10 items-center rounded-full border px-3 font-semibold ${
-                    marcado ? 'border-tinta bg-tinta text-papel' : 'border-[#8b8170] bg-cartao text-tinta'
+                  <span className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-[0.86rem] font-semibold ${
+                    marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                   }`}>
                     {marcado ? '✓ ' : ''}{i}
                   </span>
@@ -341,85 +367,70 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
           </div>
         </fieldset>
 
-        <label className="grid gap-1">
-          <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">Experiência (opcional)</span>
+        <label className="grid gap-1.5">
+          <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Experiência (opcional)</span>
           <textarea
             rows={3}
             maxLength={600}
             value={experiencia}
             onChange={e => setExperiencia(e.target.value)}
-            className="w-full rounded-[10px] border border-[#8b8170] bg-cartao p-2.5"
+            className="w-full rounded-xl border border-borda bg-superficie p-3 text-forte"
           />
         </label>
 
-        <label className="grid gap-1">
-          <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">Sobre você (opcional)</span>
+        <label className="grid gap-1.5">
+          <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Sobre você (opcional)</span>
           <textarea
             rows={3}
             maxLength={600}
             value={descricao}
             onChange={e => setDescricao(e.target.value)}
-            className="w-full rounded-[10px] border border-[#8b8170] bg-cartao p-2.5"
+            className="w-full rounded-xl border border-borda bg-superficie p-3 text-forte"
           />
         </label>
 
         <fieldset className="grid gap-2">
-          <legend className="mb-1 font-extrabold">Links (opcional)</legend>
-          <p className="text-[0.92rem] text-suave">Não precisa ter gravações nem banda.</p>
+          <legend className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Links (opcional)</legend>
           <ul className="grid gap-2">
             {referencias.map((r, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <div className="grid flex-1 gap-2">
+              <li key={idx} className="grid gap-2 rounded-xl border border-borda bg-superficie p-3">
+                <div className="flex items-center justify-between gap-2">
                   <select
                     aria-label="Tipo do link"
                     value={r.tipo}
                     onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, tipo: e.target.value as 'referencia' | 'gravacao' } : x))}
-                    className="min-h-[46px] rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
+                    className="min-h-10 flex-1 rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte"
                   >
                     <option value="referencia">Referência musical</option>
                     <option value="gravacao">Gravação própria</option>
                   </select>
-                  <input
-                    type="url"
-                    placeholder="https://…"
-                    aria-label="Link"
-                    value={r.url}
-                    onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, url: e.target.value } : x))}
-                    className="min-h-[46px] rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Descrição (opcional)"
-                    maxLength={80}
-                    aria-label="Descrição do link"
-                    value={r.titulo}
-                    onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, titulo: e.target.value } : x))}
-                    className="min-h-[46px] rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-                  />
+                  <button type="button" aria-label="Remover link" onClick={() => setReferencias(prev => prev.filter((_, i) => i !== idx))} className="grid h-9 w-9 place-items-center text-erro">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-                <button type="button" onClick={() => setReferencias(prev => prev.filter((_, i) => i !== idx))} className="min-h-11 font-bold text-acento underline">
-                  Remover
-                </button>
+                <input type="url" placeholder="https://…" aria-label="Link" value={r.url}
+                  onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, url: e.target.value } : x))}
+                  className="min-h-10 rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte" />
+                <input type="text" placeholder="Descrição (opcional)" maxLength={80} aria-label="Descrição do link" value={r.titulo}
+                  onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, titulo: e.target.value } : x))}
+                  className="min-h-10 rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte" />
               </li>
             ))}
           </ul>
           {referencias.length < 5 && (
-            <button
-              type="button"
-              onClick={() => setReferencias(prev => [...prev, { tipo: 'gravacao', url: '', titulo: '' }])}
-              className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta"
-            >
+            <button type="button" onClick={() => setReferencias(prev => [...prev, { tipo: 'gravacao', url: '', titulo: '' }])}
+              className="btn-tactil min-h-10 rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto">
               + Adicionar link
             </button>
           )}
         </fieldset>
 
-        {erro && <p ref={erroRef} tabIndex={-1} role="alert" className="font-bold text-[#8a1c1c]">{erro}</p>}
+        {erro && <p ref={erroRef} tabIndex={-1} role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>}
 
-        <button type="submit" disabled={salvando} className="btn-tactil min-h-12 rounded-[10px] bg-acento px-4 font-extrabold text-white">
+        <button type="submit" disabled={salvando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
           Salvar perfil
         </button>
-        <Link to="/perfil" className="btn-tactil flex min-h-11 items-center justify-center rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta no-underline">
+        <Link to="/perfil" className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte no-underline">
           Cancelar
         </Link>
       </form>

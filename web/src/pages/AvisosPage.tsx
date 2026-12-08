@@ -50,14 +50,23 @@ export function AvisosPage() {
   const lista = avisosQuery.data || [];
 
   return (
-    <div className="grid gap-3">
-      <div className="grid justify-items-start gap-1 pb-1 pt-4">
-        <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold leading-[1.08]">Avisos</h1>
+    <div className="grid gap-3 pt-4">
+      <div className="flex items-center justify-between gap-2">
+        <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Avisos</h1>
+        {lista.some(n => !n.lido) && (
+          <button
+            type="button"
+            onClick={() => marcarTodosMut.mutate()}
+            className="text-[0.82rem] font-bold text-marca-texto"
+          >
+            Marcar lidos
+          </button>
+        )}
       </div>
 
-      <p className="rounded border-l-4 border-fita bg-cartao px-3 py-2 text-[0.9rem]">
+      <p className="rounded-xl border border-borda bg-superficie px-3.5 py-2.5 text-[0.84rem] text-suave">
         {pushQuery.data ? 'Notificações ativas neste aparelho. ' : 'Candidaturas, aprovações e convites aparecem aqui. '}
-        <Link to="/conta" className="font-bold text-acento underline">Configurar</Link>
+        <Link to="/conta" className="font-semibold text-marca-texto underline">Configurar</Link>
       </p>
 
       {avisosQuery.isLoading ? (
@@ -66,36 +75,36 @@ export function AvisosPage() {
         <ul className="grid gap-2.5">
           {lista.map(n => {
             const seloNovo = !n.lido && (
-              <span className="ml-2 rounded-full bg-tinta px-2 py-0.5 text-[0.7rem] tracking-normal text-papel">novo</span>
+              <span className="ml-2 rounded-full bg-marca px-2 py-0.5 text-[0.68rem] font-bold tracking-normal text-sobre-marca">novo</span>
             );
             if (n.tipo === 'interesse') {
               return (
                 <li
                   key={n.id}
-                  className={`aviso interesse grid gap-2 rounded-[10px] bg-cartao p-3 ${n.lido ? 'border border-borda' : 'border-2 border-tinta'}`}
+                  className={`aviso interesse grid gap-2.5 rounded-xl border bg-superficie p-3.5 ${n.lido ? 'border-borda' : 'border-marca'}`}
                 >
-                  <p className="text-[0.75rem] font-black uppercase tracking-[0.12em] text-acento">
+                  <p className="text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
                     ★ Nova candidatura{seloNovo}
                   </p>
                   <div className="flex items-start gap-2.5">
                     <Avatar pessoa={n.de} />
-                    <span className="grid min-w-0 flex-1">
-                      <strong>{n.de.nome}</strong>
-                      <span>{n.de.instrumentos.join(', ')}</span>
-                      <span className="text-[0.9rem] text-suave">Candidatura {n.resumo} · {n.titulo} · {tempo(n.em)}</span>
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <strong className="text-forte">{n.de.nome}</strong>
+                      <span className="text-[0.84rem] text-texto">{n.de.instrumentos.join(', ')}</span>
+                      <span className="text-[0.8rem] text-suave">Candidatura {n.resumo} · {n.titulo} · {tempo(n.em)}</span>
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <Link
                       to={`/perfil/${n.de.id}`}
                       onClick={() => marcarUm(n.id)}
-                      className="btn-tactil flex min-h-11 items-center justify-center rounded-[10px] border-2 border-tinta bg-cartao px-3 font-extrabold text-tinta no-underline"
+                      className="btn-tactil flex min-h-10 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.85rem] font-bold text-forte no-underline"
                     >
                       Ver perfil
                     </Link>
                     <Link
                       to={`/conversa/${n.contatoId}`}
-                      className="btn-tactil flex min-h-11 items-center justify-center rounded-[10px] bg-acento px-3 font-extrabold text-white no-underline"
+                      className="btn-tactil flex min-h-10 items-center justify-center rounded-xl bg-marca px-3 text-[0.85rem] font-bold text-sobre-marca no-underline"
                     >
                       Conversar
                     </Link>
@@ -114,17 +123,17 @@ export function AvisosPage() {
                 <li key={n.id}>
                   <Link
                     to={`/conversa/${n.contatoId}`}
-                    className={`aviso decisao btn-tactil grid gap-2 rounded-[10px] bg-cartao p-3 text-inherit no-underline ${n.lido ? 'border border-borda' : 'border-2 border-tinta'}`}
+                    className={`aviso decisao btn-tactil grid gap-2 rounded-xl border bg-superficie p-3.5 text-inherit no-underline ${n.lido ? 'border-borda' : 'border-marca'}`}
                   >
-                    <span className={`text-[0.75rem] font-black uppercase tracking-[0.12em] ${n.resumo === 'recusado' ? 'text-suave' : 'text-ok'}`}>
+                    <span className={`text-[0.74rem] font-bold uppercase tracking-wider ${n.resumo === 'recusado' ? 'text-suave' : 'text-ok'}`}>
                       {rotulo}{seloNovo}
                     </span>
                     <span className="flex items-start gap-2.5">
                       <Avatar pessoa={n.de} />
-                      <span className="grid min-w-0 flex-1">
-                        <strong>{n.titulo}</strong>
-                        <span>{texto}</span>
-                        <span className="text-[0.9rem] text-suave">{tempo(n.em)}</span>
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <strong className="text-forte">{n.titulo}</strong>
+                        <span className="text-[0.86rem] text-texto">{texto}</span>
+                        <span className="text-[0.78rem] text-suave">{tempo(n.em)}</span>
                       </span>
                     </span>
                   </Link>
@@ -136,17 +145,17 @@ export function AvisosPage() {
                 <Link
                   to={`/meus-anuncios/${n.anuncioId}`}
                   onClick={() => marcarUm(n.id)}
-                  className={`aviso convite btn-tactil grid gap-2 rounded-[10px] bg-cartao p-3 text-inherit no-underline ${n.lido ? 'border border-borda' : 'border-2 border-tinta'}`}
+                  className={`aviso convite btn-tactil grid gap-2 rounded-xl border bg-superficie p-3.5 text-inherit no-underline ${n.lido ? 'border-borda' : 'border-marca'}`}
                 >
-                  <span className="text-[0.75rem] font-black uppercase tracking-[0.12em] text-azul">
+                  <span className="text-[0.74rem] font-bold uppercase tracking-wider text-azul">
                     ♪ Convite de formação{seloNovo}
                   </span>
                   <span className="flex items-start gap-2.5">
                     <Avatar pessoa={n.de} />
-                    <span className="grid min-w-0 flex-1">
-                      <strong>{n.titulo}</strong>
-                      <span>{n.de.nome} {n.resumo}. Confirme o vínculo em Meu anúncio.</span>
-                      <span className="text-[0.9rem] text-suave">{tempo(n.em)}</span>
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <strong className="text-forte">{n.titulo}</strong>
+                      <span className="text-[0.86rem] text-texto">{n.de.nome} {n.resumo}. Confirme o vínculo em Minha banda.</span>
+                      <span className="text-[0.78rem] text-suave">{tempo(n.em)}</span>
                     </span>
                   </span>
                 </Link>
@@ -155,17 +164,10 @@ export function AvisosPage() {
           })}
         </ul>
       ) : (
-        <p className="my-2 text-suave">Nenhum aviso ainda. Novas candidaturas, aprovações e convites aparecem aqui.</p>
-      )}
-
-      {lista.some(n => !n.lido) && (
-        <button
-          type="button"
-          onClick={() => marcarTodosMut.mutate()}
-          className="inline-flex min-h-11 w-fit items-center font-bold text-acento underline"
-        >
-          Marcar todos como lidos
-        </button>
+        <div className="rounded-xl border border-borda bg-superficie p-6 text-center">
+          <p className="font-bold text-forte">Nenhum aviso ainda</p>
+          <p className="mt-1 text-[0.84rem] text-suave">Novas candidaturas, aprovações e convites aparecem aqui.</p>
+        </div>
       )}
     </div>
   );

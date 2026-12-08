@@ -96,6 +96,8 @@ export function criarAnuncios({
       id: a.id,
       titulo: a.titulo,
       estilos: json<string[]>(a.estilos),
+      objetivo: a.objetivo,
+      frequencia: a.frequencia,
       vagasAbertas: listaVagas.filter(x => x.aberta).map(x => ({ id: x.id, instrumento: x.instrumento })),
       formacaoAberta: Boolean(a.formacaoAberta),
       jaTem: listaIntegrantes.map(i => i.instrumento),

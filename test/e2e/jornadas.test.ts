@@ -56,41 +56,56 @@ before(async () => {
 });
 after(async () => { await navegador?.close(); servidor?.close(); await db?.fechar(); });
 
-test('Lia cria conta e publica anúncio da banda com duas vagas', async () => {
+test('Lia cria conta e publica anúncio da banda em 3 passos com duas vagas', async () => {
   await lia.goto(base + '/');
   await lia.getByText('Nenhum anúncio publicado ainda').waitFor();
   await cadastrar(lia, { email: 'lia@exemplo.com', nome: 'Lia', instrumentos: ['Guitarra'] });
   await lia.goto(base + '/publicar');
+
+  // Passo 1: nome e estilo
   await lia.getByLabel('Nome da banda ou título').fill('Trio de garagem');
-  await lia.locator('.lista-editavel select').first().selectOption('Voz');
-  await lia.getByRole('button', { name: '+ Adicionar vaga' }).click();
-  await lia.locator('.lista-editavel select').nth(1).selectOption('Bateria');
-  await lia.getByRole('button', { name: '+ Adicionar integrante' }).click();
-  await lia.locator('.lista-editavel').nth(1).locator('select').selectOption('Guitarra');
-  await lia.getByLabel('Nome do integrante').fill('Lia');
   await lia.locator('.marcador', { hasText: /^Rock$/ }).click();
-  await lia.getByLabel(/O que querem tocar/).fill('Já temos guitarra e queremos compor músicas próprias.');
-  await lia.getByLabel('Objetivo').fill('Repertório autoral');
+  await lia.getByRole('button', { name: 'Continuar' }).click();
+
+  // Passo 2: vagas por toque + integrante opcional
+  await lia.getByRole('button', { name: 'Voz' }).click();
+  await lia.getByRole('button', { name: 'Bateria' }).click();
+  await lia.getByRole('button', { name: /Quem já está na banda/ }).click();
+  await lia.getByRole('button', { name: '+ Adicionar integrante' }).click();
+  await lia.locator('.lista-editavel select').selectOption('Guitarra');
+  await lia.getByLabel('Nome do integrante').fill('Lia');
+  await lia.getByRole('button', { name: 'Continuar' }).click();
+
+  // Passo 3: combinados e publicação
   await lia.getByLabel('Frequência pretendida').fill('Semanal');
+  await lia.getByLabel('Objetivo').fill('Repertório autoral');
+  await lia.getByLabel(/O que querem tocar/).fill('Já temos guitarra e queremos compor músicas próprias.');
   await lia.getByRole('button', { name: 'Publicar anúncio' }).click();
-  await lia.getByRole('heading', { name: 'Meu anúncio' }).waitFor();
+
+  await lia.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
   assert.match((await lia.locator('.situacao').textContent())!, /No mural/);
 });
 
-test('Rui filtra em folha inferior, recarrega (zera filtros) e se candidata em duas etapas', async () => {
+test('Rui vê destaque Para seu perfil, filtra em folha única, recarrega e se candidata em duas etapas', async () => {
   await cadastrar(rui, { email: 'rui@exemplo.com', nome: 'Rui', instrumentos: ['Voz', 'Bateria'] });
   await rui.goto(base + '/');
-  await rui.getByRole('button', { name: /Instrumento:/ }).click();
-  await rui.locator('dialog[open]').getByRole('button', { name: 'Voz' }).click();
+  await rui.getByText('Para seu perfil', { exact: true }).waitFor();
+
+  await rui.getByRole('button', { name: /Filtros/ }).click();
+  const folhaFiltros = rui.locator('dialog[open]');
+  await folhaFiltros.getByRole('button', { name: 'Voz' }).click();
+  await folhaFiltros.getByRole('button', { name: 'Ver resultados' }).click();
   await rui.getByRole('link', { name: /Trio de garagem/ }).waitFor();
+  assert.match((await rui.getByRole('button', { name: /Filtros/ }).textContent())!, /\(1\)/);
+
   await rui.reload();
-  assert.match((await rui.getByRole('button', { name: /Instrumento:/ }).textContent())!, /Qualquer/);
+  assert.equal((await rui.getByRole('button', { name: /Filtros/ }).textContent())?.trim(), 'Filtros');
 
   await rui.getByRole('link', { name: /Trio de garagem/ }).click();
   await rui.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
-  await rui.getByRole('button', { name: /Candidatar-se/ }).click();
+  await rui.getByRole('button', { name: /Voz/ }).click();
+  await rui.getByRole('button', { name: /Candidatar-se para Voz/ }).click();
   let folha = rui.locator('dialog[open]');
-  await folha.getByLabel('Voz').check();
   await folha.getByRole('button', { name: /Enviar candidatura/ }).click();
   await rui.getByText(/Candidatura enviada: Voz/).waitFor();
   const pushDlg = rui.locator('dialog[open]', { hasText: /avisado no celular/ });
@@ -129,23 +144,24 @@ test('Rui recebe aviso de aprovação, vê banda em destaque em Conversas e resp
   await rui.locator('.mensagens li.minha', { hasText: 'Topo!' }).waitFor();
 });
 
-test('Lia fecha as duas vagas: sai do mural; reabre uma: volta sem reativar interesse', async () => {
+test('Lia fecha as duas vagas na aba Vagas: sai do mural; reabre uma: volta sem reativar interesse', async () => {
   await lia.goto(base + '/meus-anuncios');
   await lia.getByRole('link', { name: /Trio de garagem/ }).click();
-  await lia.getByRole('button', { name: 'Fechar vaga de Voz' }).click();
-  await lia.getByRole('button', { name: 'Reabrir vaga de Voz' }).waitFor();
-  await lia.getByRole('button', { name: 'Fechar vaga de Bateria' }).click();
-  await lia.getByRole('button', { name: 'Reabrir vaga de Bateria' }).waitFor();
+  await lia.getByRole('tab', { name: /Vagas/ }).click();
+  await lia.getByRole('switch', { name: 'Fechar vaga de Voz' }).click();
+  await lia.getByRole('switch', { name: 'Reabrir vaga de Voz' }).waitFor();
+  await lia.getByRole('switch', { name: 'Fechar vaga de Bateria' }).click();
+  await lia.getByRole('switch', { name: 'Reabrir vaga de Bateria' }).waitFor();
   assert.match((await lia.locator('.situacao').textContent())!, /Fora do mural/);
   await rui.goto(base + '/');
   await rui.getByText(/anúncio/).first().waitFor();
   assert.equal(await rui.getByRole('link', { name: /Trio de garagem/ }).count(), 0);
-  await lia.getByRole('button', { name: 'Reabrir vaga de Voz' }).click();
-  await lia.getByRole('button', { name: 'Fechar vaga de Voz' }).waitFor();
+  await lia.getByRole('switch', { name: 'Reabrir vaga de Voz' }).click();
+  await lia.getByRole('switch', { name: 'Fechar vaga de Voz' }).waitFor();
   assert.match((await lia.locator('.situacao').textContent())!, /No mural/);
 });
 
-test('denúncia de mensagem chega à moderação e é resolvida por folha acessível; Conta limpa', async () => {
+test('denúncia de mensagem chega à moderação e é resolvida por folha acessível; Conta com seletor de tema', async () => {
   await lia.goto(base + '/conversas');
   await lia.locator('.conversa-item').first().click();
   await lia.locator('.mensagens li', { hasText: 'Topo!' }).getByRole('button', { name: 'Denunciar' }).click();
@@ -167,6 +183,10 @@ test('denúncia de mensagem chega à moderação e é resolvida por folha acess�
 
   await rui.goto(base + '/conta');
   assert.equal(await rui.locator('input[type=password]').count(), 0);
+  await rui.getByRole('button', { name: 'Escuro' }).click();
+  assert.ok(await rui.evaluate(() => document.documentElement.classList.contains('escuro')));
+  await rui.getByRole('button', { name: 'Claro' }).click();
+  assert.ok(await rui.evaluate(() => document.documentElement.classList.contains('claro')));
   await rui.goto(base + '/instalar');
   await rui.getByText('Adicionar à Tela de Início').waitFor();
   assert.deepEqual(erros, []);

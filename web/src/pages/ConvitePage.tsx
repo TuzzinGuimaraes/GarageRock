@@ -22,34 +22,34 @@ export function ConvitePage() {
   if (isLoading) return <SkeletonPagina />;
   if (error || !c) {
     return (
-      <div className="grid gap-3 pt-4">
-        <h1 className="text-[1.9rem] font-extrabold">Convite indisponível</h1>
+      <div className="grid gap-3 pt-6">
+        <h1 className="text-2xl font-bold text-forte">Convite indisponível</h1>
         <p className="text-suave">{erroDe(error)}</p>
-        <Link to="/" className="font-bold text-acento underline">Voltar ao mural</Link>
+        <Link to="/" className="font-semibold text-marca-texto underline">Voltar ao mural</Link>
       </div>
     );
   }
   if (c.souAutor) {
     return (
-      <div className="grid gap-3 pt-4">
-        <h1 className="text-[1.9rem] font-extrabold">Convite</h1>
-        <p>Este é um convite do seu próprio anúncio. Envie o link para o integrante.</p>
+      <div className="grid gap-3 pt-6">
+        <h1 className="text-2xl font-bold text-forte">Convite</h1>
+        <p className="text-suave">Este é um convite do seu próprio anúncio. Envie o link para o integrante.</p>
       </div>
     );
   }
 
   return (
-    <div className="grid gap-3 pt-4">
-      <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold leading-[1.08]">Convite para a formação</h1>
-      <p>
-        {c.autor} indicou você como <strong>{c.nome} ({c.instrumento})</strong> no anúncio “{c.anuncio.titulo}”.
+    <div className="grid gap-4 pt-5">
+      <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Convite para a formação</h1>
+      <p className="text-texto">
+        {c.autor} indicou você como <strong className="text-forte">{c.nome} ({c.instrumento})</strong> no anúncio “{c.anuncio.titulo}”.
       </p>
-      <label className="mt-2 flex min-h-12 items-center gap-3 rounded-[10px] border border-borda bg-cartao px-3 py-1.5">
-        <input type="checkbox" checked={aparecer} onChange={e => setAparecer(e.target.checked)} className="h-[22px] w-[22px] flex-none accent-acento" />
+      <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-borda bg-superficie px-3.5 py-2 text-forte">
+        <input type="checkbox" checked={aparecer} onChange={e => setAparecer(e.target.checked)} className="h-5 w-5 flex-none accent-marca" />
         <span>Mostrar meu perfil para quem tem conta e vê o anúncio</span>
       </label>
-      <p className="text-[0.92rem] text-suave">O vínculo só vale depois que quem publicou confirmar. Você pode retirá-lo quando quiser em Meus anúncios.</p>
-      <div className="mt-2 grid gap-2.5">
+      <p className="text-[0.84rem] text-suave">O vínculo só vale depois que quem publicou confirmar. Você pode retirá-lo quando quiser em Minha banda.</p>
+      <div className="grid gap-2">
         <button
           type="button"
           disabled={enviando}
@@ -65,11 +65,11 @@ export function ConvitePage() {
               setEnviando(false);
             }
           }}
-          className="btn-tactil min-h-12 rounded-[10px] bg-acento px-4 font-extrabold text-white"
+          className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50"
         >
           Aceitar convite
         </button>
-        <Link to="/" className="btn-tactil flex min-h-11 items-center justify-center rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta no-underline">
+        <Link to="/" className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-semibold text-forte no-underline">
           Agora não
         </Link>
       </div>

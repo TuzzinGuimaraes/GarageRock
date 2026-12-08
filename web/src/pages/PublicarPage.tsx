@@ -1,7 +1,8 @@
-// Publicar e editar anúncio (validação Zod compartilhada com o servidor).
+// Publicar anúncio em Wizard guiado de 3 passos (Fluxo A) e Editar anúncio enxuto, com Zod compartilhado.
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, ChevronDown, ChevronLeft, Plus, Trash2 } from 'lucide-react';
 import { ESTILOS, INSTRUMENTOS } from '@shared/catalogo';
 import { editarAnuncioSchema, publicarAnuncioSchema } from '@shared/schemas';
 import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
@@ -10,31 +11,485 @@ import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 
+const FREQUENCIAS_RAPIDAS = ['Semanal', 'Quinzenal', 'Fins de semana', 'A combinar'];
+const OBJETIVOS_RAPIDOS = ['Tocar por diversão', 'Shows em bares', 'Projeto autoral', 'Cover / Tributo'];
+
 export function PublicarPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { usuario } = useSessao();
   const { avisar, perguntarPush } = useAppUi();
+  const erroRef = useRef<HTMLParagraphElement>(null);
+
+  const [passo, setPasso] = useState<1 | 2 | 3>(1);
+  const [titulo, setTitulo] = useState('');
+  const [estilos, setEstilos] = useState<string[]>([]);
+  const [formacaoAberta, setFormacaoAberta] = useState(false);
+  const [vagas, setVagas] = useState<string[]>([]);
+  const [mostrarFormacao, setMostrarFormacao] = useState(false);
+  const [formacao, setFormacao] = useState<{ instrumento: string; nome: string }[]>([]);
+  const [frequencia, setFrequencia] = useState('Semanal');
+  const [objetivo, setObjetivo] = useState('');
+  const [horarios, setHorarios] = useState('');
+  const [descricao, setDescricao] = useState('');
+  const [mostrarLinks, setMostrarLinks] = useState(false);
+  const [referencias, setReferencias] = useState<Referencia[]>([]);
+  const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  const toggleEstilo = (e: string) => {
+    setEstilos(prev => {
+      if (prev.includes(e)) return prev.filter(x => x !== e);
+      if (prev.length >= 5) { avisar('Escolha no máximo 5 estilos.'); return prev; }
+      return [...prev, e];
+    });
+  };
+
+  const toggleVaga = (inst: string) => {
+    setVagas(prev => {
+      if (prev.includes(inst)) return prev.filter(x => x !== inst);
+      if (prev.length >= 10) { avisar('Máximo de 10 vagas.'); return prev; }
+      return [...prev, inst];
+    });
+  };
+
+  const avancar = () => {
+    setErro('');
+    if (passo === 1) {
+      if (!titulo.trim()) {
+        setErro('Dê um nome para a banda ou toque em "Ainda sem nome".');
+        requestAnimationFrame(() => erroRef.current?.focus());
+        return;
+      }
+      if (estilos.length === 0) {
+        setErro('Escolha ao menos um estilo musical.');
+        requestAnimationFrame(() => erroRef.current?.focus());
+        return;
+      }
+      setPasso(2);
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (passo === 2) {
+      if (!formacaoAberta && vagas.length === 0) {
+        setErro('Escolha ao menos um instrumento ou marque "Formação em aberto".');
+        requestAnimationFrame(() => erroRef.current?.focus());
+        return;
+      }
+      setPasso(3);
+      window.scrollTo(0, 0);
+    }
+  };
+
+  const publicar = async () => {
+    setErro('');
+    const refsLimpas = referencias
+      .map(r => ({ tipo: r.tipo, url: r.url.trim(), titulo: r.titulo.trim() }))
+      .filter(r => r.url);
+    const corpo = {
+      titulo,
+      estilos,
+      formacaoAberta,
+      vagas: formacaoAberta ? [] : vagas,
+      formacao: formacao.filter(i => i.instrumento || i.nome.trim()),
+      descricao,
+      objetivo,
+      frequencia,
+      horarios,
+      referencias: refsLimpas
+    };
+    const valid = publicarAnuncioSchema.safeParse(corpo);
+    if (!valid.success) {
+      setErro(valid.error.issues[0]?.message || 'Confira os campos.');
+      requestAnimationFrame(() => erroRef.current?.focus());
+      return;
+    }
+    setEnviando(true);
+    try {
+      const { id } = await api.post<{ id: number }>('/api/anuncios', corpo);
+      qc.invalidateQueries({ queryKey: qk.meusAnuncios });
+      qc.invalidateQueries({ queryKey: ['anuncios'] });
+      avisar('Anúncio publicado no mural.');
+      navigate(`/meus-anuncios/${id}`, { replace: true });
+      perguntarPush('Quando alguém se candidatar ou escrever, o celular avisa você.', usuario?.id);
+    } catch (ex) {
+      setErro(erroDe(ex));
+      setEnviando(false);
+      requestAnimationFrame(() => erroRef.current?.focus());
+    }
+  };
+
+  const titulosPasso = ['Sua banda e estilo', 'Quem você procura', 'Combinados e conferir'];
+  const subtitulosPasso = [
+    'Pode começar sem nome definido — dá pra editar depois.',
+    'Toque nos instrumentos que faltam na banda.',
+    'Escolha como pretendem ensaiar e veja como vai ficar.'
+  ];
 
   return (
-    <div>
-      <Link to="/meus-anuncios" className="mt-1.5 inline-flex min-h-11 items-center font-extrabold text-acento no-underline">‹ Meus anúncios</Link>
-      <div className="grid justify-items-start gap-1.5 pb-2 pt-2">
-        <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold leading-[1.08]">Novo anúncio</h1>
+    <div className="grid gap-4 pb-6">
+      {/* Topo do Wizard */}
+      <div className="grid gap-2.5 pt-2">
+        <div className="flex items-center justify-between">
+          {passo > 1 ? (
+            <button
+              type="button"
+              onClick={() => { setErro(''); setPasso(p => (p === 3 ? 2 : 1)); }}
+              className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Voltar</span>
+            </button>
+          ) : (
+            <Link to="/meus-anuncios" className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Cancelar</span>
+            </Link>
+          )}
+          <span className="text-[0.8rem] font-bold text-suave">Passo {passo} de 3</span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
+          {[1, 2, 3].map(n => (
+            <div key={n} className={`h-1.5 rounded-full transition-colors ${n <= passo ? 'bg-marca' : 'bg-alta'}`} />
+          ))}
+        </div>
+
+        <div className="pt-1">
+          <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold leading-tight text-forte">
+            {passo}. {titulosPasso[passo - 1]}
+          </h1>
+          <p className="mt-0.5 text-[0.86rem] text-suave">{subtitulosPasso[passo - 1]}</p>
+        </div>
       </div>
-      <p className="mb-3 text-[0.92rem] text-suave">
-        Começando do zero ou completando sua banda? Conte o som que procura e quais vagas estão abertas.
-      </p>
-      <FormularioAnuncio
-        aoEnviar={async corpo => {
-          const { id } = await api.post<{ id: number }>('/api/anuncios', corpo);
-          qc.invalidateQueries({ queryKey: qk.meusAnuncios });
-          qc.invalidateQueries({ queryKey: ['anuncios'] });
-          avisar('Anúncio publicado no mural.');
-          navigate(`/meus-anuncios/${id}`, { replace: true });
-          perguntarPush('Quando alguém se candidatar ou escrever, o celular avisa você.', usuario?.id);
-        }}
-      />
+
+      {/* PASSO 1: Nome e Estilos */}
+      {passo === 1 && (
+        <div className="grid gap-5">
+          <div className="grid gap-2">
+            <label className="grid gap-1.5">
+              <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Nome da banda ou título</span>
+              <input
+                type="text"
+                maxLength={80}
+                placeholder="Ex.: Trio de garagem"
+                value={titulo}
+                onChange={e => setTitulo(e.target.value)}
+                className="min-h-12 w-full rounded-xl border border-borda bg-superficie px-3.5 py-2 text-[0.98rem] text-forte placeholder:text-suave/70"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setTitulo('Ainda sem nome')}
+              className="btn-tactil w-fit rounded-lg border border-borda bg-alta px-3 py-1.5 text-[0.82rem] font-semibold text-texto"
+            >
+              Usar “Ainda sem nome”
+            </button>
+          </div>
+
+          <fieldset className="grid gap-2.5">
+            <div className="flex items-center justify-between">
+              <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Estilos (até 5)</legend>
+              <span className="text-[0.78rem] text-suave">{estilos.length}/5</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {ESTILOS.map(est => {
+                const marcado = estilos.includes(est);
+                return (
+                  <label key={est} className="marcador relative cursor-pointer">
+                    <input type="checkbox" checked={marcado} onChange={() => toggleEstilo(est)} className="sr-only" />
+                    <span className={`btn-tactil inline-flex min-h-10 items-center rounded-xl border px-3.5 text-[0.88rem] font-semibold ${
+                      marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
+                    }`}>
+                      {marcado ? '✓ ' : ''}{est}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        </div>
+      )}
+
+      {/* PASSO 2: Vagas (por toque) + Quem já está (opcional recolhível) */}
+      {passo === 2 && (
+        <div className="grid gap-5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              aria-pressed={!formacaoAberta}
+              onClick={() => setFormacaoAberta(false)}
+              className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
+                !formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
+              }`}
+            >
+              <span className="text-[0.9rem] font-bold text-forte">Vagas específicas</span>
+              <span className="text-[0.78rem] text-suave">Sei o instrumento que falta</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={formacaoAberta}
+              onClick={() => setFormacaoAberta(true)}
+              className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
+                formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
+              }`}
+            >
+              <span className="text-[0.9rem] font-bold text-forte">Formação em aberto</span>
+              <span className="text-[0.78rem] text-suave">Qualquer instrumento serve</span>
+            </button>
+          </div>
+
+          {!formacaoAberta ? (
+            <fieldset className="grid gap-2">
+              <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">
+                Toque nas vagas abertas
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {INSTRUMENTOS.map(inst => {
+                  const marcado = vagas.includes(inst);
+                  return (
+                    <button
+                      key={inst}
+                      type="button"
+                      aria-pressed={marcado}
+                      onClick={() => toggleVaga(inst)}
+                      className={`btn-tactil flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[0.88rem] font-semibold ${
+                        marcado ? 'border-marca bg-marca-tint text-forte' : 'border-borda bg-superficie text-texto'
+                      }`}
+                    >
+                      <span className="truncate">{inst}</span>
+                      <span className={`grid h-5 w-5 flex-none place-items-center rounded-full ${
+                        marcado ? 'bg-marca text-sobre-marca' : 'bg-alta text-suave'
+                      }`}>
+                        {marcado ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : (
+            <p className="rounded-xl border border-borda bg-superficie p-3.5 text-[0.88rem] text-suave">
+              Quem se candidatar informa quais instrumentos toca, e você decide com quem conversar.
+            </p>
+          )}
+
+          {/* Quem já está (opcional recolhível) */}
+          <div className="rounded-xl border border-borda bg-superficie">
+            <button
+              type="button"
+              aria-expanded={mostrarFormacao}
+              onClick={() => setMostrarFormacao(v => !v)}
+              className="flex min-h-12 w-full items-center justify-between px-3.5 text-[0.88rem] font-semibold text-forte"
+            >
+              <span>Quem já está na banda (opcional){formacao.length > 0 ? ` · ${formacao.length}` : ''}</span>
+              <ChevronDown className={`h-4 w-4 text-suave transition-transform ${mostrarFormacao ? 'rotate-180' : ''}`} />
+            </button>
+            {mostrarFormacao && (
+              <div className="grid gap-2.5 border-t border-borda p-3.5">
+                <p className="text-[0.82rem] text-suave">
+                  Inclua você ou quem já toca com você. Ninguém precisa ter conta.
+                </p>
+                <ul className="lista-editavel grid gap-2">
+                  {formacao.map((f, idx) => (
+                    <li key={idx} className="flex items-center gap-2">
+                      <div className="grid flex-1 grid-cols-2 gap-2">
+                        <select
+                          aria-label="Instrumento do integrante"
+                          value={f.instrumento}
+                          onChange={e => setFormacao(prev => prev.map((x, i) => i === idx ? { ...x, instrumento: e.target.value } : x))}
+                          className="min-h-11 rounded-xl border border-borda bg-fundo px-2.5 text-[0.88rem] text-forte"
+                        >
+                          <option value="">Instrumento</option>
+                          {INSTRUMENTOS.map(inst => <option key={inst} value={inst}>{inst}</option>)}
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Nome"
+                          maxLength={40}
+                          aria-label="Nome do integrante"
+                          value={f.nome}
+                          onChange={e => setFormacao(prev => prev.map((x, i) => i === idx ? { ...x, nome: e.target.value } : x))}
+                          className="min-h-11 rounded-xl border border-borda bg-fundo px-2.5 text-[0.88rem] text-forte"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Remover integrante"
+                        onClick={() => setFormacao(prev => prev.filter((_, i) => i !== idx))}
+                        className="grid h-10 w-10 flex-none place-items-center rounded-lg text-erro"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {formacao.length < 15 && (
+                  <button
+                    type="button"
+                    onClick={() => setFormacao(prev => [...prev, { instrumento: usuario?.instrumentos[0] || '', nome: formacao.length === 0 ? (usuario?.nome || '') : '' }])}
+                    className="btn-tactil min-h-10 rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto"
+                  >
+                    + Adicionar integrante
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PASSO 3: Combinados, Descrição e Prévia */}
+      {passo === 3 && (
+        <div className="grid gap-4">
+          <div className="grid gap-2">
+            <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Frequência de ensaios</span>
+            <div className="flex flex-wrap gap-1.5">
+              {FREQUENCIAS_RAPIDAS.map(f => {
+                const ativo = frequencia === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFrequencia(f)}
+                    className={`btn-tactil min-h-9 rounded-lg border px-3 text-[0.84rem] font-semibold ${
+                      ativo ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
+                    }`}
+                  >
+                    {f}
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              type="text"
+              aria-label="Frequência pretendida"
+              maxLength={60}
+              placeholder="Ou digite outra frequência"
+              value={frequencia}
+              onChange={e => setFrequencia(e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
+            />
+          </div>
+
+          <div className="grid gap-2">
+            <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Objetivo principal</span>
+            <div className="flex flex-wrap gap-1.5">
+              {OBJETIVOS_RAPIDOS.map(o => {
+                const ativo = objetivo === o;
+                return (
+                  <button
+                    key={o}
+                    type="button"
+                    onClick={() => setObjetivo(o)}
+                    className={`btn-tactil min-h-9 rounded-lg border px-3 text-[0.84rem] font-semibold ${
+                      ativo ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
+                    }`}
+                  >
+                    {o}
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              type="text"
+              aria-label="Objetivo"
+              maxLength={120}
+              placeholder="Ex.: repertório autoral e shows em bares"
+              value={objetivo}
+              onChange={e => setObjetivo(e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
+            />
+          </div>
+
+          <label className="grid gap-1.5">
+            <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Horários (opcional)</span>
+            <input
+              type="text"
+              maxLength={120}
+              placeholder="A combinar (ex.: sábados à tarde)"
+              value={horarios}
+              onChange={e => setHorarios(e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
+            />
+          </label>
+
+          <label className="grid gap-1.5">
+            <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">O que querem tocar</span>
+            <textarea
+              rows={3}
+              maxLength={1000}
+              placeholder="Conte influências, clima dos ensaios e o som que querem montar..."
+              value={descricao}
+              onChange={e => setDescricao(e.target.value)}
+              className="w-full rounded-xl border border-borda bg-superficie p-3 text-[0.9rem] text-forte"
+            />
+          </label>
+
+          {/* Links opcionais recolhíveis */}
+          <div className="rounded-xl border border-borda bg-superficie">
+            <button
+              type="button"
+              aria-expanded={mostrarLinks}
+              onClick={() => setMostrarLinks(v => !v)}
+              className="flex min-h-11 w-full items-center justify-between px-3.5 text-[0.86rem] font-semibold text-forte"
+            >
+              <span>Links e referências (opcional){referencias.length > 0 ? ` · ${referencias.length}` : ''}</span>
+              <ChevronDown className={`h-4 w-4 text-suave transition-transform ${mostrarLinks ? 'rotate-180' : ''}`} />
+            </button>
+            {mostrarLinks && (
+              <div className="grid gap-2.5 border-t border-borda p-3.5">
+                <EditorReferencias referencias={referencias} setReferencias={setReferencias} />
+              </div>
+            )}
+          </div>
+
+          {/* Prévia ao vivo do card no mural */}
+          <div className="grid gap-1.5 pt-1">
+            <span className="text-[0.72rem] font-bold uppercase tracking-wider text-suave">Prévia no mural</span>
+            <div className="grid gap-2 rounded-xl border border-marca/60 bg-superficie p-3.5">
+              <div className="text-[1rem] font-bold text-forte">{titulo.trim() || 'Ainda sem nome'}</div>
+              <div className="truncate text-[0.82rem] text-suave">
+                {[estilos.join(', '), frequencia, objetivo || 'Objetivo'].filter(Boolean).join(' · ')}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(formacaoAberta ? ['Qualquer instrumento'] : vagas).map((v, i) => (
+                  <span key={i} className="rounded-md bg-marca-tint px-2 py-0.5 text-[0.78rem] font-semibold text-marca-texto">
+                    + {v}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {erro && (
+        <p ref={erroRef} tabIndex={-1} role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">
+          {erro}
+        </p>
+      )}
+
+      <div className="pt-1">
+        {passo < 3 ? (
+          <button
+            type="button"
+            onClick={avancar}
+            className="btn-tactil min-h-12 w-full rounded-xl bg-marca px-4 font-bold text-sobre-marca"
+          >
+            Continuar
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={enviando}
+            onClick={publicar}
+            className="btn-tactil min-h-12 w-full rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50"
+          >
+            {enviando ? 'Publicando…' : 'Publicar anúncio'}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -44,6 +499,7 @@ export function EditarAnuncioPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const erroRef = useRef<HTMLParagraphElement>(null);
 
   const { data: a, isLoading, error } = useQuery({
     queryKey: qk.anuncio(id),
@@ -53,55 +509,47 @@ export function EditarAnuncioPage() {
   if (isLoading) return <SkeletonPagina />;
   if (error || !a || !a.souAutor) {
     return (
-      <div className="grid gap-3 pt-4">
-        <h1 className="text-[1.9rem] font-extrabold">Algo deu errado</h1>
+      <div className="grid gap-3 pt-6">
+        <h1 className="text-2xl font-bold text-forte">Algo deu errado</h1>
         <p className="text-suave">{error ? erroDe(error) : 'Só quem publicou pode editar este anúncio.'}</p>
-        <Link to="/meus-anuncios" className="font-bold text-acento underline">Voltar</Link>
+        <Link to="/meus-anuncios" className="font-semibold text-marca-texto underline">Voltar</Link>
       </div>
     );
   }
 
   return (
-    <div>
-      <Link to={`/meus-anuncios/${a.id}`} className="mt-1.5 inline-flex min-h-11 items-center font-extrabold text-acento no-underline">‹ Meu anúncio</Link>
-      <div className="grid justify-items-start gap-1.5 pb-2 pt-2">
-        <h1 tabIndex={-1} data-foco="" className="text-[1.9rem] font-extrabold leading-[1.08]">Editar anúncio</h1>
-      </div>
-      <p className="mb-3 text-[0.92rem] text-suave">
-        Vagas e formação são ajustadas na tela do anúncio. Salvar conta como atualização.
-      </p>
-      <FormularioAnuncio
-        anuncio={a}
-        aoEnviar={async corpo => {
-          await api.put(`/api/anuncios/${a.id}`, corpo);
-          qc.invalidateQueries({ queryKey: qk.anuncio(a.id) });
-          qc.invalidateQueries({ queryKey: qk.meusAnuncios });
-          qc.invalidateQueries({ queryKey: ['anuncios'] });
-          avisar('Alterações salvas.');
-          navigate(`/meus-anuncios/${a.id}`, { replace: true });
-        }}
-      />
-    </div>
+    <FormularioEditar
+      anuncio={a}
+      erroRef={erroRef}
+      aoSalvar={async corpo => {
+        await api.put(`/api/anuncios/${a.id}`, corpo);
+        qc.invalidateQueries({ queryKey: qk.anuncio(a.id) });
+        qc.invalidateQueries({ queryKey: qk.meusAnuncios });
+        qc.invalidateQueries({ queryKey: ['anuncios'] });
+        avisar('Alterações salvas.');
+        navigate(`/meus-anuncios/${a.id}`, { replace: true });
+      }}
+    />
   );
 }
 
-function FormularioAnuncio({ anuncio, aoEnviar }: { anuncio?: AnuncioDetalhe; aoEnviar: (corpo: Record<string, unknown>) => Promise<void> }) {
-  const novo = !anuncio;
+function FormularioEditar({
+  anuncio: a, erroRef, aoSalvar
+}: {
+  anuncio: AnuncioDetalhe;
+  erroRef: React.RefObject<HTMLParagraphElement | null>;
+  aoSalvar: (corpo: Record<string, unknown>) => Promise<void>;
+}) {
   const { avisar } = useAppUi();
-  const erroRef = useRef<HTMLParagraphElement>(null);
-
-  const [titulo, setTitulo] = useState(anuncio?.titulo || '');
-  const [formacaoAberta, setFormacaoAberta] = useState(anuncio?.formacaoAberta || false);
-  const [vagas, setVagas] = useState<string[]>(['']);
-  const [formacao, setFormacao] = useState<{ instrumento: string; nome: string }[]>([]);
-  const [estilos, setEstilos] = useState<string[]>(anuncio?.estilos || []);
-  const [descricao, setDescricao] = useState(anuncio?.descricao || '');
-  const [referencias, setReferencias] = useState<Referencia[]>(anuncio?.referencias || []);
-  const [objetivo, setObjetivo] = useState(anuncio?.objetivo || '');
-  const [frequencia, setFrequencia] = useState(anuncio?.frequencia || '');
-  const [horarios, setHorarios] = useState(anuncio?.horarios === 'A combinar' ? '' : (anuncio?.horarios || ''));
+  const [titulo, setTitulo] = useState(a.titulo);
+  const [estilos, setEstilos] = useState<string[]>(a.estilos);
+  const [descricao, setDescricao] = useState(a.descricao);
+  const [referencias, setReferencias] = useState<Referencia[]>(a.referencias);
+  const [objetivo, setObjetivo] = useState(a.objetivo);
+  const [frequencia, setFrequencia] = useState(a.frequencia);
+  const [horarios, setHorarios] = useState(a.horarios === 'A combinar' ? '' : a.horarios);
   const [erro, setErro] = useState('');
-  const [enviando, setEnviando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
 
   const toggleEstilo = (e: string) => {
     setEstilos(prev => {
@@ -112,301 +560,166 @@ function FormularioAnuncio({ anuncio, aoEnviar }: { anuncio?: AnuncioDetalhe; ao
   };
 
   return (
-    <form
-      noValidate
-      className="grid gap-3.5 pb-3"
-      onSubmit={async e => {
-        e.preventDefault();
-        setErro('');
-        const refsLimpas = referencias
-          .map(r => ({ tipo: r.tipo, url: r.url.trim(), titulo: r.titulo.trim() }))
-          .filter(r => r.url);
-        const base = { titulo, estilos, descricao, objetivo, frequencia, horarios, referencias: refsLimpas };
-        const corpo = novo
-          ? {
-              ...base,
-              formacaoAberta,
-              vagas: formacaoAberta ? [] : vagas.filter(Boolean),
-              formacao: formacao.filter(i => i.instrumento || i.nome.trim())
-            }
-          : base;
-
-        const valid = (novo ? publicarAnuncioSchema : editarAnuncioSchema).safeParse(corpo);
-        if (!valid.success) {
-          setErro(valid.error.issues[0]?.message || 'Confira os campos.');
-          requestAnimationFrame(() => erroRef.current?.focus());
-          return;
-        }
-        setEnviando(true);
-        try {
-          await aoEnviar(corpo);
-        } catch (ex) {
-          setErro(erroDe(ex));
-          setEnviando(false);
-          requestAnimationFrame(() => erroRef.current?.focus());
-        }
-      }}
-    >
-      <label className="grid gap-1">
-        <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">Nome da banda ou título</span>
-        <input
-          type="text"
-          maxLength={80}
-          required
-          placeholder="Ex.: Trio de garagem"
-          value={titulo}
-          onChange={e => setTitulo(e.target.value)}
-          className="min-h-[46px] w-full rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-        />
-      </label>
-
-      {novo && (
-        <>
-          <fieldset className="grid gap-2.5">
-            <legend className="mb-1 font-extrabold">Vagas que você procura</legend>
-            <label className="flex min-h-12 items-center gap-3 rounded-[10px] border border-borda bg-cartao px-3 py-1.5">
-              <input
-                type="checkbox"
-                checked={formacaoAberta}
-                onChange={e => setFormacaoAberta(e.target.checked)}
-                className="h-[22px] w-[22px] flex-none accent-acento"
-              />
-              <span>Formação em aberto (qualquer instrumento serve)</span>
-            </label>
-
-            {!formacaoAberta && (
-              <div className="grid gap-2">
-                <ul className="lista-editavel grid gap-2">
-                  {vagas.map((v, idx) => (
-                    <li key={idx} className="flex items-center gap-2">
-                      <select
-                        aria-label={`Vaga ${idx + 1}`}
-                        value={v}
-                        onChange={e => setVagas(prev => prev.map((x, i) => i === idx ? e.target.value : x))}
-                        className="min-h-[46px] flex-1 rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-                      >
-                        <option value="">Escolha o instrumento</option>
-                        {INSTRUMENTOS.map(inst => <option key={inst} value={inst}>{inst}</option>)}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => setVagas(prev => prev.filter((_, i) => i !== idx))}
-                        className="min-h-11 font-bold text-acento underline"
-                      >
-                        Remover
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {vagas.length < 10 && (
-                  <button
-                    type="button"
-                    onClick={() => setVagas(prev => [...prev, ''])}
-                    className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta"
-                  >
-                    + Adicionar vaga
-                  </button>
-                )}
-              </div>
-            )}
-          </fieldset>
-
-          <fieldset className="grid gap-2.5">
-            <legend className="mb-1 font-extrabold">Quem já está (opcional)</legend>
-            <p className="text-[0.92rem] text-suave">
-              Começando sozinho? Inclua você aqui (e outros integrantes, se já houver). Ninguém precisa ter conta.
-            </p>
-            <ul className="lista-editavel grid gap-2">
-              {formacao.map((f, idx) => (
-                <li key={idx} className="flex items-center gap-2">
-                  <div className="grid flex-1 grid-cols-2 gap-2">
-                    <select
-                      aria-label="Instrumento do integrante"
-                      value={f.instrumento}
-                      onChange={e => setFormacao(prev => prev.map((x, i) => i === idx ? { ...x, instrumento: e.target.value } : x))}
-                      className="min-h-[46px] rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-                    >
-                      <option value="">Instrumento</option>
-                      {INSTRUMENTOS.map(inst => <option key={inst} value={inst}>{inst}</option>)}
-                    </select>
-                    <input
-                      type="text"
-                      placeholder="Nome"
-                      maxLength={40}
-                      aria-label="Nome do integrante"
-                      value={f.nome}
-                      onChange={e => setFormacao(prev => prev.map((x, i) => i === idx ? { ...x, nome: e.target.value } : x))}
-                      className="min-h-[46px] rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setFormacao(prev => prev.filter((_, i) => i !== idx))}
-                    className="min-h-11 font-bold text-acento underline"
-                  >
-                    Remover
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {formacao.length < 15 && (
-              <button
-                type="button"
-                onClick={() => setFormacao(prev => [...prev, { instrumento: '', nome: '' }])}
-                className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta"
-              >
-                + Adicionar integrante
-              </button>
-            )}
-          </fieldset>
-        </>
-      )}
-
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 font-extrabold">Estilos (até 5)</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {ESTILOS.map(est => {
-            const marcado = estilos.includes(est);
-            return (
-              <label key={est} className="marcador relative cursor-pointer">
-                <input type="checkbox" checked={marcado} onChange={() => toggleEstilo(est)} className="sr-only" />
-                <span className={`inline-flex min-h-10 items-center rounded-full border px-3 font-semibold ${
-                  marcado ? 'border-tinta bg-tinta text-papel' : 'border-[#8b8170] bg-cartao text-tinta'
-                }`}>
-                  {marcado ? '✓ ' : ''}{est}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-
-      <label className="grid gap-1">
-        <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">O que querem tocar</span>
-        <textarea
-          rows={4}
-          maxLength={1000}
-          required
-          value={descricao}
-          onChange={e => setDescricao(e.target.value)}
-          className="w-full rounded-[10px] border border-[#8b8170] bg-cartao p-2.5"
-        />
-        <span className="text-[0.9rem] text-suave">Descreva o som com suas palavras: influências, clima, o que já fazem ou querem montar.</span>
-      </label>
-
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 font-extrabold">Links (opcional)</legend>
-        <p className="text-[0.92rem] text-suave">Identifique se é referência musical ou gravação própria.</p>
-        <ul className="grid gap-2">
-          {referencias.map((r, idx) => (
-            <li key={idx} className="flex items-start gap-2">
-              <div className="grid flex-1 gap-2">
-                <select
-                  aria-label="Tipo do link"
-                  value={r.tipo}
-                  onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, tipo: e.target.value as 'referencia' | 'gravacao' } : x))}
-                  className="min-h-[46px] rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-                >
-                  <option value="referencia">Referência musical</option>
-                  <option value="gravacao">Gravação própria</option>
-                </select>
-                <input
-                  type="url"
-                  inputMode="url"
-                  placeholder="https://…"
-                  aria-label="Link"
-                  value={r.url}
-                  onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, url: e.target.value } : x))}
-                  className="min-h-[46px] rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-                />
-                <input
-                  type="text"
-                  placeholder="Descrição (opcional)"
-                  maxLength={80}
-                  aria-label="Descrição do link"
-                  value={r.titulo}
-                  onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, titulo: e.target.value } : x))}
-                  className="min-h-[46px] rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setReferencias(prev => prev.filter((_, i) => i !== idx))}
-                className="min-h-11 font-bold text-acento underline"
-              >
-                Remover
-              </button>
-            </li>
-          ))}
-        </ul>
-        {referencias.length < 5 && (
-          <button
-            type="button"
-            onClick={() => setReferencias(prev => [...prev, { tipo: 'referencia', url: '', titulo: '' }])}
-            className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta"
-          >
-            + Adicionar link
-          </button>
-        )}
-      </fieldset>
-
-      <label className="grid gap-1">
-        <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">Objetivo</span>
-        <input
-          type="text"
-          maxLength={120}
-          required
-          placeholder="Ex.: repertório autoral e shows em bares"
-          value={objetivo}
-          onChange={e => setObjetivo(e.target.value)}
-          className="min-h-[46px] w-full rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-        />
-      </label>
-
-      <div className="grid grid-cols-2 gap-2">
-        <label className="grid gap-1">
-          <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">Frequência pretendida</span>
-          <input
-            type="text"
-            maxLength={60}
-            required
-            list="frequencias"
-            value={frequencia}
-            onChange={e => setFrequencia(e.target.value)}
-            className="min-h-[46px] w-full rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-          />
-        </label>
-        <label className="grid gap-1">
-          <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">Horários</span>
-          <input
-            type="text"
-            maxLength={120}
-            placeholder="A combinar"
-            value={horarios}
-            onChange={e => setHorarios(e.target.value)}
-            className="min-h-[46px] w-full rounded-[10px] border border-[#8b8170] bg-cartao px-2.5 py-2"
-          />
-        </label>
+    <div className="grid gap-4 pb-6">
+      <div className="pt-2">
+        <Link to={`/meus-anuncios/${a.id}`} className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Meu anúncio</span>
+        </Link>
+        <h1 tabIndex={-1} data-foco="" className="mt-1 text-[1.45rem] font-bold text-forte">Editar anúncio</h1>
+        <p className="mt-0.5 text-[0.84rem] text-suave">Vagas e integrantes ficam nas abas de Minha banda.</p>
       </div>
-      <datalist id="frequencias">
-        {['Semanal', 'Quinzenal', 'Mensal', 'Duas vezes por semana'].map(f => <option key={f} value={f} />)}
-      </datalist>
 
-      {erro && <p ref={erroRef} tabIndex={-1} role="alert" className="font-bold text-[#8a1c1c]">{erro}</p>}
+      <form
+        noValidate
+        className="grid gap-4"
+        onSubmit={async e => {
+          e.preventDefault();
+          setErro('');
+          const refsLimpas = referencias.map(r => ({ tipo: r.tipo, url: r.url.trim(), titulo: r.titulo.trim() })).filter(r => r.url);
+          const corpo = { titulo, estilos, descricao, objetivo, frequencia, horarios, referencias: refsLimpas };
+          const valid = editarAnuncioSchema.safeParse(corpo);
+          if (!valid.success) {
+            setErro(valid.error.issues[0]?.message || 'Confira os campos.');
+            requestAnimationFrame(() => erroRef.current?.focus());
+            return;
+          }
+          setSalvando(true);
+          try { await aoSalvar(corpo); } catch (ex) {
+            setErro(erroDe(ex));
+            setSalvando(false);
+            requestAnimationFrame(() => erroRef.current?.focus());
+          }
+        }}
+      >
+        <label className="grid gap-1.5">
+          <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Nome da banda ou título</span>
+          <input type="text" maxLength={80} required value={titulo} onChange={e => setTitulo(e.target.value)}
+            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+        </label>
 
-      <button
-        type="submit"
-        disabled={enviando}
-        className="btn-tactil min-h-12 rounded-[10px] bg-acento px-4 font-extrabold text-white disabled:bg-[#c9bfb0] disabled:text-[#3a3a3a]"
-      >
-        {novo ? 'Publicar anúncio' : 'Salvar alterações'}
-      </button>
-      <Link
-        to={novo ? '/meus-anuncios' : `/meus-anuncios/${anuncio!.id}`}
-        className="btn-tactil flex min-h-11 items-center justify-center rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta no-underline"
-      >
-        Cancelar
-      </Link>
-    </form>
+        <fieldset className="grid gap-2">
+          <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Estilos (até 5)</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {ESTILOS.map(est => {
+              const marcado = estilos.includes(est);
+              return (
+                <label key={est} className="marcador relative cursor-pointer">
+                  <input type="checkbox" checked={marcado} onChange={() => toggleEstilo(est)} className="sr-only" />
+                  <span className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-[0.85rem] font-semibold ${
+                    marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
+                  }`}>
+                    {marcado ? '✓ ' : ''}{est}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <label className="grid gap-1.5">
+          <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">O que querem tocar</span>
+          <textarea rows={4} maxLength={1000} required value={descricao} onChange={e => setDescricao(e.target.value)}
+            className="w-full rounded-xl border border-borda bg-superficie p-3 text-forte" />
+        </label>
+
+        <label className="grid gap-1.5">
+          <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Objetivo</span>
+          <input type="text" maxLength={120} required value={objetivo} onChange={e => setObjetivo(e.target.value)}
+            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+        </label>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="grid gap-1.5">
+            <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Frequência</span>
+            <input type="text" maxLength={60} required value={frequencia} onChange={e => setFrequencia(e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+          </label>
+          <label className="grid gap-1.5">
+            <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Horários</span>
+            <input type="text" maxLength={120} placeholder="A combinar" value={horarios} onChange={e => setHorarios(e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+          </label>
+        </div>
+
+        <fieldset className="grid gap-2">
+          <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Links (opcional)</legend>
+          <EditorReferencias referencias={referencias} setReferencias={setReferencias} />
+        </fieldset>
+
+        {erro && <p ref={erroRef} tabIndex={-1} role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>}
+
+        <button type="submit" disabled={salvando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
+          Salvar alterações
+        </button>
+        <Link to={`/meus-anuncios/${a.id}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte no-underline">
+          Cancelar
+        </Link>
+      </form>
+    </div>
+  );
+}
+
+function EditorReferencias({
+  referencias, setReferencias
+}: {
+  referencias: Referencia[];
+  setReferencias: React.Dispatch<React.SetStateAction<Referencia[]>>;
+}) {
+  return (
+    <div className="grid gap-2.5">
+      <ul className="grid gap-2.5">
+        {referencias.map((r, idx) => (
+          <li key={idx} className="grid gap-2 rounded-xl border border-borda bg-fundo p-3">
+            <div className="flex items-center justify-between gap-2">
+              <select
+                aria-label="Tipo do link"
+                value={r.tipo}
+                onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, tipo: e.target.value as 'referencia' | 'gravacao' } : x))}
+                className="min-h-10 flex-1 rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
+              >
+                <option value="referencia">Referência musical</option>
+                <option value="gravacao">Gravação própria</option>
+              </select>
+              <button
+                type="button"
+                aria-label="Remover link"
+                onClick={() => setReferencias(prev => prev.filter((_, i) => i !== idx))}
+                className="grid h-9 w-9 place-items-center rounded-lg text-erro"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+            <input
+              type="url"
+              inputMode="url"
+              placeholder="https://…"
+              aria-label="Link"
+              value={r.url}
+              onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, url: e.target.value } : x))}
+              className="min-h-10 rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
+            />
+            <input
+              type="text"
+              placeholder="Descrição (opcional)"
+              maxLength={80}
+              aria-label="Descrição do link"
+              value={r.titulo}
+              onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, titulo: e.target.value } : x))}
+              className="min-h-10 rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
+            />
+          </li>
+        ))}
+      </ul>
+      {referencias.length < 5 && (
+        <button
+          type="button"
+          onClick={() => setReferencias(prev => [...prev, { tipo: 'referencia', url: '', titulo: '' }])}
+          className="btn-tactil min-h-10 rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto"
+        >
+          + Adicionar link
+        </button>
+      )}
+    </div>
   );
 }

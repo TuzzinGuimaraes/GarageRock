@@ -24,7 +24,7 @@ export function AppUiProvider({ children }: { children: ReactNode }) {
   const avisar = useCallback((texto: string, erro = false) => {
     setToast({ texto, erro });
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToast(null), 5500);
+    timer.current = window.setTimeout(() => setToast(null), 5000);
   }, []);
 
   const perguntarPush = useCallback((motivo: string, usuarioId?: number) => {
@@ -47,9 +47,9 @@ export function AppUiProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className={`fixed bottom-[calc(var(--abas)+12px+env(safe-area-inset-bottom))] left-3 right-3 z-30 mx-auto max-w-[496px] rounded-[10px] px-3.5 py-2.5 text-white shadow-lg transition-opacity ${
+        className={`fixed bottom-[calc(var(--abas)+12px+env(safe-area-inset-bottom))] left-3 right-3 z-30 mx-auto max-w-[496px] rounded-xl px-4 py-3 text-[0.9rem] font-semibold shadow-lg transition-opacity ${
           toast ? 'opacity-100' : 'pointer-events-none opacity-0'
-        } ${toast?.erro ? 'bg-[#8a1c1c]' : 'bg-tinta'}`}
+        } ${toast?.erro ? 'bg-erro text-white' : 'bg-forte text-fundo'}`}
       >
         {toast?.texto}
       </div>
@@ -57,15 +57,15 @@ export function AppUiProvider({ children }: { children: ReactNode }) {
       {pushMotivo && (
         <Folha titulo="Quer ser avisado no celular?" compacta aoFechar={() => setPushMotivo(null)}>
           <div className="grid gap-3">
-            <p>{pushMotivo}</p>
-            <p className="text-[0.92rem] text-suave">
+            <p className="text-forte">{pushMotivo}</p>
+            <p className="text-[0.88rem] text-suave">
               Se preferir não, os avisos continuam aparecendo dentro do app. Dá para mudar depois em Conta.
             </p>
-            <div className="grid gap-2.5">
+            <div className="grid gap-2">
               <button
                 type="button"
                 disabled={ativando}
-                className="btn-tactil min-h-12 rounded-[10px] bg-acento px-4 font-extrabold text-white disabled:bg-[#c9bfb0] disabled:text-[#3a3a3a]"
+                className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50"
                 onClick={async () => {
                   setAtivando(true);
                   try {
@@ -83,7 +83,7 @@ export function AppUiProvider({ children }: { children: ReactNode }) {
               </button>
               <button
                 type="button"
-                className="btn-tactil min-h-11 rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta"
+                className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
                 onClick={() => setPushMotivo(null)}
               >
                 Agora não

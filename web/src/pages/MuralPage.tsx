@@ -1,8 +1,8 @@
-// Mural público com filtros em folha inferior (sem localStorage) e cache instantâneo TanStack Query.
-import { useState } from 'react';
+// Mural público em lista única ordenada: compatíveis com seu perfil no topo + Filtros em folha + FAB "+ Nova banda".
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronDown } from 'lucide-react';
+import { Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { ESTILOS, INSTRUMENTOS } from '@shared/catalogo';
 import type { AnuncioResumo } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -11,13 +11,11 @@ import { ehAppInstalado, tempo } from '../lib/formato.ts';
 import { Folha } from '../components/Folha.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
-type FiltroAberto = 'instrumento' | 'estilo' | null;
-
 export function MuralPage() {
   const { usuario } = useSessao();
   const [instrumento, setInstrumento] = useState('');
   const [estilo, setEstilo] = useState('');
-  const [picker, setPicker] = useState<FiltroAberto>(null);
+  const [filtrosAberto, setFiltrosAberto] = useState(false);
 
   const { data: anuncios, isLoading, isFetching, error } = useQuery({
     queryKey: qk.anuncios(instrumento, estilo),
@@ -31,116 +29,223 @@ export function MuralPage() {
     placeholderData: keepPreviousData
   });
 
-  const temFiltro = Boolean(instrumento || estilo);
+  const qtdFiltros = (instrumento ? 1 : 0) + (estilo ? 1 : 0);
+  const meusInsts = usuario?.instrumentos || [];
+
+  const ehCompativel = (a: AnuncioResumo) => {
+    if (!usuario || a.autor.id === usuario.id) return false;
+    return a.formacaoAberta || a.vagasAbertas.some(v => meusInsts.includes(v.instrumento));
+  };
+
+  // Ordenação estável: compatíveis com o perfil no topo, mantendo mais recentes primeiro em cada grupo.
+  const { ordenados, qtdCompativeis } = useMemo(() => {
+    if (!anuncios) return { ordenados: [] as AnuncioResumo[], qtdCompativeis: 0 };
+    if (!usuario) return { ordenados: anuncios, qtdCompativeis: 0 };
+    const comp: AnuncioResumo[] = [];
+    const outros: AnuncioResumo[] = [];
+    for (const a of anuncios) {
+      if (a.autor.id !== usuario.id && (a.formacaoAberta || a.vagasAbertas.some(v => meusInsts.includes(v.instrumento)))) {
+        comp.push(a);
+      } else {
+        outros.push(a);
+      }
+    }
+    return { ordenados: [...comp, ...outros], qtdCompativeis: comp.length };
+  }, [anuncios, usuario, meusInsts]);
 
   return (
-    <div className="grid gap-2.5 pt-3.5">
+    <div className="grid gap-3 pt-3.5 pb-14">
       <h1 className="sr-only" tabIndex={-1} data-foco="">Mural</h1>
 
-      <div role="search" aria-label="Filtrar anúncios" className="grid gap-2">
-        <div className="grid grid-cols-2 gap-2">
-          <BotaoFiltro
-            rotulo="Instrumento"
-            valor={instrumento || 'Qualquer'}
-            ativo={Boolean(instrumento)}
-            onClick={() => setPicker('instrumento')}
-          />
-          <BotaoFiltro
-            rotulo="Estilo"
-            valor={estilo || 'Todos'}
-            ativo={Boolean(estilo)}
-            onClick={() => setPicker('estilo')}
-          />
+      {/* Barra superior enxuta: contagem/contexto + botão único Filtros */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 text-[0.82rem] text-suave">
+          {anuncios ? (
+            qtdFiltros > 0 ? (
+              <span className="truncate">
+                {[instrumento, estilo].filter(Boolean).join(' · ')} ({ordenados.length})
+              </span>
+            ) : (
+              <span className="flex flex-wrap items-center gap-x-1.5">
+                <span>{ordenados.length} anúncio{ordenados.length === 1 ? '' : 's'}</span>
+                {qtdCompativeis > 0 && (
+                  <span className="font-semibold text-marca-texto">
+                    · {qtdCompativeis} para seu perfil
+                  </span>
+                )}
+                {isFetching && !isLoading && <span>· atualizando…</span>}
+              </span>
+            )
+          ) : (
+            <span>Carregando mural…</span>
+          )}
         </div>
-        {temFiltro && (
+
+        <div className="flex flex-none items-center gap-2">
+          {qtdFiltros > 0 && (
+            <button
+              type="button"
+              onClick={() => { setInstrumento(''); setEstilo(''); }}
+              className="text-[0.82rem] font-bold text-marca-texto"
+            >
+              Limpar
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => { setInstrumento(''); setEstilo(''); }}
-            className="inline-flex min-h-11 w-fit items-center font-bold text-acento underline"
+            aria-label={qtdFiltros ? `Filtros (${qtdFiltros} ativos)` : 'Filtros'}
+            onClick={() => setFiltrosAberto(true)}
+            className={`btn-tactil inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-[0.82rem] font-semibold ${
+              qtdFiltros
+                ? 'border-marca bg-marca-tint text-marca-texto'
+                : 'border-borda bg-superficie text-texto'
+            }`}
           >
-            Limpar filtros
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Filtros{qtdFiltros ? ` (${qtdFiltros})` : ''}</span>
           </button>
-        )}
+        </div>
       </div>
 
-      {usuario ? (
-        <Link
-          to="/publicar"
-          className="btn-tactil flex min-h-11 w-full items-center justify-center rounded-[10px] border-2 border-tinta bg-cartao px-4 font-extrabold text-tinta no-underline"
-        >
-          + Publicar anúncio
-        </Link>
-      ) : (
-        <p className="text-[0.92rem] text-suave">
-          Quer publicar ou se candidatar?{' '}
-          <Link to="/cadastro" className="font-bold text-acento underline">Crie sua conta</Link>.
-        </p>
-      )}
-
-      {anuncios && (
-        <p className="text-[0.9rem] text-suave">
-          {anuncios.length} anúncio{anuncios.length === 1 ? '' : 's'} · mais recentes primeiro
-          {isFetching && !isLoading ? ' · atualizando…' : ''}
-        </p>
-      )}
-
+      {/* Lista única do mural */}
       {isLoading ? (
-        <SkeletonLista n={3} />
+        <SkeletonLista n={4} />
       ) : error ? (
-        <p className="my-4 text-suave">{erroDe(error)}</p>
-      ) : anuncios && anuncios.length > 0 ? (
+        <div className="rounded-xl border border-borda bg-superficie p-5 text-center">
+          <p className="text-suave">{erroDe(error)}</p>
+        </div>
+      ) : ordenados.length > 0 ? (
         <ul className="grid gap-2.5">
-          {anuncios.map(a => (
-            <li key={a.id}>
-              <CartaoAnuncio anuncio={a} meuId={usuario?.id} />
-            </li>
-          ))}
+          {ordenados.map((a, idx) => {
+            const comp = ehCompativel(a);
+            const divisorOutros = qtdCompativeis > 0 && idx === qtdCompativeis;
+            return (
+              <li key={a.id} className="grid gap-2.5">
+                {divisorOutros && (
+                  <div className="flex items-center gap-2.5 pt-2">
+                    <span className="text-[0.72rem] font-bold uppercase tracking-wider text-suave">Outras bandas</span>
+                    <span className="h-px flex-1 bg-borda" aria-hidden="true" />
+                  </div>
+                )}
+                <CartaoAnuncio
+                  anuncio={a}
+                  meuId={usuario?.id}
+                  compativel={comp}
+                  meusInsts={meusInsts}
+                />
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <p className="my-4 text-suave">
-          {temFiltro
-            ? 'Nenhum anúncio com esses filtros. Tente limpar os filtros.'
-            : 'Nenhum anúncio publicado ainda. Seja o primeiro a começar uma banda!'}
-        </p>
+        <div className="grid justify-items-center gap-2 rounded-xl border border-borda bg-superficie p-6 text-center">
+          <p className="font-bold text-forte">
+            {qtdFiltros ? 'Nenhuma banda com esses filtros' : 'Nenhum anúncio publicado ainda'}
+          </p>
+          <p className="text-[0.88rem] text-suave">
+            {qtdFiltros
+              ? 'Tente remover algum filtro para ver mais bandas.'
+              : 'Seja o primeiro a montar ou completar uma banda por aqui.'}
+          </p>
+          {qtdFiltros > 0 && (
+            <button
+              type="button"
+              onClick={() => { setInstrumento(''); setEstilo(''); }}
+              className="btn-tactil mt-1 rounded-lg bg-marca-tint px-3.5 py-2 text-[0.85rem] font-bold text-marca-texto"
+            >
+              Ver todas as bandas
+            </button>
+          )}
+        </div>
       )}
 
       {!ehAppInstalado() && (
-        <p className="mt-1 text-[0.92rem] text-suave">
-          <Link to="/instalar" className="font-bold text-acento underline">Instalar no celular</Link>
+        <p className="pt-1 text-center text-[0.84rem] text-suave">
+          <Link to="/instalar" className="font-semibold text-marca-texto underline">Instalar no celular</Link>
         </p>
       )}
 
-      {picker && (
-        <Folha
-          titulo={`Filtrar por ${picker === 'instrumento' ? 'instrumento' : 'estilo'}`}
-          compacta
-          aoFechar={() => setPicker(null)}
-        >
-          <div className="grid gap-1.5">
-            {(picker === 'instrumento'
-              ? [['', 'Qualquer'], ...INSTRUMENTOS.map(x => [x, x])]
-              : [['', 'Todos'], ...ESTILOS.map(x => [x, x])]
-            ).map(([val, texto]) => {
-              const ativo = (picker === 'instrumento' ? instrumento : estilo) === val;
-              return (
-                <button
-                  key={val || '_all'}
-                  type="button"
-                  aria-pressed={ativo}
-                  onClick={() => {
-                    if (picker === 'instrumento') setInstrumento(val);
-                    else setEstilo(val);
-                    setPicker(null);
-                  }}
-                  className={`btn-tactil flex min-h-[46px] w-full items-center justify-between rounded-[10px] border px-3.5 py-2 text-left font-semibold ${
-                    ativo ? 'border-tinta bg-tinta font-extrabold text-papel' : 'border-borda bg-cartao text-tinta'
-                  }`}
-                >
-                  <span>{texto}</span>
-                  {ativo && <span aria-hidden="true">✓</span>}
-                </button>
-              );
-            })}
+      {/* Botão flutuante "+ Nova banda" */}
+      <div className="pointer-events-none fixed bottom-[calc(var(--abas)+14px+env(safe-area-inset-bottom))] left-0 right-0 z-10">
+        <div className="mx-auto flex max-w-[520px] justify-end px-4">
+          <Link
+            to={usuario ? '/publicar' : '/entrar?volta=%2Fpublicar'}
+            className="btn-tactil pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline shadow-lg"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Nova banda</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Folha única de Filtros (Instrumento + Estilo) */}
+      {filtrosAberto && (
+        <Folha titulo="Filtrar mural" compacta aoFechar={() => setFiltrosAberto(false)}>
+          <div className="grid gap-4">
+            <div className="grid gap-2">
+              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Instrumento</span>
+              <div className="flex flex-wrap gap-1.5">
+                {['', ...INSTRUMENTOS].map(inst => {
+                  const ativo = instrumento === inst;
+                  return (
+                    <button
+                      key={inst || '_all'}
+                      type="button"
+                      aria-pressed={ativo}
+                      onClick={() => setInstrumento(inst)}
+                      className={`btn-tactil min-h-9 rounded-lg border px-3 text-[0.85rem] font-semibold ${
+                        ativo
+                          ? 'border-marca bg-marca text-sobre-marca'
+                          : 'border-borda bg-alta text-forte'
+                      }`}
+                    >
+                      {inst || 'Qualquer'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid gap-2">
+              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Estilo</span>
+              <div className="flex flex-wrap gap-1.5">
+                {['', ...ESTILOS].map(est => {
+                  const ativo = estilo === est;
+                  return (
+                    <button
+                      key={est || '_all'}
+                      type="button"
+                      aria-pressed={ativo}
+                      onClick={() => setEstilo(est)}
+                      className={`btn-tactil min-h-9 rounded-lg border px-3 text-[0.85rem] font-semibold ${
+                        ativo
+                          ? 'border-marca bg-marca text-sobre-marca'
+                          : 'border-borda bg-alta text-forte'
+                      }`}
+                    >
+                      {est || 'Todos'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => { setInstrumento(''); setEstilo(''); setFiltrosAberto(false); }}
+                className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent font-semibold text-forte"
+              >
+                Limpar
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltrosAberto(false)}
+                className="btn-tactil min-h-11 rounded-xl bg-marca font-bold text-sobre-marca"
+              >
+                Ver resultados
+              </button>
+            </div>
           </div>
         </Folha>
       )}
@@ -148,52 +253,64 @@ export function MuralPage() {
   );
 }
 
-function BotaoFiltro({ rotulo, valor, ativo, onClick }: { rotulo: string; valor: string; ativo: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={`${rotulo}: ${valor}`}
-      onClick={onClick}
-      className={`btn-tactil grid min-h-[54px] gap-0.5 rounded-[10px] px-3 py-2 text-left ${
-        ativo ? 'border-2 border-tinta bg-[#fff9e8]' : 'border-[1.5px] border-[#8b8170] bg-cartao'
-      }`}
-    >
-      <span className="text-[0.74rem] font-extrabold uppercase tracking-widest text-suave">{rotulo}</span>
-      <span className="flex items-center justify-between gap-1 font-bold">
-        <span className="truncate">{valor}</span>
-        <ChevronDown className="h-4 w-4 flex-none text-suave" aria-hidden="true" />
-      </span>
-    </button>
-  );
-}
+function CartaoAnuncio({
+  anuncio: a, meuId, compativel, meusInsts
+}: {
+  anuncio: AnuncioResumo;
+  meuId?: number;
+  compativel: boolean;
+  meusInsts: string[];
+}) {
+  const vagas = a.formacaoAberta ? ['Qualquer instrumento'] : a.vagasAbertas.map(v => v.instrumento);
+  const meu = meuId === a.autor.id;
+  const resumoMeta = [a.estilos.join(', '), a.frequencia, a.objetivo].filter(Boolean).join(' · ');
 
-function CartaoAnuncio({ anuncio: a, meuId }: { anuncio: AnuncioResumo; meuId?: number }) {
-  const procura = a.formacaoAberta ? ['Qualquer instrumento'] : a.vagasAbertas.map(v => v.instrumento);
   return (
     <Link
       to={`/anuncio/${a.id}`}
-      className="btn-tactil grid gap-1.5 rounded-[10px] border border-borda border-l-[6px] border-l-tinta bg-cartao px-3.5 py-3 text-inherit no-underline"
+      className={`btn-tactil grid gap-2 rounded-xl px-3.5 py-3 text-inherit no-underline ${
+        compativel ? 'card-compativel' : 'border border-borda bg-superficie'
+      }`}
     >
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-condensada text-[1.4rem] font-extrabold leading-[1.1]">{a.titulo}</span>
-        <span className="flex-none text-[0.88rem] text-suave">{tempo(a.publicadoEm)}</span>
-      </span>
-      <span className="text-[0.93rem] text-suave">{a.estilos.join(', ')}</span>
-      <span className="flex flex-wrap items-center gap-1.5">
-        <span className="min-w-[62px] text-[0.72rem] font-extrabold uppercase tracking-wider text-suave">Procura</span>
-        {procura.map((inst, i) => (
-          <span key={i} className="rounded-md border-2 border-dashed border-acento bg-white px-2 py-0.5 text-[0.9rem] font-extrabold text-acento">
-            + {inst}
+      {compativel && (
+        <span className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2 py-0.5 text-[0.72rem] font-bold text-marca-texto">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            Para seu perfil
           </span>
-        ))}
-      </span>
-      {a.jaTem.length > 0 && (
-        <span className="flex flex-wrap items-center gap-1.5 text-[0.9rem] text-suave">
-          <span className="min-w-[62px] text-[0.72rem] font-extrabold uppercase tracking-wider">Já tem</span>
-          <span>{a.jaTem.join(' · ')}</span>
+          <span className="text-[0.75rem] text-suave">{tempo(a.publicadoEm)}</span>
         </span>
       )}
-      {meuId === a.autor.id && <span className="text-[0.85rem] font-extrabold text-acento">Seu anúncio</span>}
+
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[1.02rem] font-bold leading-snug text-forte">{a.titulo}</span>
+          {meu && (
+            <span className="flex-none rounded bg-alta px-1.5 py-0.5 text-[0.68rem] font-bold text-suave">Seu</span>
+          )}
+        </span>
+        {!compativel && (
+          <span className="flex-none text-[0.75rem] text-suave">{tempo(a.publicadoEm)}</span>
+        )}
+      </span>
+
+      <span className="truncate text-[0.82rem] text-suave">{resumoMeta}</span>
+
+      <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
+        {vagas.map((inst, i) => {
+          const match = compativel && (a.formacaoAberta || meusInsts.includes(inst));
+          return (
+            <span
+              key={i}
+              className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-[0.8rem] font-semibold ${
+                match ? 'bg-marca text-sobre-marca' : 'bg-alta text-forte'
+              }`}
+            >
+              + {inst}
+            </span>
+          );
+        })}
+      </span>
     </Link>
   );
 }
