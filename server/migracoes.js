@@ -150,5 +150,25 @@ export const MIGRACOES = [
     inicio BIGINT NOT NULL,
     n INTEGER NOT NULL
   );
+  `,
+  `
+  ALTER TABLE anuncios ALTER COLUMN cidade SET DEFAULT '';
+  ALTER TABLE anuncios ALTER COLUMN cidade_norm SET DEFAULT '';
+  ALTER TABLE anuncios ALTER COLUMN tipo SET DEFAULT 'musico';
+  UPDATE anuncios SET tipo = 'musico', formacao_aberta = 1 WHERE tipo = 'banda';
+
+  ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto_atualizada_em BIGINT NOT NULL DEFAULT 0;
+
+  ALTER TABLE contatos ADD COLUMN IF NOT EXISTS decisao TEXT NOT NULL DEFAULT 'pendente' CHECK (decisao IN ('pendente', 'aprovado', 'recusado'));
+  ALTER TABLE contatos ADD COLUMN IF NOT EXISTS decidido_em BIGINT;
+  ALTER TABLE contatos ADD COLUMN IF NOT EXISTS instrumentos_oferecidos TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE contatos ADD COLUMN IF NOT EXISTS lido_autor_msg_id BIGINT NOT NULL DEFAULT 0;
+  ALTER TABLE contatos ADD COLUMN IF NOT EXISTS lido_interessado_msg_id BIGINT NOT NULL DEFAULT 0;
+
+  ALTER TABLE avisos DROP CONSTRAINT IF EXISTS avisos_tipo_check;
+  ALTER TABLE avisos ADD CONSTRAINT avisos_tipo_check CHECK (tipo IN ('interesse', 'mensagem', 'decisao', 'convite'));
+  ALTER TABLE avisos ALTER COLUMN contato_id DROP NOT NULL;
+  ALTER TABLE avisos ADD COLUMN IF NOT EXISTS anuncio_id BIGINT REFERENCES anuncios(id);
+  DELETE FROM avisos WHERE tipo = 'mensagem';
   `
 ];

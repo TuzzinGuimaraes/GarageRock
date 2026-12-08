@@ -8,13 +8,13 @@ const ASSINATURAS = {
   'image/png': b => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
   'image/webp': b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP'
 };
-const COLUNAS = 'id, email, nome, instrumentos, cidade, descricao, experiencia, referencias, suspenso_em, foto IS NOT NULL AS tem_foto';
+const COLUNAS = 'id, email, nome, instrumentos, descricao, experiencia, referencias, suspenso_em, foto IS NOT NULL AS tem_foto, foto_atualizada_em';
 
-export function criarPerfis({ db, anuncios, contatos }) {
+export function criarPerfis({ db, agora = Date.now, anuncios, contatos }) {
   const porId = id => db.um(`SELECT ${COLUNAS} FROM usuarios WHERE id = ?`, id);
 
   // Quem pode ver: a própria pessoa; qualquer conta, se ela publicou um anúncio no mural ou aparece
-  // vinculada a um; e as duas pontas de um interesse (autor e interessado).
+  // vinculada a um; e as duas pontas de uma candidatura (anunciante e candidato).
   async function podeVer(ctx, alvoId) {
     const eu = ctx?.usuario?.id;
     if (!eu) return false;
@@ -27,8 +27,9 @@ export function criarPerfis({ db, anuncios, contatos }) {
   }
 
   const publico = u => ({
-    id: u.id, nome: u.nome, instrumentos: JSON.parse(u.instrumentos), cidade: u.cidade, descricao: u.descricao,
-    experiencia: u.experiencia, referencias: JSON.parse(u.referencias), temFoto: Boolean(u.tem_foto)
+    id: u.id, nome: u.nome, instrumentos: JSON.parse(u.instrumentos), descricao: u.descricao,
+    experiencia: u.experiencia, referencias: JSON.parse(u.referencias), temFoto: Boolean(u.tem_foto),
+    fotoVersao: u.foto_atualizada_em || 0
   });
 
   return {
@@ -49,12 +50,11 @@ export function criarPerfis({ db, anuncios, contatos }) {
     async editar(ctx, d) {
       const nome = v.texto(d?.nome, 'Nome de exibição', { min: 2, max: 40 });
       const instrumentos = v.instrumentos(d?.instrumentos, { min: 1, max: 10 });
-      const cidade = v.texto(d?.cidade, 'Cidade', { max: 60 });
       const descricao = v.texto(d?.descricao, 'Descrição', { max: 600 });
       const experiencia = v.texto(d?.experiencia, 'Experiência', { max: 600 });
       const referencias = v.referencias(d?.referencias);
-      await db.executar('UPDATE usuarios SET nome = ?, instrumentos = ?, cidade = ?, descricao = ?, experiencia = ?, referencias = ? WHERE id = ?',
-        nome, JSON.stringify(instrumentos), cidade, descricao, experiencia, JSON.stringify(referencias), ctx.usuario.id);
+      await db.executar('UPDATE usuarios SET nome = ?, instrumentos = ?, descricao = ?, experiencia = ?, referencias = ? WHERE id = ?',
+        nome, JSON.stringify(instrumentos), descricao, experiencia, JSON.stringify(referencias), ctx.usuario.id);
     },
 
     async definirFoto(ctx, dataUrl) {
@@ -63,10 +63,10 @@ export function criarPerfis({ db, anuncios, contatos }) {
       const bytes = Buffer.from(m[2], 'base64');
       if (bytes.length > TAMANHO_MAX_FOTO) throw recusar('A foto precisa ter no máximo 300 KB.');
       if (!ASSINATURAS[m[1]](bytes)) throw recusar('O arquivo não parece ser uma imagem válida.');
-      await db.executar('UPDATE usuarios SET foto = ?, foto_tipo = ? WHERE id = ?', bytes, m[1], ctx.usuario.id);
+      await db.executar('UPDATE usuarios SET foto = ?, foto_tipo = ?, foto_atualizada_em = ? WHERE id = ?', bytes, m[1], agora(), ctx.usuario.id);
     },
 
-    removerFoto: ctx => db.executar('UPDATE usuarios SET foto = NULL, foto_tipo = NULL WHERE id = ?', ctx.usuario.id),
+    removerFoto: ctx => db.executar('UPDATE usuarios SET foto = NULL, foto_tipo = NULL, foto_atualizada_em = 0 WHERE id = ?', ctx.usuario.id),
 
     async foto(ctx, id) {
       const alvoId = v.id(id, 'Perfil');
