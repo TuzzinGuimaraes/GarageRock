@@ -4,8 +4,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { sql } from 'drizzle-orm';
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { schema, migracoes } from './schema.ts';
-import { MIGRACOES } from './migracoes.ts';
+import { schema, migracoes } from './schema.js';
+import { MIGRACOES } from './migracoes.js';
 
 export type Orm = NodePgDatabase<typeof schema>;
 

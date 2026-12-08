@@ -1,7 +1,7 @@
 // Aplica as migrações no Postgres de produção com o usuário dono (DATABASE_OWNER_URL) e,
 // se APP_DB_ROLE estiver definido, dá ao usuário da aplicação só permissões de dados (DML).
-import { lerConfig } from '../server/config.ts';
-import { abrirPostgres, migrar } from '../server/db/index.ts';
+import { lerConfig } from '../server/config.js';
+import { abrirPostgres, migrar } from '../server/db/index.js';
 
 const config = lerConfig();
 if (!config.bancoDonoUrl) { console.error('Defina DATABASE_OWNER_URL (conexão direta, usuário dono).'); process.exit(1); }

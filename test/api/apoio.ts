@@ -1,9 +1,9 @@
 // Apoio aos testes de API: app Hono + Drizzle em memória (PGlite), relógio controlável e push falso.
 import type { AddressInfo } from 'node:net';
-import { abrirPglite, abrirPostgres, migrar, type Banco } from '../../server/db/index.ts';
-import { criarApp } from '../../server/app.ts';
-import { criarPush } from '../../server/push.ts';
-import { lerConfig } from '../../server/config.ts';
+import { abrirPglite, abrirPostgres, migrar, type Banco } from '../../server/db/index.js';
+import { criarApp } from '../../server/app.js';
+import { criarPush } from '../../server/push.js';
+import { lerConfig } from '../../server/config.js';
 
 export const DIA = 86_400_000;
 

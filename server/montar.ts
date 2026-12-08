@@ -1,9 +1,9 @@
 // Monta banco + push + app Hono a partir do ambiente.
 import fs from 'node:fs';
-import { abrirPostgres, abrirPglite } from './db/index.ts';
-import { criarApp, type OpcoesApp } from './app.ts';
-import { criarPush, chavesVapid } from './push.ts';
-import type { Config } from './config.ts';
+import { abrirPostgres, abrirPglite } from './db/index.js';
+import { criarApp, type OpcoesApp } from './app.js';
+import { criarPush, chavesVapid } from './push.js';
+import type { Config } from './config.js';
 
 export async function abrirBancoDoAmbiente(config: Config, { dono = false } = {}) {
   if (config.bancoUrl) return abrirPostgres(dono ? config.bancoDonoUrl : config.bancoUrl);

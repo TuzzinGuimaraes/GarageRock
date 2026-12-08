@@ -1,6 +1,6 @@
 // Servidor local: `npm start` ou `npm run dev:api`. Na Vercel, a entrada é api/index.ts.
-import { lerConfig } from './config.ts';
-import { montarApp } from './montar.ts';
+import { lerConfig } from './config.js';
+import { montarApp } from './montar.js';
 
 const config = lerConfig();
 const { servidor, db } = await montarApp(config);

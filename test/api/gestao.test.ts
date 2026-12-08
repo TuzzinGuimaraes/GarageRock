@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { iniciar, novaConta, publicar, type AppTeste, type ClienteTeste } from './apoio.ts';
+import { iniciar, novaConta, publicar, type AppTeste, type ClienteTeste } from './apoio.js';
 
 let app: AppTeste, lia: ClienteTeste, rui: ClienteTeste, trio: any, contatoId: number;
 const id = (n: string) => trio.vagasAbertas.find((v: any) => v.instrumento === n).id;

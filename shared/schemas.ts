@@ -6,7 +6,7 @@ import {
   TIPOS_REFERENCIA,
   MOTIVOS_DENUNCIA,
   DECISOES_CANDIDATURA
-} from './catalogo.ts';
+} from './catalogo.js';
 
 const limpar = (s: string) => s.trim().replace(/\r\n/g, '\n');
 

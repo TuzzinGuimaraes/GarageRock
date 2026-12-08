@@ -2,8 +2,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { asc, eq } from 'drizzle-orm';
-import { pushAssinaturas, usuarios } from '../../server/db/schema.ts';
-import { iniciar, novaConta, publicar, anuncioMusico, type AppTeste } from './apoio.ts';
+import { pushAssinaturas, usuarios } from '../../server/db/schema.js';
+import { iniciar, novaConta, publicar, anuncioMusico, type AppTeste } from './apoio.js';
 
 let app: AppTeste;
 before(async () => { app = await iniciar(); });

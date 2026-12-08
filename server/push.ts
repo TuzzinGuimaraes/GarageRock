@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as webpush from 'web-push';
 import { and, eq } from 'drizzle-orm';
-import { pushAssinaturas } from './db/schema.ts';
-import type { Banco } from './db/index.ts';
-import type { Config } from './config.ts';
-import type { ContextoSessao } from './dominio/contas.ts';
-import { validar } from './erros.ts';
-import { pushAssinaturaSchema } from '../shared/schemas.ts';
+import { pushAssinaturas } from './db/schema.js';
+import type { Banco } from './db/index.js';
+import type { Config } from './config.js';
+import type { ContextoSessao } from './dominio/contas.js';
+import { validar } from './erros.js';
+import { pushAssinaturaSchema } from '../shared/schemas.js';
 
 export interface ChavesVapid {
   publicKey: string;

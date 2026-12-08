@@ -1,15 +1,15 @@
 // Denúncias e moderação manual (sem acesso geral a conversas privadas).
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { anuncios, denuncias, mensagens, usuarios } from '../db/schema.ts';
-import type { Banco } from '../db/index.ts';
-import type { ContextoSessao, ServicoContas } from './contas.ts';
-import type { ServicoAnuncios } from './anuncios.ts';
-import type { ServicoContatos } from './contatos.ts';
-import type { ServicoPerfis } from './perfis.ts';
-import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.ts';
-import { MOTIVOS_DENUNCIA } from '../../shared/catalogo.ts';
-import { campoTexto, denunciaSchema } from '../../shared/schemas.ts';
-import type { DenunciaAdmin } from '../../shared/tipos.ts';
+import { anuncios, denuncias, mensagens, usuarios } from '../db/schema.js';
+import type { Banco } from '../db/index.js';
+import type { ContextoSessao, ServicoContas } from './contas.js';
+import type { ServicoAnuncios } from './anuncios.js';
+import type { ServicoContatos } from './contatos.js';
+import type { ServicoPerfis } from './perfis.js';
+import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.js';
+import { MOTIVOS_DENUNCIA } from '../../shared/catalogo.js';
+import { campoTexto, denunciaSchema } from '../../shared/schemas.js';
+import type { DenunciaAdmin } from '../../shared/tipos.js';
 
 export function criarDenuncias({
   db,

@@ -1,13 +1,13 @@
 // Anúncios de banda/projeto (1+ integrante), vagas, formação/convites e mural público.
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
-import { anuncios, avisos, bloqueios, integrantes, interesses, usuarios, vagas } from '../db/schema.ts';
-import type { Banco } from '../db/index.ts';
-import type { ContextoSessao } from './contas.ts';
-import type { CargaPush } from '../push.ts';
-import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.ts';
-import { editarAnuncioSchema, instrumentoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.ts';
-import type { AnuncioDetalhe, AnuncioResumo, ConviteDetalhe, EstadoIntegrante, MeuAnuncio, SituacaoAnuncio, Vinculo } from '../../shared/tipos.ts';
+import { anuncios, avisos, bloqueios, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
+import type { Banco } from '../db/index.js';
+import type { ContextoSessao } from './contas.js';
+import type { CargaPush } from '../push.js';
+import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.js';
+import { editarAnuncioSchema, instrumentoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
+import type { AnuncioDetalhe, AnuncioResumo, ConviteDetalhe, EstadoIntegrante, MeuAnuncio, SituacaoAnuncio, Vinculo } from '../../shared/tipos.js';
 
 const DIA = 86_400_000;
 export const DIAS_PARA_CONFIRMAR = 30;
