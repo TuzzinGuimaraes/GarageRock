@@ -2,8 +2,8 @@
 // Os arquivos estáticos de dist/ saem direto da CDN da Vercel.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { waitUntil } from '@vercel/functions';
-import { lerConfig } from '../server/config.ts';
-import { montarApp } from '../server/montar.ts';
+import { lerConfig } from '../server/config.js';
+import { montarApp } from '../server/montar.js';
 
 let pronto: ReturnType<typeof montarApp> | undefined;
 

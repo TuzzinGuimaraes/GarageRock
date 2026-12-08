@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { eq } from 'drizzle-orm';
-import { usuarios } from '../../server/db/schema.ts';
-import { abrirPglite, type Banco } from '../../server/db/index.ts';
-import { criarApp } from '../../server/app.ts';
-import { criarPush } from '../../server/push.ts';
-import { lerConfig } from '../../server/config.ts';
+import { usuarios } from '../../server/db/schema.js';
+import { abrirPglite, type Banco } from '../../server/db/index.js';
+import { criarApp } from '../../server/app.js';
+import { criarPush } from '../../server/push.js';
+import { lerConfig } from '../../server/config.js';
 
 let servidor: ReturnType<typeof criarApp>['servidor'];
 let base: string;

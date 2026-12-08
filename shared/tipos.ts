@@ -1,5 +1,5 @@
 // Tipos de resposta da API compartilhados entre servidor e cliente React.
-import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, SituacaoAnuncio, TipoReferencia } from './catalogo.ts';
+import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, SituacaoAnuncio, TipoReferencia } from './catalogo.js';
 export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, SituacaoAnuncio, TipoReferencia };
 
 export interface Referencia {

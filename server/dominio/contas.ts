@@ -2,11 +2,11 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { eq, lt, sql } from 'drizzle-orm';
-import { usuarios, sessoes, tentativas } from '../db/schema.ts';
-import type { Banco } from '../db/index.ts';
-import { recusar, proibido, ErroHttp, validar } from '../erros.ts';
-import { cadastroSchema, entrarSchema } from '../../shared/schemas.ts';
-import type { UsuarioPublico } from '../../shared/tipos.ts';
+import { usuarios, sessoes, tentativas } from '../db/schema.js';
+import type { Banco } from '../db/index.js';
+import { recusar, proibido, ErroHttp, validar } from '../erros.js';
+import { cadastroSchema, entrarSchema } from '../../shared/schemas.js';
+import type { UsuarioPublico } from '../../shared/tipos.js';
 
 const scrypt = promisify(crypto.scrypt);
 const DIA = 86_400_000;

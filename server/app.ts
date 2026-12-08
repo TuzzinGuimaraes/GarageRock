@@ -5,16 +5,16 @@ import path from 'node:path';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { getRequestListener } from '@hono/node-server';
-import type { Banco } from './db/index.ts';
-import type { Config } from './config.ts';
-import type { ServicoPush } from './push.ts';
-import { ErroHttp, naoAutenticado, proibido, recusar } from './erros.ts';
-import { criarContas, DURACAO_SESSAO, usuarioPublico, type ContextoSessao } from './dominio/contas.ts';
-import { criarAnuncios } from './dominio/anuncios.ts';
-import { criarContatos } from './dominio/contatos.ts';
-import { criarPerfis } from './dominio/perfis.ts';
-import { criarDenuncias } from './dominio/denuncias.ts';
-import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.ts';
+import type { Banco } from './db/index.js';
+import type { Config } from './config.js';
+import type { ServicoPush } from './push.js';
+import { ErroHttp, naoAutenticado, proibido, recusar } from './erros.js';
+import { criarContas, DURACAO_SESSAO, usuarioPublico, type ContextoSessao } from './dominio/contas.js';
+import { criarAnuncios } from './dominio/anuncios.js';
+import { criarContatos } from './dominio/contatos.js';
+import { criarPerfis } from './dominio/perfis.js';
+import { criarDenuncias } from './dominio/denuncias.js';
+import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
 
 const TIPOS: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',

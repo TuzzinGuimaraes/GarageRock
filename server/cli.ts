@@ -1,9 +1,9 @@
 // Comandos locais do responsável: `npm run admin -- promover <email> | rebaixar <email> | vapid`.
 import * as webpush from 'web-push';
 import { eq } from 'drizzle-orm';
-import { usuarios } from './db/schema.ts';
-import { lerConfig } from './config.ts';
-import { abrirBancoDoAmbiente } from './montar.ts';
+import { usuarios } from './db/schema.js';
+import { lerConfig } from './config.js';
+import { abrirBancoDoAmbiente } from './montar.js';
 
 const [comando, arg] = process.argv.slice(2);
 

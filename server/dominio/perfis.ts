@@ -1,13 +1,13 @@
 // Perfil do músico e regra de visibilidade (sem diretório público).
 import { eq, sql } from 'drizzle-orm';
-import { usuarios } from '../db/schema.ts';
-import type { Banco } from '../db/index.ts';
-import type { ContextoSessao } from './contas.ts';
-import type { ServicoAnuncios } from './anuncios.ts';
-import type { ServicoContatos } from './contatos.ts';
-import { recusar, naoEncontrado, validar, validarId } from '../erros.ts';
-import { editarPerfilSchema } from '../../shared/schemas.ts';
-import type { PerfilMeu, PerfilPublico } from '../../shared/tipos.ts';
+import { usuarios } from '../db/schema.js';
+import type { Banco } from '../db/index.js';
+import type { ContextoSessao } from './contas.js';
+import type { ServicoAnuncios } from './anuncios.js';
+import type { ServicoContatos } from './contatos.js';
+import { recusar, naoEncontrado, validar, validarId } from '../erros.js';
+import { editarPerfilSchema } from '../../shared/schemas.js';
+import type { PerfilMeu, PerfilPublico } from '../../shared/tipos.js';
 
 const TAMANHO_MAX_FOTO = 300 * 1024;
 const ASSINATURAS: Record<string, (b: Buffer) => boolean> = {

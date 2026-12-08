@@ -1,16 +1,16 @@
 // Candidaturas, triagem (em análise / aprovado / não selecionado), conversas, avisos e bloqueios.
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
-import { anuncios, avisos, bloqueios, contatos, interesses, mensagens, usuarios, vagas } from '../db/schema.ts';
-import type { Banco } from '../db/index.ts';
-import type { ContextoSessao } from './contas.ts';
-import type { ServicoAnuncios } from './anuncios.ts';
-import type { CargaPush } from '../push.ts';
-import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.ts';
-import { candidaturaSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.ts';
+import { anuncios, avisos, bloqueios, contatos, interesses, mensagens, usuarios, vagas } from '../db/schema.js';
+import type { Banco } from '../db/index.js';
+import type { ContextoSessao } from './contas.js';
+import type { ServicoAnuncios } from './anuncios.js';
+import type { CargaPush } from '../push.js';
+import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.js';
+import { candidaturaSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
 import type {
   Aviso, Bloqueado, CandidatoResumo, Contagens, ConversaDetalhe,
   ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, UsuarioCurto
-} from '../../shared/tipos.ts';
+} from '../../shared/tipos.js';
 
 const juntar = (xs: string[]) => xs.length < 2 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1);
 const json = <T>(s: string, padrao: T): T => { try { return JSON.parse(s) as T; } catch { return padrao; } };

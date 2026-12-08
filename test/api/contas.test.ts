@@ -1,8 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
-import { usuarios } from '../../server/db/schema.ts';
-import { iniciar, novaConta, type AppTeste } from './apoio.ts';
+import { usuarios } from '../../server/db/schema.js';
+import { iniciar, novaConta, type AppTeste } from './apoio.js';
 
 let app: AppTeste;
 before(async () => { app = await iniciar(); });

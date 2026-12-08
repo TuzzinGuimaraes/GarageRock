@@ -1,8 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
-import { usuarios } from '../../server/db/schema.ts';
-import { iniciar, novaConta, publicar, type AppTeste, type ClienteTeste } from './apoio.ts';
+import { usuarios } from '../../server/db/schema.js';
+import { iniciar, novaConta, publicar, type AppTeste, type ClienteTeste } from './apoio.js';
 
 let app: AppTeste, lia: ClienteTeste, caio: ClienteTeste, ana: ClienteTeste, trio: any, baixo: any;
 
