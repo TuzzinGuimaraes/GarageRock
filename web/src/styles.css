@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@theme {
+  --color-tinta: #1b1f3b;
+  --color-papel: #f6f1e7;
+  --color-cartao: #fffdf8;
+  --color-acento: #b3263e;
+  --color-fita: #f2c14e;
+  --color-suave: #525770;
+  --color-borda: #d6ccbb;
+  --color-casa: #ebe4d6;
+  --color-ok: #1e6b3a;
+  --color-azul: #1d4c80;
+  --font-display: "Archivo Narrow", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", system-ui, sans-serif;
+}
+
+@layer base {
+  :root {
+    --abas: 60px;
+    --largura: 520px;
+    color-scheme: light;
+  }
+
+  html, body {
+    margin: 0;
+    background: var(--color-papel);
+    color: var(--color-tinta);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100dvh;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, .font-condensada {
+    font-family: var(--font-display);
+    font-stretch: condensed;
+  }
+
+  button, a {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid #c25100;
+    outline-offset: 2px;
+  }
+
+  [data-foco]:focus {
+    outline: none;
+  }
+}
+
+/* Feedback tátil imediato ao tocar em botões no celular */
+.btn-tactil {
+  transition: transform 80ms ease, opacity 120ms ease;
+}
+.btn-tactil:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Diálogo em folha inferior acessível */
+dialog.folha-dialog {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: var(--largura);
+  width: 100%;
+  margin: auto auto 0;
+  max-height: 78dvh;
+}
+dialog.folha-dialog.compacta {
+  max-height: 70dvh;
+}
+dialog.folha-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.58);
+}
+dialog.folha-dialog .folha-corpo {
+  background: var(--color-papel);
+  color: var(--color-tinta);
+  border-radius: 18px 18px 0 0;
+  padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+  max-height: 78dvh;
+  overflow: auto;
+}
+dialog.folha-dialog.compacta .folha-corpo {
+  max-height: 70dvh;
+}

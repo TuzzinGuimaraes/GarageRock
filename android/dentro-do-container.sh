@@ -13,7 +13,7 @@ fi
 # Os ícones são servidos localmente para o Bubblewrap; o domínio real não precisa estar no ar.
 node -e "
 const http=require('http'),fs=require('fs'),path=require('path');
-http.createServer((q,r)=>{const f=path.join('/projeto/public/icones',path.basename(q.url));
+http.createServer((q,r)=>{const f=path.join('/projeto/web/public/icones',path.basename(q.url));
 fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);return r.end();}r.writeHead(200,{'Content-Type':'image/png'});r.end(d);});}).listen(8099,'127.0.0.1');
 " &
 SERVIDOR=$!
@@ -26,11 +26,11 @@ sed -e "s|{{DOMINIO}}|$DOMINIO|g" -e "s|{{PACOTE}}|$PACOTE|g" -e "s|{{VERSAO}}|$
 bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json
 bubblewrap build --skipPwaValidation --manifest=./twa-manifest.json
 
-mkdir -p /projeto/public/downloads
-cp app-release-signed.apk /projeto/public/downloads/garage-rock.apk
+mkdir -p /projeto/web/public/downloads
+cp app-release-signed.apk /projeto/web/public/downloads/garage-rock.apk
 keytool -list -v -keystore "$CHAVE" -alias garage-rock -storepass "$BUBBLEWRAP_KEYSTORE_PASSWORD" | sed -n 's/.*SHA256: //p' > /projeto/android/chave/sha256.txt
-chown -R "$DONO" /projeto/public/downloads /projeto/android/chave
+chown -R "$DONO" /projeto/web/public/downloads /projeto/android/chave
 echo
-echo "APK: public/downloads/garage-rock.apk"
+echo "APK: web/public/downloads/garage-rock.apk"
 echo "ANDROID_PACKAGE=$PACOTE"
 echo "ANDROID_CERT_SHA256=$(cat /projeto/android/chave/sha256.txt)"
