@@ -23,6 +23,7 @@ dist/
 dados/
 android/chave/
 public/downloads/
+web/public/downloads/
 *.keystore
 *.db
 *.db-wal
