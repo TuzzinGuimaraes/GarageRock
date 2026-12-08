@@ -1,0 +1,390 @@
+// Servidor HTTP em Hono: API JSON em /api, assetlinks e fallback estático da SPA (dist/).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Hono, type Context } from 'hono';
+import { getCookie, setCookie } from 'hono/cookie';
+import { getRequestListener } from '@hono/node-server';
+import type { Banco } from './db/index.ts';
+import type { Config } from './config.ts';
+import type { ServicoPush } from './push.ts';
+import { ErroHttp, naoAutenticado, proibido, recusar } from './erros.ts';
+import { criarContas, DURACAO_SESSAO, usuarioPublico, type ContextoSessao } from './dominio/contas.ts';
+import { criarAnuncios } from './dominio/anuncios.ts';
+import { criarContatos } from './dominio/contatos.ts';
+import { criarPerfis } from './dominio/perfis.ts';
+import { criarDenuncias } from './dominio/denuncias.ts';
+import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.ts';
+
+const TIPOS: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+  '.apk': 'application/vnd.android.package-archive', '.woff2': 'font/woff2'
+};
+
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; " +
+  "manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+const LIMITE_CORPO = 1024 * 1024;
+
+type EnvHono = {
+  Variables: {
+    sessao: ContextoSessao | null;
+    token: string | null;
+    corpo: Record<string, unknown>;
+    ip: string;
+  };
+};
+
+export interface OpcoesApp {
+  db: Banco;
+  config: Config;
+  push: ServicoPush;
+  agora?: () => number;
+  limites?: { cadastro?: number; entrar?: number };
+  aoFundo?: (p: Promise<unknown>) => void;
+}
+
+export function criarApp({
+  db,
+  config,
+  agora = Date.now,
+  push,
+  limites: maximos = {},
+  aoFundo = p => p.catch(e => console.error('tarefa em segundo plano falhou', e))
+}: OpcoesApp) {
+  const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]) => aoFundo(push.notificar(id, carga));
+  const contas = criarContas({ db, agora });
+  const anuncios = criarAnuncios({ db, agora, notificar });
+  const contatos = criarContatos({ db, agora, anuncios, notificar });
+  const perfis = criarPerfis({ db, agora, anuncios, contatos });
+  const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
+  const pasta = path.join(config.raiz, 'dist');
+  const limitar = (chave: string, max: number) => contas.limitar(chave, max);
+
+  const app = new Hono<EnvHono>();
+
+  const seguro = (c: Context<EnvHono>) =>
+    config.cookieSeguro || (config.confiarProxy && c.req.header('x-forwarded-proto') === 'https');
+
+  const definirCookie = (c: Context<EnvHono>, token: string) => {
+    setCookie(c, 'sessao', token, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'Lax',
+      maxAge: Math.floor(DURACAO_SESSAO / 1000),
+      secure: seguro(c)
+    });
+  };
+
+  const limparCookie = (c: Context<EnvHono>) => {
+    setCookie(c, 'sessao', '', {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'Lax',
+      maxAge: 0,
+      secure: seguro(c)
+    });
+  };
+
+  const exigirSessao = (c: Context<EnvHono>): ContextoSessao => {
+    const s = c.get('sessao');
+    if (!s) throw naoAutenticado();
+    return s;
+  };
+
+  // Cabeçalhos de segurança em todas as respostas.
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Referrer-Policy', 'same-origin');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Permissions-Policy', 'geolocation=(), camera=(), microphone=()');
+  });
+
+  // Proteção CSRF, parsing JSON com limite de 1 MB e carga da sessão em /api/*.
+  app.use('/api/*', async (c, next) => {
+    const metodo = c.req.method;
+    let corpo: Record<string, unknown> = {};
+    if (metodo !== 'GET' && metodo !== 'HEAD') {
+      if (!/^application\/json\b/.test(c.req.header('content-type') || '')) {
+        throw new ErroHttp(415, 'Envie JSON.');
+      }
+      const origem = c.req.header('origin');
+      if (origem) {
+        let host: string | null = null;
+        try { host = new URL(origem).host; } catch { /* Origin: null ou inválido */ }
+        if (host !== c.req.header('host')) throw proibido('Origem não permitida.');
+      }
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      if (bytes.byteLength > LIMITE_CORPO) throw new ErroHttp(413, 'Envio grande demais.');
+      if (bytes.byteLength > 0) {
+        let dados: unknown;
+        try { dados = JSON.parse(Buffer.from(bytes).toString('utf8')); } catch { throw recusar('JSON inválido.'); }
+        if (!dados || typeof dados !== 'object' || Array.isArray(dados)) throw recusar('Envie um objeto JSON.');
+        corpo = dados as Record<string, unknown>;
+      }
+    }
+    const token = getCookie(c, 'sessao') || null;
+    const sessao = c.req.path === '/api/ping' ? null : await contas.sessao(token);
+    const xff = c.req.header('x-forwarded-for') || '';
+    const ip = config.confiarProxy ? (xff.split(',').at(-1)?.trim() || '127.0.0.1') : '127.0.0.1';
+    c.set('corpo', corpo);
+    c.set('token', token);
+    c.set('sessao', sessao);
+    c.set('ip', ip);
+    await next();
+    if (!c.res.headers.has('cache-control')) c.header('Cache-Control', 'no-store');
+  });
+
+  // ---------------- assetlinks ----------------
+  const responderAssetlinks = (c: Context<EnvHono>) => {
+    const { pacote, impressoes } = config.android;
+    const corpo = pacote && impressoes.length ? [{
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: { namespace: 'android_app', package_name: pacote, sha256_cert_fingerprints: impressoes }
+    }] : [];
+    return c.json(corpo);
+  };
+  app.get('/.well-known/assetlinks.json', responderAssetlinks);
+  app.get('/api/assetlinks', responderAssetlinks);
+
+  // ---------------- rotas públicas e conta ----------------
+  app.get('/api/ping', c => c.json({ ok: true }));
+  app.get('/api/catalogo', c => c.json({ instrumentos: INSTRUMENTOS, estilos: ESTILOS, motivos: MOTIVOS_DENUNCIA }));
+  app.get('/api/sessao', c => {
+    const s = c.get('sessao');
+    return c.json({ usuario: s ? usuarioPublico(s.usuario) : null });
+  });
+
+  app.post('/api/cadastro', async c => {
+    await limitar('cadastro:' + c.get('ip'), maximos.cadastro ?? 20);
+    const r = await contas.cadastrar(c.get('corpo'));
+    definirCookie(c, r.token);
+    return c.json({ usuario: r.usuario });
+  });
+  app.post('/api/entrar', async c => {
+    const corpo = c.get('corpo');
+    await limitar('entrar:' + c.get('ip') + ':' + String(corpo.email ?? '').toLowerCase(), maximos.entrar ?? 10);
+    const r = await contas.entrar(corpo);
+    definirCookie(c, r.token);
+    return c.json({ usuario: r.usuario });
+  });
+  app.post('/api/sair', async c => {
+    await contas.sair(c.get('token'));
+    limparCookie(c);
+    return c.json({ ok: true });
+  });
+
+  // ---------------- perfis ----------------
+  app.get('/api/perfil', async c => c.json(await perfis.meu(exigirSessao(c))));
+  app.put('/api/perfil', async c => {
+    const s = exigirSessao(c);
+    await perfis.editar(s, c.get('corpo'));
+    return c.json(await perfis.meu(s));
+  });
+  app.put('/api/perfil/foto', async c => {
+    await perfis.definirFoto(exigirSessao(c), c.get('corpo').foto);
+    return c.json({ ok: true });
+  });
+  app.delete('/api/perfil/foto', async c => {
+    await perfis.removerFoto(exigirSessao(c));
+    return c.json({ ok: true });
+  });
+  app.get('/api/perfis/:id', async c => c.json(await perfis.ver(exigirSessao(c), c.req.param('id'))));
+  app.get('/api/perfis/:id/foto', async c => {
+    const f = await perfis.foto(exigirSessao(c), c.req.param('id'));
+    const cache = c.req.query('v') ? 'private, max-age=86400' : 'private, no-cache';
+    return new Response(new Uint8Array(f.bytes), {
+      status: 200,
+      headers: { 'Content-Type': f.tipo, 'Cache-Control': cache, 'Content-Length': String(f.bytes.length) }
+    });
+  });
+
+  // ---------------- anúncios, vagas e formação ----------------
+  app.get('/api/anuncios', async c => c.json(await anuncios.buscar({
+    instrumento: c.req.query('instrumento'),
+    estilo: c.req.query('estilo')
+  })));
+  app.post('/api/anuncios', async c => c.json(await anuncios.publicar(exigirSessao(c), c.get('corpo'))));
+  app.get('/api/anuncios/:id', async c => {
+    const s = c.get('sessao');
+    const id = c.req.param('id');
+    const d = await anuncios.detalhe(s, id, { temContato: await contatos.temContatoCom(s, Number(id)) });
+    return c.json({ ...d, meuContato: await contatos.meuContato(s, d.id), podeVerAutor: Boolean(s) });
+  });
+  app.put('/api/anuncios/:id', async c => {
+    await anuncios.editar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/meus-anuncios', async c => c.json(await anuncios.meus(exigirSessao(c))));
+  app.post('/api/anuncios/:id/vagas', async c => {
+    await anuncios.adicionarVaga(exigirSessao(c), c.req.param('id'), c.get('corpo').instrumento);
+    return c.json({ ok: true });
+  });
+  app.patch('/api/anuncios/:id/vagas/:vaga', async c => {
+    await anuncios.alterarVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo').aberta);
+    return c.json({ ok: true });
+  });
+  app.post('/api/anuncios/:id/pausa', async c => {
+    await anuncios.pausar(exigirSessao(c), c.req.param('id'), c.get('corpo').pausado);
+    return c.json({ ok: true });
+  });
+  app.post('/api/anuncios/:id/confirmar', async c => {
+    await anuncios.confirmar(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/anuncios/:id/interessados', async c => c.json(await contatos.interessados(exigirSessao(c), c.req.param('id'))));
+  app.post('/api/anuncios/:id/interesse', async c => c.json(await contatos.demonstrarInteresse(exigirSessao(c), c.req.param('id'), c.get('corpo'))));
+  app.delete('/api/anuncios/:id/interesse', async c => {
+    await contatos.retirarInteresse(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/anuncios/:id/integrantes', async c => {
+    await anuncios.adicionarIntegrante(exigirSessao(c), c.req.param('id'), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.delete('/api/anuncios/:id/integrantes/:i', async c => {
+    await anuncios.removerIntegrante(exigirSessao(c), c.req.param('id'), c.req.param('i'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/anuncios/:id/integrantes/:i/convite', async c => c.json({
+    token: await anuncios.gerarConvite(exigirSessao(c), c.req.param('id'), c.req.param('i'))
+  }));
+  app.post('/api/anuncios/:id/integrantes/:i/confirmar', async c => {
+    await anuncios.confirmarIntegrante(exigirSessao(c), c.req.param('id'), c.req.param('i'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/vinculos', async c => c.json(await anuncios.meusVinculos(exigirSessao(c))));
+  app.delete('/api/vinculos/:i', async c => {
+    await anuncios.retirarVinculo(exigirSessao(c), c.req.param('i'));
+    return c.json({ ok: true });
+  });
+  app.patch('/api/vinculos/:i', async c => {
+    await anuncios.definirAparecer(exigirSessao(c), c.req.param('i'), c.get('corpo').aparecer);
+    return c.json({ ok: true });
+  });
+  app.get('/api/convites/:token', async c => c.json(await anuncios.verConvite(exigirSessao(c), c.req.param('token'))));
+  app.post('/api/convites/:token/aceitar', async c => c.json(await anuncios.aceitarConvite(exigirSessao(c), c.req.param('token'), c.get('corpo').aparecer)));
+
+  // ---------------- conversas, avisos e bloqueios ----------------
+  app.get('/api/conversas', async c => c.json(await contatos.conversas(exigirSessao(c))));
+  app.get('/api/conversas/:id', async c => c.json(await contatos.conversa(exigirSessao(c), c.req.param('id'))));
+  app.post('/api/conversas/:id/mensagens', async c => c.json(await contatos.enviarMensagem(exigirSessao(c), c.req.param('id'), c.get('corpo').texto)));
+  app.post('/api/conversas/:id/decisao', async c => c.json(await contatos.decidir(exigirSessao(c), c.req.param('id'), c.get('corpo').decisao)));
+  app.post('/api/conversas/:id/lida', async c => {
+    await contatos.marcarConversaLida(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/conversas/:id/encerrar', async c => {
+    await contatos.encerrar(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/conversas/:id/reabrir', async c => {
+    await contatos.reabrir(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/avisos', async c => c.json(await contatos.avisos(exigirSessao(c))));
+  app.get('/api/avisos/contagem', async c => c.json(await contatos.contagens(exigirSessao(c))));
+  app.post('/api/avisos/lidos', async c => {
+    await contatos.marcarLidos(exigirSessao(c), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/bloqueios', async c => c.json(await contatos.bloqueados(exigirSessao(c))));
+  app.post('/api/bloqueios', async c => {
+    await contatos.bloquear(exigirSessao(c), c.get('corpo').usuarioId);
+    return c.json({ ok: true });
+  });
+  app.delete('/api/bloqueios/:id', async c => {
+    await contatos.desbloquear(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // ---------------- push ----------------
+  app.get('/api/push/chave', c => c.json({ chave: push.chavePublica }));
+  app.get('/api/push/assinatura', async c => c.json({ ativa: await push.temAssinatura(exigirSessao(c)) }));
+  app.post('/api/push/assinatura', async c => {
+    await push.assinar(exigirSessao(c), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.delete('/api/push/assinatura', async c => {
+    await push.cancelar(exigirSessao(c), c.get('corpo').endpoint);
+    return c.json({ ok: true });
+  });
+
+  // ---------------- denúncias e moderação ----------------
+  app.post('/api/denuncias', async c => {
+    await denuncias.denunciar(exigirSessao(c), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/admin/denuncias', async c => c.json(await denuncias.fila(exigirSessao(c), c.req.query('estado') || 'aberta')));
+  app.post('/api/admin/denuncias/:id/resolver', async c => {
+    await denuncias.resolver(exigirSessao(c), c.req.param('id'), c.get('corpo').resolucao);
+    return c.json({ ok: true });
+  });
+  app.post('/api/admin/anuncios/:id/remover', async c => {
+    await denuncias.removerAnuncio(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/admin/usuarios/:id/suspender', async c => {
+    await denuncias.suspender(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/admin/usuarios/:id/reativar', async c => {
+    await denuncias.reativar(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // 404 explícito para rotas /api/* desconhecidas.
+  app.all('/api/*', c => c.json({ erro: 'Rota não encontrada.', codigo: 'nao-encontrado' }, 404));
+
+  // Arquivos estáticos e fallback da SPA (em produção na Vercel a CDN serve dist/ diretamente).
+  app.get('*', c => {
+    let rel: string;
+    try { rel = decodeURIComponent(c.req.path); } catch { return c.json({ erro: 'Endereço inválido.' }, 400); }
+    if (rel.endsWith('/')) rel += 'index.html';
+    const alvo = path.normalize(path.join(pasta, rel));
+    if (!alvo.startsWith(pasta + path.sep)) return c.json({ erro: 'Não encontrado.' }, 404);
+    let info: fs.Stats | null = null;
+    try { info = fs.statSync(alvo); } catch { /* não existe */ }
+    const arquivo = info?.isFile() ? alvo : (!path.extname(rel) ? path.join(pasta, 'index.html') : null);
+    if (!arquivo || !fs.existsSync(arquivo)) return c.json({ erro: 'Não encontrado.' }, 404);
+    const stat = fs.statSync(arquivo);
+    const ext = path.extname(arquivo);
+    const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+    const headers: Record<string, string> = {
+      'Content-Type': TIPOS[ext] || 'application/octet-stream',
+      ETag: etag,
+      'Cache-Control': arquivo.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache'
+    };
+    if (ext === '.html') headers['Content-Security-Policy'] = CSP;
+    if (path.basename(arquivo) === 'sw.js') headers['Service-Worker-Allowed'] = '/';
+    if (ext === '.apk') headers['Content-Disposition'] = 'attachment; filename="garage-rock.apk"';
+    if (c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers });
+    const bytes = fs.readFileSync(arquivo);
+    headers['Content-Length'] = String(bytes.byteLength);
+    return new Response(c.req.method === 'HEAD' ? null : new Uint8Array(bytes), { status: 200, headers });
+  });
+
+  app.onError((e, c) => {
+    if (e instanceof ErroHttp) return c.json({ erro: e.message, codigo: e.codigo }, e.status);
+    console.error(e);
+    return c.json({ erro: 'Erro inesperado. Tente de novo.' }, 500);
+  });
+
+  const listener = getRequestListener(app.fetch);
+  const atender: http.RequestListener = (req, res) => {
+    try {
+      const u = new URL(req.url || '/', 'http://local');
+      decodeURIComponent(u.pathname);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ erro: 'Endereço inválido.' }));
+      return;
+    }
+    return listener(req, res);
+  };
+
+  const servidor = http.createServer(atender);
+  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, push } };
+}

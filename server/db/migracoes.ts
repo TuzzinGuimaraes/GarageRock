@@ -1,6 +1,6 @@
-// Migrações em ordem. Nunca edite uma já aplicada em produção: acrescente outra ao fim da lista.
-// Timestamps em milissegundos (BIGINT); listas guardadas como texto JSON; flags como SMALLINT 0/1.
-export const MIGRACOES = [
+// Migrações SQL em ordem. Nunca edite uma já aplicada em produção: acrescente outra ao fim da lista.
+// Compatível com o banco Neon já provisionado e com PGlite local/testes.
+export const MIGRACOES: string[] = [
   `
   CREATE TABLE usuarios (
     id BIGSERIAL PRIMARY KEY,
@@ -137,14 +137,12 @@ export const MIGRACOES = [
   CREATE TABLE push_assinaturas (
     id BIGSERIAL PRIMARY KEY,
     usuario_id BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-    -- Ligada à sessão: sair, trocar senha, recuperar acesso ou suspender a conta encerra o push daquele aparelho.
     sessao_id BIGINT NOT NULL REFERENCES sessoes(id) ON DELETE CASCADE,
     endpoint TEXT NOT NULL UNIQUE,
     p256dh TEXT NOT NULL,
     auth TEXT NOT NULL,
     criada_em BIGINT NOT NULL
   );
-  -- Limite de tentativas compartilhado entre instâncias serverless.
   CREATE TABLE tentativas (
     chave TEXT PRIMARY KEY,
     inicio BIGINT NOT NULL,

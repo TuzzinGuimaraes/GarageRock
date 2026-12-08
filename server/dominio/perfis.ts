@@ -1,0 +1,120 @@
+// Perfil do músico e regra de visibilidade (sem diretório público).
+import { eq, sql } from 'drizzle-orm';
+import { usuarios } from '../db/schema.ts';
+import type { Banco } from '../db/index.ts';
+import type { ContextoSessao } from './contas.ts';
+import type { ServicoAnuncios } from './anuncios.ts';
+import type { ServicoContatos } from './contatos.ts';
+import { recusar, naoEncontrado, validar, validarId } from '../erros.ts';
+import { editarPerfilSchema } from '../../shared/schemas.ts';
+import type { PerfilMeu, PerfilPublico } from '../../shared/tipos.ts';
+
+const TAMANHO_MAX_FOTO = 300 * 1024;
+const ASSINATURAS: Record<string, (b: Buffer) => boolean> = {
+  'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': b => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  'image/webp': b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP'
+};
+
+export function criarPerfis({
+  db,
+  agora = Date.now,
+  anuncios,
+  contatos
+}: {
+  db: Banco;
+  agora?: () => number;
+  anuncios: ServicoAnuncios;
+  contatos: ServicoContatos;
+}) {
+  const porId = async (id: number) => (await db.orm.select({
+    id: usuarios.id,
+    email: usuarios.email,
+    nome: usuarios.nome,
+    instrumentos: usuarios.instrumentos,
+    descricao: usuarios.descricao,
+    experiencia: usuarios.experiencia,
+    referencias: usuarios.referencias,
+    suspensoEm: usuarios.suspensoEm,
+    temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
+    fotoAtualizadaEm: usuarios.fotoAtualizadaEm
+  }).from(usuarios).where(eq(usuarios.id, id)).limit(1))[0];
+
+  async function podeVer(ctx: ContextoSessao | null, alvoId: number): Promise<boolean> {
+    const eu = ctx?.usuario?.id;
+    if (!eu) return false;
+    if (eu === alvoId) return true;
+    const alvo = await porId(alvoId);
+    if (!alvo || alvo.suspensoEm) return false;
+    const b = await contatos.bloqueio(eu, alvoId);
+    if (b && b.bloqueadorId === alvoId) return false;
+    return await anuncios.temAnuncioVisivel(alvoId) || await contatos.relacionados(eu, alvoId) || await anuncios.vinculadoVisivel(alvoId);
+  }
+
+  const publico = (u: NonNullable<Awaited<ReturnType<typeof porId>>>): PerfilPublico => ({
+    id: u.id,
+    nome: u.nome,
+    instrumentos: JSON.parse(u.instrumentos),
+    descricao: u.descricao,
+    experiencia: u.experiencia,
+    referencias: JSON.parse(u.referencias),
+    temFoto: Boolean(u.temFoto),
+    fotoVersao: u.fotoAtualizadaEm || 0
+  });
+
+  return {
+    podeVer,
+
+    async meu(ctx: ContextoSessao): Promise<PerfilMeu> {
+      const u = (await porId(ctx.usuario.id))!;
+      return { ...publico(u), email: u.email };
+    },
+
+    async ver(ctx: ContextoSessao, id: unknown): Promise<PerfilPublico> {
+      const alvoId = validarId(id, 'Perfil');
+      if (!await podeVer(ctx, alvoId)) throw naoEncontrado('Perfil indisponível.');
+      const b = await contatos.bloqueio(ctx.usuario.id, alvoId);
+      const u = (await porId(alvoId))!;
+      return { ...publico(u), souEu: alvoId === ctx.usuario.id, bloqueado: Boolean(b && b.bloqueadorId === ctx.usuario.id) };
+    },
+
+    async editar(ctx: ContextoSessao, entrada: unknown) {
+      const d = validar(editarPerfilSchema, entrada);
+      await db.orm.update(usuarios).set({
+        nome: d.nome,
+        instrumentos: JSON.stringify(d.instrumentos),
+        descricao: d.descricao,
+        experiencia: d.experiencia,
+        referencias: JSON.stringify(d.referencias)
+      }).where(eq(usuarios.id, ctx.usuario.id));
+    },
+
+    async definirFoto(ctx: ContextoSessao, dataUrl: unknown) {
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl ?? ''));
+      if (!m) throw recusar('Envie uma foto em JPEG, PNG ou WebP.');
+      const bytes = Buffer.from(m[2], 'base64');
+      if (bytes.length > TAMANHO_MAX_FOTO) throw recusar('A foto precisa ter no máximo 300 KB.');
+      if (!ASSINATURAS[m[1]](bytes)) throw recusar('O arquivo não parece ser uma imagem válida.');
+      await db.orm.update(usuarios)
+        .set({ foto: bytes, fotoTipo: m[1], fotoAtualizadaEm: agora() })
+        .where(eq(usuarios.id, ctx.usuario.id));
+    },
+
+    async removerFoto(ctx: ContextoSessao) {
+      await db.orm.update(usuarios)
+        .set({ foto: null, fotoTipo: null, fotoAtualizadaEm: 0 })
+        .where(eq(usuarios.id, ctx.usuario.id));
+    },
+
+    async foto(ctx: ContextoSessao, id: unknown) {
+      const alvoId = validarId(id, 'Perfil');
+      if (!await podeVer(ctx, alvoId)) throw naoEncontrado('Foto indisponível.');
+      const [u] = await db.orm.select({ foto: usuarios.foto, fotoTipo: usuarios.fotoTipo })
+        .from(usuarios).where(eq(usuarios.id, alvoId)).limit(1);
+      if (!u?.foto) throw naoEncontrado('Sem foto.');
+      return { bytes: Buffer.from(u.foto), tipo: u.fotoTipo || 'image/jpeg' };
+    }
+  };
+}
+
+export type ServicoPerfis = ReturnType<typeof criarPerfis>;

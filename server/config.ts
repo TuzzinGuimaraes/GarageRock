@@ -3,20 +3,34 @@ import path from 'node:path';
 
 const raiz = path.resolve(import.meta.dirname, '..');
 
-export function lerConfig(env = process.env) {
+export interface Config {
+  raiz: string;
+  producao: boolean;
+  bancoUrl: string;
+  bancoDonoUrl: string;
+  porta: number;
+  host: string;
+  dados: string;
+  pastaPglite: string;
+  confiarProxy: boolean;
+  cookieSeguro: boolean;
+  emailSuporte: string;
+  vapid: { publica: string; privada: string; assunto: string };
+  android: { pacote: string; impressoes: string[] };
+  appRoleBanco: string;
+}
+
+export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dados = path.resolve(raiz, env.DATA_DIR || 'dados');
   return {
     raiz,
     producao: env.NODE_ENV === 'production',
-    // Neon: DATABASE_URL (usuário da aplicação, pooler). Migrações usam DATABASE_OWNER_URL (dono, conexão direta).
     bancoUrl: env.DATABASE_URL || '',
     bancoDonoUrl: env.DATABASE_OWNER_URL || env.DATABASE_URL || '',
     porta: Number(env.PORT || 3000),
     host: env.HOST || '127.0.0.1',
     dados,
-    // Sem DATABASE_URL, o desenvolvimento usa PGlite (Postgres embutido) nesta pasta.
     pastaPglite: path.join(dados, 'pglite'),
-    // Atrás de um proxy HTTPS, X-Forwarded-Proto só é confiável quando explicitamente habilitado.
     confiarProxy: env.TRUST_PROXY === '1' || Boolean(env.VERCEL),
     cookieSeguro: env.COOKIE_SECURE ? env.COOKIE_SECURE === '1' : env.NODE_ENV === 'production',
     emailSuporte: env.SUPPORT_EMAIL || '',
@@ -27,7 +41,6 @@ export function lerConfig(env = process.env) {
     },
     android: {
       pacote: env.ANDROID_PACKAGE || '',
-      // Uma ou mais impressões SHA-256 do certificado de assinatura, separadas por vírgula.
       impressoes: (env.ANDROID_CERT_SHA256 || '').split(',').map(s => s.trim()).filter(Boolean)
     },
     appRoleBanco: env.APP_DB_ROLE || ''
