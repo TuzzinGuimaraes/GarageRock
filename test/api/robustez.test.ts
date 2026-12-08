@@ -1,16 +1,18 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { iniciar, novaConta, publicar, anuncioMusico } from './apoio.js';
+import { asc, eq } from 'drizzle-orm';
+import { pushAssinaturas, usuarios } from '../../server/db/schema.ts';
+import { iniciar, novaConta, publicar, anuncioMusico, type AppTeste } from './apoio.ts';
 
-let app;
+let app: AppTeste;
 before(async () => { app = await iniciar(); });
 after(() => app.fechar());
 
-function bruto(linha) {
+function bruto(linha: string): Promise<string> {
   const { port } = new URL(app.base);
   return new Promise(resolve => {
-    const s = net.connect(port, '127.0.0.1', () => s.write(`${linha}\r\nHost: x\r\nConnection: close\r\n\r\n`));
+    const s = net.connect(Number(port), '127.0.0.1', () => s.write(`${linha}\r\nHost: x\r\nConnection: close\r\n\r\n`));
     let r = ''; s.on('data', d => { r += d; }); s.on('end', () => resolve(r)); s.on('error', () => resolve(r));
   });
 }
@@ -40,19 +42,19 @@ test('notificações saem com a sessão: sair e suspensão encerram o push do ap
   const lia = await novaConta(app, { nome: 'Lia' });
   const rui = await novaConta(app, { nome: 'Rui' });
   const admin = await novaConta(app, { nome: 'Admin' });
-  await app.db.executar("UPDATE usuarios SET papel = 'admin' WHERE id = ?", admin.id);
+  await app.db.orm.update(usuarios).set({ papel: 'admin' }).where(eq(usuarios.id, admin.id!));
   const trio = await publicar(lia, anuncioMusico());
   const outroAparelho = app.cliente();
   await outroAparelho.post('/api/entrar', { email: lia.email, senha: 'senha-segura' });
   await outroAparelho.post('/api/push/assinatura', { endpoint: 'https://push.exemplo/outro', keys: { p256dh: 'p', auth: 'a' } });
   await lia.post('/api/push/assinatura', { endpoint: 'https://push.exemplo/atual', keys: { p256dh: 'p', auth: 'a' } });
-  const endpoints = async () => (await app.db.todos('SELECT endpoint FROM push_assinaturas ORDER BY id')).map(x => x.endpoint);
+  const endpoints = async () => (await app.db.orm.select({ endpoint: pushAssinaturas.endpoint }).from(pushAssinaturas).orderBy(asc(pushAssinaturas.id))).map(x => x.endpoint);
   await outroAparelho.post('/api/sair');
-  assert.deepEqual(await endpoints(), ['https://push.exemplo/atual'], 'o aparelho desconectado deixa de receber');
+  assert.deepEqual(await endpoints(), ['https://push.exemplo/atual']);
   app.enviados.length = 0;
   await rui.post(`/api/anuncios/${trio.id}/interesse`, { vagas: [trio.vagasAbertas[0].id] });
   await app.aguardarPush();
   assert.deepEqual(app.enviados.map(e => e.endpoint), ['https://push.exemplo/atual']);
   await admin.post(`/api/admin/usuarios/${lia.id}/suspender`);
-  assert.deepEqual(await endpoints(), [], 'suspensão encerra assinaturas');
+  assert.deepEqual(await endpoints(), []);
 });

@@ -1,12 +1,14 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { iniciar, novaConta } from './apoio.js';
+import { eq } from 'drizzle-orm';
+import { usuarios } from '../../server/db/schema.ts';
+import { iniciar, novaConta, type AppTeste } from './apoio.ts';
 
-let app;
+let app: AppTeste;
 before(async () => { app = await iniciar(); });
 after(() => app.fechar());
 
-const dados = (extra = {}) => ({
+const dados = (extra: Record<string, unknown> = {}) => ({
   email: 'lia@exemplo.com', email2: 'lia@exemplo.com',
   senha: 'senha-segura', senha2: 'senha-segura',
   nome: 'Lia', instrumentos: ['Guitarra'], maiorIdade: true, ...extra
@@ -28,9 +30,9 @@ test('cadastro exige e-mails iguais, senhas iguais, 18+ declarado e ao menos um 
 });
 
 test('o servidor guarda só hash da senha', async () => {
-  const u = await app.db.um("SELECT * FROM usuarios WHERE email = 'lia@exemplo.com'");
-  assert.match(u.senha_hash, /^scrypt\$/);
-  assert.equal(u.codigo_hash, null);
+  const [u] = await app.db.orm.select().from(usuarios).where(eq(usuarios.email, 'lia@exemplo.com'));
+  assert.match(u.senhaHash!, /^scrypt\$/);
+  assert.equal(u.codigoHash, null);
   assert.ok(!JSON.stringify(u).includes('senha-segura'));
 });
 
@@ -39,7 +41,7 @@ test('entrar e sair com e-mail e senha; cookie HttpOnly', async () => {
   assert.equal((await c.post('/api/entrar', { email: 'lia@exemplo.com', senha: 'errada!!' })).status, 400);
   const r = await c.post('/api/entrar', { email: ' Lia@Exemplo.com ', senha: 'senha-segura' });
   assert.equal(r.status, 200);
-  assert.match(r.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
+  assert.match(r.headers.get('set-cookie')!, /HttpOnly; SameSite=Lax/);
   assert.equal((await c.get('/api/perfil')).status, 200);
   await c.post('/api/sair');
   assert.equal((await c.get('/api/perfil')).status, 401);
@@ -57,7 +59,7 @@ test('mural público abre sem conta e rotas de recuperação foram removidas', a
   assert.deepEqual(r.dados, []);
   const html = await app.cliente().get('/');
   assert.equal(html.status, 200);
-  assert.match(html.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.match(html.headers.get('content-security-policy')!, /default-src 'self'/);
   assert.equal((await app.cliente().get('/api/cidades')).status, 404);
   assert.equal((await app.cliente().post('/api/conta/senha', {})).status, 404);
   assert.equal((await app.cliente().post('/api/conta/codigo', {})).status, 404);

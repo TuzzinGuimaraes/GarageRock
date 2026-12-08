@@ -1,11 +1,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { iniciar, novaConta, publicar } from './apoio.js';
+import { iniciar, novaConta, publicar, type AppTeste, type ClienteTeste } from './apoio.ts';
 
-let app, lia, rui, trio, contatoId;
-const id = n => trio.vagasAbertas.find(v => v.instrumento === n).id;
-const noMural = async () => (await app.cliente().get('/api/anuncios')).dados.some(a => a.id === trio.id);
-const vagasNoMural = async () => (await app.cliente().get('/api/anuncios')).dados.find(a => a.id === trio.id)?.vagasAbertas.map(v => v.instrumento);
+let app: AppTeste, lia: ClienteTeste, rui: ClienteTeste, trio: any, contatoId: number;
+const id = (n: string) => trio.vagasAbertas.find((v: any) => v.instrumento === n).id;
+const noMural = async () => (await app.cliente().get('/api/anuncios')).dados.some((a: any) => a.id === trio.id);
+const vagasNoMural = async () => (await app.cliente().get('/api/anuncios')).dados.find((a: any) => a.id === trio.id)?.vagasAbertas.map((v: any) => v.instrumento);
 
 before(async () => {
   app = await iniciar();
@@ -31,9 +31,9 @@ test('fechar a última tira do mural; a conversa continua e candidato vê estado
   await lia.patch(`/api/anuncios/${trio.id}/vagas/${id('Bateria')}`, { aberta: false });
   assert.equal(await noMural(), false);
   const conv = (await rui.get('/api/conversas/' + contatoId)).dados;
-  assert.equal(conv.eventos.filter(e => e.tipo === 'mensagem').length, 1);
+  assert.equal(conv.eventos.filter((e: any) => e.tipo === 'mensagem').length, 1);
   assert.equal(conv.estadoCandidatura, 'vaga-fechada');
-  assert.equal((await rui.get('/api/anuncios/' + trio.id)).status, 200, 'quem tem contato ainda abre o detalhe');
+  assert.equal((await rui.get('/api/anuncios/' + trio.id)).status, 200);
   assert.equal((await app.cliente().get('/api/anuncios/' + trio.id)).status, 404);
   assert.equal((await lia.get('/api/meus-anuncios')).dados[0].estado, 'sem-vagas');
 });
@@ -48,7 +48,7 @@ test('reabrir volta ao mural sem republicar, sem aviso e sem reativar o interess
   assert.equal((await rui.get('/api/avisos')).dados.length, 0);
   assert.deepEqual((await rui.get('/api/conversas/' + contatoId)).dados.ativos, []);
   const novo = await rui.post(`/api/anuncios/${trio.id}/interesse`, { vagas: [id('Voz')] });
-  assert.equal(novo.dados.contatoId, contatoId, 'mesma conversa');
+  assert.equal(novo.dados.contatoId, contatoId);
   assert.equal((await lia.get('/api/avisos')).dados.length, avisosAntes + 1);
 });
 
@@ -69,12 +69,12 @@ test('30 dias sem atualizar pedem confirmação; pausado não pede; sem ela em 7
   assert.equal(meu.estado, 'no-mural');
   assert.equal(await noMural(), true);
   await lia.post(`/api/anuncios/${trio.id}/pausa`, { pausado: true });
-  assert.equal((await lia.get('/api/meus-anuncios')).dados[0].confirmar, false, 'anúncio pausado não pede confirmação');
+  assert.equal((await lia.get('/api/meus-anuncios')).dados[0].confirmar, false);
   await lia.post(`/api/anuncios/${trio.id}/pausa`, { pausado: false });
   app.avancar(7);
   assert.equal((await lia.get('/api/meus-anuncios')).dados[0].estado, 'expirado');
   assert.equal(await noMural(), false);
-  assert.equal((await rui.get('/api/conversas/' + contatoId)).status, 200, 'sem perder conversas');
+  assert.equal((await rui.get('/api/conversas/' + contatoId)).status, 200);
   assert.equal((await rui.post(`/api/anuncios/${trio.id}/confirmar`)).status, 403);
   await lia.post(`/api/anuncios/${trio.id}/confirmar`);
   const depois = (await lia.get('/api/meus-anuncios')).dados[0];

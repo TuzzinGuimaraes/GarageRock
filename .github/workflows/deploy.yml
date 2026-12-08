@@ -1,0 +1,68 @@
+name: Deploy produção
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_OWNER_URL: ${{ secrets.DATABASE_OWNER_URL }}
+      APP_DB_ROLE: ${{ vars.APP_DB_ROLE || 'garage_rock_app' }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+    steps:
+      - name: Conferir secrets de produção
+        id: checar
+        run: |
+          if [ -z "$DATABASE_OWNER_URL" ] || [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "pronto=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploy automático ignorado: configure os secrets DATABASE_OWNER_URL, VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID em Settings > Secrets and variables > Actions."
+          else
+            echo "pronto=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.checar.outputs.pronto == 'true'
+        uses: actions/checkout@v4
+
+      - if: steps.checar.outputs.pronto == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - if: steps.checar.outputs.pronto == 'true'
+        name: Instalar dependências
+        run: npm ci
+
+      - if: steps.checar.outputs.pronto == 'true'
+        name: Aplicar migrações no Neon
+        run: npm run migrar
+
+      - if: steps.checar.outputs.pronto == 'true'
+        name: Deploy na Vercel (produção)
+        run: |
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - if: steps.checar.outputs.pronto == 'true' && env.APP_DOMAIN != ''
+        name: Verificar /api/ping
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 15 "https://${APP_DOMAIN}/api/ping" | grep -q '"ok":true'; then
+              echo "Produção respondeu ok."
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::warning::/api/ping não respondeu como esperado."
+          exit 1

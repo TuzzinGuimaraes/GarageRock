@@ -1,8 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { iniciar, novaConta, publicar, anuncioMusico } from './apoio.js';
+import { iniciar, novaConta, publicar, anuncioMusico, type AppTeste, type ClienteTeste } from './apoio.ts';
 
-let app, lia, rui;
+let app: AppTeste, lia: ClienteTeste, rui: ClienteTeste;
 before(async () => {
   app = await iniciar();
   lia = await novaConta(app, { nome: 'Lia', instrumentos: ['Guitarra'] });
@@ -25,9 +25,9 @@ test('visitante encontra anúncios por instrumento e estilo, mais recentes prime
   app.avancar(0.1);
   const jam = await publicar(lia, anuncioMusico({ titulo: 'Jam de jazz', estilos: ['Jazz'], vagas: [], formacaoAberta: true, formacao: [] }));
   const visitante = app.cliente();
-  const ids = async q => (await visitante.get('/api/anuncios' + q)).dados.map(a => a.id);
+  const ids = async (q: string) => (await visitante.get('/api/anuncios' + q)).dados.map((a: any) => a.id);
   assert.deepEqual(await ids(''), [jam.id, solo.id, trio.id]);
-  assert.deepEqual(await ids('?instrumento=Bateria'), [jam.id, trio.id]); // formação em aberto aceita qualquer instrumento
+  assert.deepEqual(await ids('?instrumento=Bateria'), [jam.id, trio.id]);
   assert.deepEqual(await ids('?instrumento=Baixo'), [jam.id, solo.id]);
   assert.deepEqual(await ids('?estilo=Rock'), [trio.id]);
   assert.deepEqual(await ids('?estilo=Jazz'), [jam.id]);
@@ -35,7 +35,7 @@ test('visitante encontra anúncios por instrumento e estilo, mais recentes prime
 
 test('detalhe público mostra formação e vagas; perfis só com conta', async () => {
   const [a] = (await app.cliente().get('/api/anuncios?estilo=Rock')).dados;
-  assert.deepEqual(a.vagasAbertas.map(x => x.instrumento), ['Voz', 'Bateria']);
+  assert.deepEqual(a.vagasAbertas.map((x: any) => x.instrumento), ['Voz', 'Bateria']);
   assert.deepEqual(a.jaTem, ['Guitarra', 'Baixo']);
   assert.equal(a.cidade, undefined);
   assert.equal(a.tipo, undefined);

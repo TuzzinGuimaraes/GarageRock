@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'artur/**']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Typecheck (TypeScript)
+        run: npm run typecheck
+
+      - name: Build da PWA (Vite)
+        run: npm run build
+
+      - name: Testes de API (PGlite)
+        run: npm test
+
+      - name: Instalar Chromium para E2E
+        run: npx playwright-core install chromium --with-deps
+
+      - name: Testes E2E (mobile 390px)
+        run: npm run test:e2e
