@@ -16,7 +16,7 @@ Fonte do eixo **Standards** da skill `code-review`. Aqui ficam só regras de jul
 - Erro sai pelos helpers de `server/erros.ts` (`exigir`, `proibido`, `naoEncontrado`, `recusar`), que respondem `{ erro, codigo }` com o status certo. Entrada inválida é 400, nunca um valor padrão silencioso.
 - Permissão de Admin e de Líder é checada no servidor; esconder o botão na tela não basta.
 - Aviso é gravado dentro da transação; o push sai só depois do commit, por `db.depois` (rollback não manda push).
-- Texto de data montado no servidor usa `server/tempo.ts` (ADR 0003).
+- Texto de data e hora, no servidor e na web, vem de `shared/tempo.ts` (ADR 0003): o servidor passa `FUSO_BRASILIA`, a web usa o fuso do aparelho. Nada de `getHours`, `toLocale*` ou lista de meses solta.
 - Imports relativos em `api/`, `server/`, `shared/`, `scripts/` e `test/` terminam em `.js`, exigência do ESM do `@vercel/node`.
 
 ## Banco e migrações

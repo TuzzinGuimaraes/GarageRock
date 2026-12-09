@@ -6,7 +6,7 @@ import type { Aviso, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { pushAtivoNesteAparelho, suportePush } from '../lib/push.ts';
-import { tempo } from '../lib/formato.ts';
+import { tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
@@ -104,7 +104,7 @@ export function AvisosPage() {
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <strong className="text-forte">{n.de.nome}</strong>
                       <span className="text-[0.84rem] text-texto">{n.de.instrumentos.join(', ')}</span>
-                      <span className="text-[0.8rem] text-suave">Candidatura {n.resumo} · {n.titulo} · {tempo(n.em)}</span>
+                      <span className="text-[0.8rem] text-suave">Candidatura {n.resumo} · {n.titulo} · {tempoRelativo(n.em, Date.now())}</span>
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -146,7 +146,7 @@ export function AvisosPage() {
                       <span className="grid min-w-0 flex-1 gap-0.5">
                         <strong className="text-forte">{n.titulo}</strong>
                         <span className="text-[0.86rem] text-texto">{texto}</span>
-                        <span className="text-[0.78rem] text-suave">{tempo(n.em)}</span>
+                        <span className="text-[0.78rem] text-suave">{tempoRelativo(n.em, Date.now())}</span>
                       </span>
                     </span>
                   </Link>
@@ -187,7 +187,7 @@ export function AvisosPage() {
                           {ens.localTexto}
                         </span>
                       )}
-                      <span className="text-[0.76rem] text-suave">{tempo(n.em)}</span>
+                      <span className="text-[0.76rem] text-suave">{tempoRelativo(n.em, Date.now())}</span>
                     </span>
                   </div>
                   {pendente && ens ? (
@@ -247,7 +247,7 @@ export function AvisosPage() {
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <strong className="text-forte">{n.titulo}</strong>
                       <span className="text-[0.86rem] text-texto">{n.de.nome} {n.resumo}.</span>
-                      <span className="text-[0.78rem] text-suave">{tempo(n.em)}</span>
+                      <span className="text-[0.78rem] text-suave">{tempoRelativo(n.em, Date.now())}</span>
                     </span>
                   </span>
                 </Link>
