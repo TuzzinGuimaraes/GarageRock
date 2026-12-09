@@ -75,6 +75,8 @@ export function FolhaAgendarEnsaio({
     } else {
       setTryouts({});
     }
+    // Dependências escolhidas de propósito: só reinicia o formulário ao abrir ou ao trocar a banda, o número de bandas ou o candidato.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aberto, bandaIdInicial, bandas.length, candidatoPreSelecionado?.contatoId]);
 
   const bandaAtual = bandas.find(b => b.id === bandaId);

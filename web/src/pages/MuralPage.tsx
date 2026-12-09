@@ -23,14 +23,15 @@ export function MuralPage() {
       const q = new URLSearchParams();
       if (instrumento) q.set('instrumento', instrumento);
       if (estilo) q.set('estilo', estilo);
-      return api.get<AnuncioResumo[]>('/api/anuncios' + (q.size ? '?' + q : ''));
+      return api.get<AnuncioResumo[]>('/api/anuncios' + (q.size ? '?' + q.toString() : ''));
     },
     staleTime: 20_000,
     placeholderData: keepPreviousData
   });
 
   const qtdFiltros = (instrumento ? 1 : 0) + (estilo ? 1 : 0);
-  const meusInsts = usuario?.instrumentos || [];
+  const instrumentosDoUsuario = usuario?.instrumentos;
+  const meusInsts = useMemo(() => instrumentosDoUsuario || [], [instrumentosDoUsuario]);
 
   const ehCompativel = (a: AnuncioResumo) => {
     if (!usuario || a.autor.id === usuario.id) return false;

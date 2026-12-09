@@ -21,9 +21,13 @@ npm run admin -- senha-temporaria voce@exemplo.com.br   # gera a Senha temporár
 
 ```bash
 npm run typecheck                                 # checagem estrita de tipos (shared + server + web + test)
+npm run lint                                      # ESLint (typescript-eslint + hooks do React), sem avisos permitidos
 npm run build                                     # build da PWA em dist/
-npm test                                          # testes de API (PGlite em memória)
+npm test                                          # testes de API (PGlite em memória; exige `npm run build` antes)
 TEST_DATABASE_URL=postgres://… npm test           # a mesma suíte num Postgres real (APAGA o schema public)
+# Postgres descartável para a linha acima (o CI usa postgres:18):
+#   docker run -d --rm --name gr-pg -p 54400:5432 -e POSTGRES_PASSWORD=teste postgres:18
+#   TEST_DATABASE_URL=postgres://postgres:teste@127.0.0.1:54400/postgres npm test; docker stop gr-pg
 CHROMIUM_PATH=/caminho/chrome npm run test:e2e    # 7 jornadas pela interface React (390 px)
 ```
 

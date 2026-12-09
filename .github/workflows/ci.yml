@@ -1,18 +1,60 @@
 name: CI
 
+# Roda em todo PR e quando o deploy o chama (workflow_call) antes de publicar a main.
+# Sem gatilho de push: um push num PR aberto dispara uma execução, não duas, e cada
+# push na main é verificado pelo próprio deploy.
 on:
   pull_request:
-    branches: [main]
-  push:
-    branches: [main, 'artur/**']
+  workflow_dispatch:
+  workflow_call:
 
+# Um push novo no mesmo PR (ou na mesma branch) cancela a execução anterior.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  verificar:
+  # Lint dos próprios workflows (com shellcheck nos `run:`, já instalado no runner).
+  # Binário fixo, conferido pelo sha256 antes de rodar.
+  actionlint:
+    name: Lint dos workflows
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      # sha256 do actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz (digest do release no GitHub).
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: actionlint
+        run: |
+          arquivo="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${arquivo}"
+          echo "${ACTIONLINT_SHA256}  ${arquivo}" | sha256sum --check --strict
+          tar -xzf "$arquivo" actionlint
+          ./actionlint -color
+
+  verificar:
+    name: Typecheck, build e testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Postgres 18 descartável (a produção é Postgres 18 no Neon) para a suíte de API rodar também fora do PGlite.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: teste
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -27,10 +69,19 @@ jobs:
       - name: Typecheck (TypeScript)
         run: npm run typecheck
 
+      - name: Lint (ESLint, sem avisos)
+        run: npm run lint
+
       - name: Build da PWA (Vite)
         run: npm run build
 
       - name: Testes de API (PGlite)
+        run: npm test
+
+      # A suíte apaga e recria o schema public do banco apontado por TEST_DATABASE_URL: só este contêiner descartável.
+      - name: Testes de API (Postgres 18)
+        env:
+          TEST_DATABASE_URL: postgres://postgres:teste@localhost:5432/postgres
         run: npm test
 
       - name: Instalar Chromium para E2E

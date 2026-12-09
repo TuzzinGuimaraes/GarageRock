@@ -52,13 +52,13 @@ export function criarContatos({
   agora,
   anuncios: servicoAnuncios,
   ensaiosPendentes,
-  notificar = async () => {}
+  notificar = () => {}
 }: {
   db: Banco;
   agora: () => number;
   anuncios: ServicoAnuncios;
   ensaiosPendentes: (usuarioId: number) => Promise<number>;
-  notificar?: (usuarioId: number, carga: CargaPush) => void | Promise<void>;
+  notificar?: (usuarioId: number, carga: CargaPush) => void;
 }) {
   const contatoPorPar = async (anuncioId: number, interessadoId: number) =>
     (await db.orm.select().from(contatos).where(and(eq(contatos.anuncioId, anuncioId), eq(contatos.interessadoId, interessadoId))).limit(1))[0];
