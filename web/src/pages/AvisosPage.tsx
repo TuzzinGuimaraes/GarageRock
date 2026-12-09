@@ -1,7 +1,8 @@
 // Avisos: apenas eventos reais (candidaturas, decisões e convites), com update otimista ao marcar lidos.
 import { Link } from 'react-router-dom';
+import { CalendarDays, MapPin } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Aviso } from '@shared/tipos';
+import type { Aviso, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { pushAtivoNesteAparelho, suportePush } from '../lib/push.ts';
@@ -45,6 +46,18 @@ export function AvisosPage() {
       if (ctx?.prev) qc.setQueryData(qk.avisos, ctx.prev);
       avisar(erroDe(e), true);
     }
+  });
+
+  const presencaMut = useMutation({
+    mutationFn: ({ ensaioId, status }: { ensaioId: number; status: StatusPresenca }) =>
+      api.post(`/api/ensaios/${ensaioId}/presenca`, { status }),
+    onSuccess: (_d, { status }) => {
+      avisar(status === 'confirmado' ? 'Presença confirmada! A banda foi avisada.' : 'Você avisou que não poderá ir.');
+      qc.invalidateQueries({ queryKey: qk.avisos });
+      qc.invalidateQueries({ queryKey: qk.ensaios });
+      qc.invalidateQueries({ queryKey: qk.contagens });
+    },
+    onError: e => avisar(erroDe(e), true)
   });
 
   const lista = avisosQuery.data || [];
@@ -140,6 +153,85 @@ export function AvisosPage() {
                 </li>
               );
             }
+            if (n.tipo === 'ensaio') {
+              const ens = n.ensaio;
+              const pendente = ens && ens.meuStatus === 'pendente';
+              return (
+                <li
+                  key={n.id}
+                  className={`aviso ensaio grid gap-2.5 rounded-xl border bg-superficie p-3.5 ${n.lido && !pendente ? 'border-borda' : 'border-marca'}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
+                      <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                      Ensaio / Tryout{seloNovo}
+                    </span>
+                    {ens && (
+                      <span className={`rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${
+                        ens.meuStatus === 'confirmado' ? 'bg-ok-tint text-ok'
+                          : ens.meuStatus === 'recusado' ? 'bg-erro-tint text-erro'
+                          : 'bg-aviso-tint text-aviso'
+                      }`}>
+                        {ens.meuStatus === 'confirmado' ? '✓ Vou' : ens.meuStatus === 'recusado' ? '✕ Não vou' : '● Aguardando'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <Avatar pessoa={n.de} />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <strong className="text-forte">{n.titulo}</strong>
+                      <span className="text-[0.86rem] text-texto">{n.de.nome} {n.resumo}.</span>
+                      {ens?.localTexto && (
+                        <span className="inline-flex items-center gap-1 text-[0.78rem] text-suave">
+                          <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                          {ens.localTexto}
+                        </span>
+                      )}
+                      <span className="text-[0.76rem] text-suave">{tempo(n.em)}</span>
+                    </span>
+                  </div>
+                  {pendente && ens ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={presencaMut.isPending}
+                        onClick={() => presencaMut.mutate({ ensaioId: ens.id, status: 'confirmado' })}
+                        className="btn-tactil min-h-10 rounded-xl bg-marca px-3 text-[0.84rem] font-bold text-sobre-marca"
+                      >
+                        Confirmar presença
+                      </button>
+                      <button
+                        type="button"
+                        disabled={presencaMut.isPending}
+                        onClick={() => presencaMut.mutate({ ensaioId: ens.id, status: 'recusado' })}
+                        className="btn-tactil min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.84rem] font-bold text-erro"
+                      >
+                        Não vou
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Link
+                        to="/ensaios"
+                        onClick={() => marcarUm(n.id)}
+                        className="btn-tactil flex min-h-9 flex-1 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline"
+                      >
+                        Ver em Ensaios
+                      </Link>
+                      {n.contatoId && (
+                        <Link
+                          to={`/conversa/${n.contatoId}`}
+                          onClick={() => marcarUm(n.id)}
+                          className="btn-tactil flex min-h-9 flex-1 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline"
+                        >
+                          Abrir conversa
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            }
             return (
               <li key={n.id}>
                 <Link
@@ -148,13 +240,13 @@ export function AvisosPage() {
                   className={`aviso convite btn-tactil grid gap-2 rounded-xl border bg-superficie p-3.5 text-inherit no-underline ${n.lido ? 'border-borda' : 'border-marca'}`}
                 >
                   <span className="text-[0.74rem] font-bold uppercase tracking-wider text-azul">
-                    ♪ Convite de formação{seloNovo}
+                    ♪ Banda &amp; formação{seloNovo}
                   </span>
                   <span className="flex items-start gap-2.5">
                     <Avatar pessoa={n.de} />
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <strong className="text-forte">{n.titulo}</strong>
-                      <span className="text-[0.86rem] text-texto">{n.de.nome} {n.resumo}. Confirme o vínculo em Minha banda.</span>
+                      <span className="text-[0.86rem] text-texto">{n.de.nome} {n.resumo}.</span>
                       <span className="text-[0.78rem] text-suave">{tempo(n.em)}</span>
                     </span>
                   </span>

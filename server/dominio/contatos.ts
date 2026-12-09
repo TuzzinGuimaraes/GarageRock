@@ -1,6 +1,6 @@
 // Candidaturas, triagem (em análise / aprovado / não selecionado), conversas, avisos e bloqueios.
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
-import { anuncios, avisos, bloqueios, contatos, interesses, mensagens, usuarios, vagas } from '../db/schema.js';
+import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { anuncios, avisos, bloqueios, contatos, ensaioParticipantes, ensaios, interesses, mensagens, usuarios, vagas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
@@ -9,7 +9,7 @@ import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId 
 import { candidaturaSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
 import type {
   Aviso, Bloqueado, CandidatoResumo, Contagens, ConversaDetalhe,
-  ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, UsuarioCurto
+  ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, ProximoEnsaioResumo, StatusPresenca, UsuarioCurto
 } from '../../shared/tipos.js';
 
 const juntar = (xs: string[]) => xs.length < 2 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1);
@@ -51,11 +51,13 @@ export function criarContatos({
   db,
   agora,
   anuncios: servicoAnuncios,
+  ensaiosPendentes,
   notificar = async () => {}
 }: {
   db: Banco;
   agora: () => number;
   anuncios: ServicoAnuncios;
+  ensaiosPendentes: (usuarioId: number) => Promise<number>;
   notificar?: (usuarioId: number, carga: CargaPush) => void | Promise<void>;
 }) {
   const contatoPorPar = async (anuncioId: number, interessadoId: number) =>
@@ -332,6 +334,38 @@ export function criarContatos({
       eventos.sort((x, y) => x.em - y.em || Number(x.tipo === 'mensagem') - Number(y.tipo === 'mensagem') || ((x.tipo === 'mensagem' ? x.id : 0) - (y.tipo === 'mensagem' ? y.id : 0)));
       const ativos = listaInteresses.filter(i => i.ativo);
       const ultimoFim = listaInteresses.filter(i => !i.ativo).at(-1)?.motivoFim ?? null;
+
+      const [proxRow] = await db.orm.select({
+        id: ensaios.id,
+        titulo: ensaios.titulo,
+        dataInicio: ensaios.dataInicio,
+        duracaoMin: ensaios.duracaoMin,
+        localTexto: ensaios.localTexto,
+        instrumentos: ensaioParticipantes.instrumentos,
+        status: ensaioParticipantes.status,
+        partUsuarioId: ensaioParticipantes.usuarioId
+      })
+        .from(ensaioParticipantes)
+        .innerJoin(ensaios, eq(ensaios.id, ensaioParticipantes.ensaioId))
+        .where(and(
+          eq(ensaioParticipantes.contatoId, c.id),
+          isNull(ensaios.canceladoEm),
+          gt(ensaios.dataInicio, agora() - 2 * 3600_000)
+        ))
+        .orderBy(asc(ensaios.dataInicio))
+        .limit(1);
+
+      const proximoEnsaio: ProximoEnsaioResumo | null = proxRow ? {
+        id: proxRow.id,
+        titulo: proxRow.titulo,
+        dataInicio: proxRow.dataInicio,
+        duracaoMin: proxRow.duracaoMin,
+        localTexto: proxRow.localTexto,
+        instrumentos: json<string[]>(proxRow.instrumentos, []),
+        status: proxRow.status as StatusPresenca,
+        meuStatus: proxRow.partUsuarioId === eu ? (proxRow.status as StatusPresenca) : 'confirmado'
+      } : null;
+
       return {
         id: c.id,
         anuncio: { id: a.id, titulo: a.titulo, situacao: sit.estado, formacaoAberta: Boolean(a.formacaoAberta) },
@@ -345,7 +379,8 @@ export function criarContatos({
         estadoCandidatura: estadoCandidatura(c, ativos, ultimoFim),
         eventos,
         encerrado: c.encerradoPor ? (c.encerradoPor === eu ? 'eu' : 'outro') : null,
-        bloqueio: b ? (b.bloqueadorId === eu ? 'eu' : 'outro') : null
+        bloqueio: b ? (b.bloqueadorId === eu ? 'eu' : 'outro') : null,
+        proximoEnsaio
       };
     },
 
@@ -481,10 +516,12 @@ export function criarContatos({
       )).limit(1))[0]),
 
     async avisos(ctx: ContextoSessao): Promise<Aviso[]> {
+      const eu = ctx.usuario.id;
       const linhas = await db.orm.select({
         id: avisos.id,
         tipo: avisos.tipo,
         contatoId: avisos.contatoId,
+        ensaioId: avisos.ensaioId,
         refAnuncioId: sql<number | null>`COALESCE(${avisos.anuncioId}, ${contatos.anuncioId})`,
         resumo: avisos.resumo,
         lido: avisos.lido,
@@ -500,15 +537,48 @@ export function criarContatos({
         .innerJoin(usuarios, eq(usuarios.id, avisos.deId))
         .leftJoin(contatos, eq(contatos.id, avisos.contatoId))
         .leftJoin(anuncios, eq(anuncios.id, sql`COALESCE(${avisos.anuncioId}, ${contatos.anuncioId})`))
-        .where(and(eq(avisos.usuarioId, ctx.usuario.id), ne(avisos.tipo, 'mensagem')))
+        .where(and(eq(avisos.usuarioId, eu), ne(avisos.tipo, 'mensagem')))
         .orderBy(desc(avisos.id))
         .limit(100);
+
+      const ensaioIds = [...new Set(linhas.map(l => l.ensaioId).filter((x): x is number => x != null))];
+      const ensaioMapa = new Map<number, ProximoEnsaioResumo>();
+      if (ensaioIds.length) {
+        const rows = await db.orm.select({
+          id: ensaios.id,
+          titulo: ensaios.titulo,
+          dataInicio: ensaios.dataInicio,
+          duracaoMin: ensaios.duracaoMin,
+          localTexto: ensaios.localTexto,
+          canceladoEm: ensaios.canceladoEm,
+          instrumentos: ensaioParticipantes.instrumentos,
+          status: ensaioParticipantes.status
+        })
+          .from(ensaios)
+          .leftJoin(ensaioParticipantes, and(eq(ensaioParticipantes.ensaioId, ensaios.id), eq(ensaioParticipantes.usuarioId, eu)))
+          .where(inArray(ensaios.id, ensaioIds));
+        for (const r of rows) {
+          if (r.canceladoEm) continue;
+          ensaioMapa.set(r.id, {
+            id: r.id,
+            titulo: r.titulo,
+            dataInicio: r.dataInicio,
+            duracaoMin: r.duracaoMin,
+            localTexto: r.localTexto,
+            instrumentos: json<string[]>(r.instrumentos || '[]', []),
+            status: (r.status || 'confirmado') as StatusPresenca,
+            meuStatus: (r.status || 'confirmado') as StatusPresenca
+          });
+        }
+      }
 
       return linhas.map(n => ({
         id: n.id,
         tipo: n.tipo as Aviso['tipo'],
         contatoId: n.contatoId,
         anuncioId: n.refAnuncioId,
+        ensaioId: n.ensaioId ?? null,
+        ensaio: n.ensaioId ? (ensaioMapa.get(n.ensaioId) ?? null) : null,
         de: perfilDe({ id: n.deId, nome: n.deNome, instrumentos: n.deInstrumentos, temFoto: n.deTemFoto, fotoAtualizadaEm: n.deFotoVersao }),
         resumo: n.resumo,
         titulo: n.titulo || '',
@@ -519,7 +589,7 @@ export function criarContatos({
 
     async contagens(ctx: ContextoSessao): Promise<Contagens> {
       const eu = ctx.usuario.id;
-      const [[av], [msgs]] = await Promise.all([
+      const [[av], [msgs], ensPend] = await Promise.all([
         db.orm.select({ n: sql<number>`COUNT(*)` }).from(avisos)
           .where(and(eq(avisos.usuarioId, eu), eq(avisos.lido, 0), ne(avisos.tipo, 'mensagem'))),
         db.orm.select({ n: sql<number>`COUNT(*)` })
@@ -530,9 +600,10 @@ export function criarContatos({
             or(eq(contatos.interessadoId, eu), eq(anuncios.autorId, eu)),
             ne(mensagens.autorId, eu),
             sql`${mensagens.id} > CASE WHEN ${anuncios.autorId} = ${eu} THEN ${contatos.lidoAutorMsgId} ELSE ${contatos.lidoInteressadoMsgId} END`
-          ))
+          )),
+        ensaiosPendentes(eu)
       ]);
-      return { naoLidos: Number(av.n), conversasNaoLidas: Number(msgs.n) };
+      return { naoLidos: Number(av.n), conversasNaoLidas: Number(msgs.n), ensaiosPendentes: ensPend };
     },
 
     async marcarLidos(ctx: ContextoSessao, { contatoId, avisoId, anuncioId }: { contatoId?: unknown; avisoId?: unknown; anuncioId?: unknown } = {}) {

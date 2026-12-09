@@ -2,14 +2,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Send } from 'lucide-react';
-import type { ConversaDetalhe, DecisaoCandidatura } from '@shared/tipos';
+import { CalendarDays, ChevronLeft, MapPin, Send } from 'lucide-react';
+import type { ConversaDetalhe, DecisaoCandidatura, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { juntar, tempo } from '../lib/formato.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
+import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia, type AlvoDenuncia } from '../components/FolhaDenuncia.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
@@ -24,6 +25,7 @@ export function ConversaPage() {
   const [texto, setTexto] = useState('');
   const [confirmacao, setConfirmacao] = useState<Confirmacao>(null);
   const [alvoDenuncia, setAlvoDenuncia] = useState<AlvoDenuncia | null>(null);
+  const [abrirTryout, setAbrirTryout] = useState(false);
   const fimRef = useRef<HTMLDivElement>(null);
   const ultimoTotalMsgs = useRef(0);
 
@@ -107,6 +109,19 @@ export function ConversaPage() {
     }
   });
 
+  const presencaMut = useMutation({
+    mutationFn: ({ ensaioId, status }: { ensaioId: number; status: StatusPresenca }) =>
+      api.post(`/api/ensaios/${ensaioId}/presenca`, { status }),
+    onSuccess: (_d, { status }) => {
+      avisar(status === 'confirmado' ? 'Presença confirmada!' : 'Você avisou que não poderá ir.');
+      qc.invalidateQueries({ queryKey: qk.conversa(id) });
+      qc.invalidateQueries({ queryKey: qk.ensaios });
+      qc.invalidateQueries({ queryKey: qk.contagens });
+      qc.invalidateQueries({ queryKey: qk.avisos });
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
   if (convQuery.isLoading) return <SkeletonPagina />;
   if (convQuery.error || !conv) {
     return (
@@ -160,6 +175,87 @@ export function ConversaPage() {
           Ver perfil
         </Link>
       </div>
+
+      {/* Cartão de Tryout integrado na Conversa */}
+      {(conv.proximoEnsaio || (conv.souAutor && conv.decisao === 'aprovado')) && (
+        <div className="card-compativel grid gap-2 rounded-xl p-3">
+          {conv.proximoEnsaio ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-marca-texto">
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  Tryout agendado
+                </span>
+                <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${
+                  conv.proximoEnsaio.status === 'confirmado' ? 'bg-ok-tint text-ok'
+                    : conv.proximoEnsaio.status === 'recusado' ? 'bg-erro-tint text-erro'
+                    : 'bg-aviso-tint text-aviso'
+                }`}>
+                  {conv.proximoEnsaio.status === 'confirmado' ? '✓ Confirmado' : conv.proximoEnsaio.status === 'recusado' ? '✕ Não vai' : '● Aguardando'}
+                </span>
+              </div>
+              <p className="text-[0.88rem] font-bold text-forte">
+                {new Date(conv.proximoEnsaio.dataInicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })} às {new Date(conv.proximoEnsaio.dataInicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                {conv.proximoEnsaio.instrumentos.length > 0 ? ` · ${conv.proximoEnsaio.instrumentos.join(', ')}` : ''}
+              </p>
+              {conv.proximoEnsaio.localTexto && (
+                <p className="inline-flex items-center gap-1 text-[0.78rem] text-suave">
+                  <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                  {conv.proximoEnsaio.localTexto}
+                </p>
+              )}
+              {!conv.souAutor && conv.proximoEnsaio.meuStatus === 'pendente' ? (
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={presencaMut.isPending}
+                    onClick={() => presencaMut.mutate({ ensaioId: conv.proximoEnsaio!.id, status: 'confirmado' })}
+                    className="btn-tactil min-h-9 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
+                  >
+                    Confirmar presença
+                  </button>
+                  <button
+                    type="button"
+                    disabled={presencaMut.isPending}
+                    onClick={() => presencaMut.mutate({ ensaioId: conv.proximoEnsaio!.id, status: 'recusado' })}
+                    className="btn-tactil min-h-9 rounded-lg border border-borda bg-fundo px-3 text-[0.8rem] font-bold text-erro"
+                  >
+                    Não vou
+                  </button>
+                </div>
+              ) : conv.souAutor ? (
+                <div className="flex gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setAbrirTryout(true)}
+                    className="btn-tactil min-h-8 rounded-lg bg-marca px-3 text-[0.78rem] font-bold text-sobre-marca"
+                  >
+                    + Novo tryout
+                  </button>
+                  <Link to="/ensaios" className="btn-tactil flex min-h-8 items-center rounded-lg border border-borda bg-fundo px-3 text-[0.78rem] font-bold text-forte no-underline">
+                    Ver em Ensaios
+                  </Link>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[0.84rem] font-bold text-forte">Candidato aprovado</p>
+                <p className="text-[0.76rem] text-suave">Marque um tryout para testar o som juntos.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAbrirTryout(true)}
+                className="btn-tactil inline-flex min-h-9 flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
+              >
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                Agendar tryout
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-1.5 rounded-xl border border-borda bg-superficie px-3.5 py-2.5 text-[0.86rem]">
         <SeloCandidatura estado={conv.estadoCandidatura} />
@@ -404,6 +500,15 @@ export function ConversaPage() {
         />
       )}
       {alvoDenuncia && <FolhaDenuncia alvo={alvoDenuncia} aoFechar={() => setAlvoDenuncia(null)} />}
+      <FolhaAgendarEnsaio
+        aberto={abrirTryout}
+        aoFechar={() => setAbrirTryout(false)}
+        bandaIdInicial={conv.anuncio.id}
+        candidatoPreSelecionado={{
+          contatoId: conv.id,
+          instrumentos: insts.length ? insts : (conv.outro.instrumentos.slice(0, 1).length ? conv.outro.instrumentos.slice(0, 1) : ['Outro'])
+        }}
+      />
     </div>
   );
 }

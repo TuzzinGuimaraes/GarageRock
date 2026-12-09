@@ -168,5 +168,51 @@ export const MIGRACOES: string[] = [
   ALTER TABLE avisos ALTER COLUMN contato_id DROP NOT NULL;
   ALTER TABLE avisos ADD COLUMN IF NOT EXISTS anuncio_id BIGINT REFERENCES anuncios(id);
   DELETE FROM avisos WHERE tipo = 'mensagem';
+  `,
+  `
+  ALTER TABLE anuncios ADD COLUMN IF NOT EXISTS convite_banda_hash TEXT UNIQUE;
+  ALTER TABLE integrantes ADD COLUMN IF NOT EXISTS papel TEXT NOT NULL DEFAULT 'integrante' CHECK (papel IN ('lider', 'integrante'));
+
+  CREATE TABLE ensaios (
+    id BIGSERIAL PRIMARY KEY,
+    anuncio_id BIGINT NOT NULL REFERENCES anuncios(id) ON DELETE CASCADE,
+    criador_id BIGINT NOT NULL REFERENCES usuarios(id),
+    titulo TEXT NOT NULL,
+    data_inicio BIGINT NOT NULL,
+    duracao_min INTEGER NOT NULL DEFAULT 120,
+    local_texto TEXT NOT NULL DEFAULT '',
+    observacoes TEXT NOT NULL DEFAULT '',
+    cancelado_em BIGINT,
+    criado_em BIGINT NOT NULL
+  );
+  CREATE INDEX ensaios_anuncio ON ensaios(anuncio_id, data_inicio);
+  CREATE INDEX ensaios_data ON ensaios(data_inicio);
+
+  CREATE TABLE ensaio_participantes (
+    ensaio_id BIGINT NOT NULL REFERENCES ensaios(id) ON DELETE CASCADE,
+    usuario_id BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    contato_id BIGINT REFERENCES contatos(id) ON DELETE SET NULL,
+    tipo TEXT NOT NULL DEFAULT 'integrante' CHECK (tipo IN ('integrante', 'candidato')),
+    instrumentos TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'confirmado', 'recusado')),
+    respondido_em BIGINT,
+    PRIMARY KEY (ensaio_id, usuario_id)
+  );
+  CREATE INDEX ensaio_part_usuario ON ensaio_participantes(usuario_id, status);
+
+  CREATE TABLE ensaio_notas (
+    id BIGSERIAL PRIMARY KEY,
+    ensaio_id BIGINT NOT NULL REFERENCES ensaios(id) ON DELETE CASCADE,
+    autor_id BIGINT NOT NULL REFERENCES usuarios(id),
+    momento TEXT NOT NULL CHECK (momento IN ('pauta', 'pos_ensaio')),
+    texto TEXT NOT NULL,
+    concluido SMALLINT NOT NULL DEFAULT 0,
+    criado_em BIGINT NOT NULL
+  );
+  CREATE INDEX ensaio_notas_ensaio ON ensaio_notas(ensaio_id, momento, id);
+
+  ALTER TABLE avisos DROP CONSTRAINT IF EXISTS avisos_tipo_check;
+  ALTER TABLE avisos ADD CONSTRAINT avisos_tipo_check CHECK (tipo IN ('interesse', 'mensagem', 'decisao', 'convite', 'ensaio'));
+  ALTER TABLE avisos ADD COLUMN IF NOT EXISTS ensaio_id BIGINT REFERENCES ensaios(id) ON DELETE CASCADE;
   `
 ];

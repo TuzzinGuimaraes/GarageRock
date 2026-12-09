@@ -121,11 +121,12 @@ const camposAnuncio = {
 
 export const publicarAnuncioSchema = z.object({
   ...camposAnuncio,
+  fechada: z.boolean().optional().default(false),
   formacaoAberta: z.boolean().optional().default(false),
   vagas: z.array(instrumentoSchema, { invalid_type_error: 'Vagas: valor inválido.' }).max(10, 'No máximo 10 vagas.').optional(),
   formacao: z.array(integranteSchema, { invalid_type_error: 'Formação: valor inválido.' }).max(15, 'Formação: no máximo 15 integrantes.').optional().default([])
 }).superRefine((d, ctx) => {
-  if (!d.formacaoAberta) {
+  if (!d.fechada && !d.formacaoAberta) {
     if (!Array.isArray(d.vagas)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['vagas'], message: 'Vagas: valor inválido.' });
     } else if (d.vagas.length === 0) {
@@ -165,4 +166,41 @@ export const pushAssinaturaSchema = z.object({
     p256dh: z.string().min(1).max(200),
     auth: z.string().min(1).max(100)
   })
+});
+
+export const entrarBandaSchema = z.object({
+  instrumento: instrumentoSchema
+});
+
+export const candidatoEnsaioSchema = z.object({
+  contatoId: z.coerce.number().int().positive('Candidato inválido.'),
+  instrumentos: listaInstrumentos(1, 5)
+});
+
+export const criarEnsaioSchema = z.object({
+  anuncioId: z.coerce.number().int().positive('Escolha a banda.'),
+  titulo: campoTexto('Título do ensaio', { min: 2, max: 80 }),
+  dataInicio: z.coerce.number().int().positive('Informe a data e o horário do ensaio.'),
+  duracaoMin: z.coerce.number().int().min(30, 'Duração mínima de 30 minutos.').max(480, 'Duração máxima de 8 horas.').default(120),
+  localTexto: campoTexto('Local', { max: 160 }).optional().default(''),
+  observacoes: campoTexto('Observações', { max: 500 }).optional().default(''),
+  pautaInicial: campoTexto('Pauta inicial', { max: 200 }).optional().default(''),
+  candidatos: z.array(candidatoEnsaioSchema).max(10, 'No máximo 10 candidatos por ensaio.').optional().default([])
+});
+
+export const editarEnsaioSchema = z.object({
+  titulo: campoTexto('Título do ensaio', { min: 2, max: 80 }).optional(),
+  dataInicio: z.coerce.number().int().positive('Informe a data e o horário do ensaio.').optional(),
+  duracaoMin: z.coerce.number().int().min(30).max(480).optional(),
+  localTexto: campoTexto('Local', { max: 160 }).optional(),
+  observacoes: campoTexto('Observações', { max: 500 }).optional()
+});
+
+export const presencaEnsaioSchema = z.object({
+  status: z.enum(['confirmado', 'recusado'], { errorMap: () => ({ message: 'Escolha se você vai ou não.' }) })
+});
+
+export const notaEnsaioSchema = z.object({
+  momento: z.enum(['pauta', 'pos_ensaio'], { errorMap: () => ({ message: 'Tipo de anotação inválido.' }) }),
+  texto: campoTexto('Anotação', { min: 1, max: 300 })
 });

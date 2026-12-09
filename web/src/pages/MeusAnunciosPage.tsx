@@ -77,13 +77,13 @@ export function MeusAnunciosPage() {
   return (
     <div className="grid gap-4 pt-4">
       <div className="flex items-center justify-between gap-2">
-        <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Minha banda</h1>
+        <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Bandas</h1>
         <Link
           to="/publicar"
           className="btn-tactil inline-flex min-h-9 items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca no-underline"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Novo anúncio</span>
+          <span>Nova banda</span>
         </Link>
       </div>
 
@@ -100,7 +100,14 @@ export function MeusAnunciosPage() {
                   className="btn-tactil flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie p-3.5 text-inherit no-underline"
                 >
                   <div className="grid min-w-0 gap-1.5">
-                    <span className="truncate text-[1.02rem] font-bold text-forte">{a.titulo}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[1.02rem] font-bold text-forte">{a.titulo}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${
+                        a.meuPapel === 'integrante' ? 'bg-alta text-suave' : 'bg-marca-tint text-marca-texto'
+                      }`}>
+                        {a.meuPapel === 'integrante' ? 'Integrante' : 'Líder'}
+                      </span>
+                    </div>
                     <span className="truncate text-[0.82rem] text-suave">
                       {a.estilos.join(', ')}
                       {!a.formacaoAberta ? ` · ${abertas} vaga${abertas === 1 ? '' : 's'} aberta${abertas === 1 ? '' : 's'}` : ' · Formação aberta'}

@@ -51,7 +51,9 @@ export const qk = {
   bloqueios: ['bloqueios'] as const,
   pushAtivo: ['push-ativo'] as const,
   adminDenuncias: (estado: string) => ['admin-denuncias', estado] as const,
-  convite: (token: string) => ['convite', token] as const
+  convite: (token: string) => ['convite', token] as const,
+  conviteBanda: (token: string) => ['convite-banda', token] as const,
+  ensaios: ['ensaios'] as const
 };
 
 export function erroDe(e: unknown): string {

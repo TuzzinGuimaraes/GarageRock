@@ -53,6 +53,7 @@ export const anuncios = pgTable('anuncios', {
   formacaoAberta: smallint('formacao_aberta').notNull().default(0),
   oferece: text('oferece').notNull().default('[]'),
   pausado: smallint('pausado').notNull().default(0),
+  conviteBandaHash: text('convite_banda_hash').unique(),
   removidoEm: bigint('removido_em', { mode: 'number' }),
   publicadoEm: bigint('publicado_em', { mode: 'number' }).notNull(),
   atualizadoEm: bigint('atualizado_em', { mode: 'number' }).notNull()
@@ -73,6 +74,7 @@ export const integrantes = pgTable('integrantes', {
   nome: text('nome').notNull(),
   usuarioId: bigint('usuario_id', { mode: 'number' }).references(() => usuarios.id),
   estado: text('estado').notNull().default('sem-conta'),
+  papel: text('papel').notNull().default('integrante'),
   conviteHash: text('convite_hash').unique(),
   aparecer: smallint('aparecer').notNull().default(0),
   ordem: integer('ordem').notNull()
@@ -116,6 +118,7 @@ export const avisos = pgTable('avisos', {
   tipo: text('tipo').notNull(),
   contatoId: bigint('contato_id', { mode: 'number' }).references(() => contatos.id),
   anuncioId: bigint('anuncio_id', { mode: 'number' }).references(() => anuncios.id),
+  ensaioId: bigint('ensaio_id', { mode: 'number' }).references(() => ensaios.id, { onDelete: 'cascade' }),
   deId: bigint('de_id', { mode: 'number' }).notNull().references(() => usuarios.id),
   resumo: text('resumo').notNull(),
   lido: smallint('lido').notNull().default(0),
@@ -165,7 +168,41 @@ export const migracoes = pgTable('migracoes', {
   aplicadaEm: bigint('aplicada_em', { mode: 'number' }).notNull()
 });
 
+export const ensaios = pgTable('ensaios', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  anuncioId: bigint('anuncio_id', { mode: 'number' }).notNull().references(() => anuncios.id, { onDelete: 'cascade' }),
+  criadorId: bigint('criador_id', { mode: 'number' }).notNull().references(() => usuarios.id),
+  titulo: text('titulo').notNull(),
+  dataInicio: bigint('data_inicio', { mode: 'number' }).notNull(),
+  duracaoMin: integer('duracao_min').notNull().default(120),
+  localTexto: text('local_texto').notNull().default(''),
+  observacoes: text('observacoes').notNull().default(''),
+  canceladoEm: bigint('cancelado_em', { mode: 'number' }),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
+});
+
+export const ensaioParticipantes = pgTable('ensaio_participantes', {
+  ensaioId: bigint('ensaio_id', { mode: 'number' }).notNull().references(() => ensaios.id, { onDelete: 'cascade' }),
+  usuarioId: bigint('usuario_id', { mode: 'number' }).notNull().references(() => usuarios.id, { onDelete: 'cascade' }),
+  contatoId: bigint('contato_id', { mode: 'number' }).references(() => contatos.id, { onDelete: 'set null' }),
+  tipo: text('tipo').notNull().default('integrante'),
+  instrumentos: text('instrumentos').notNull().default('[]'),
+  status: text('status').notNull().default('pendente'),
+  respondidoEm: bigint('respondido_em', { mode: 'number' })
+}, t => [primaryKey({ columns: [t.ensaioId, t.usuarioId] })]);
+
+export const ensaioNotas = pgTable('ensaio_notas', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  ensaioId: bigint('ensaio_id', { mode: 'number' }).notNull().references(() => ensaios.id, { onDelete: 'cascade' }),
+  autorId: bigint('autor_id', { mode: 'number' }).notNull().references(() => usuarios.id),
+  momento: text('momento').notNull(),
+  texto: text('texto').notNull(),
+  concluido: smallint('concluido').notNull().default(0),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
+});
+
 export const schema = {
   usuarios, sessoes, anuncios, vagas, integrantes, contatos, interesses,
-  mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, migracoes
+  mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, migracoes,
+  ensaios, ensaioParticipantes, ensaioNotas
 };

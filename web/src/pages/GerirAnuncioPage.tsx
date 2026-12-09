@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ExternalLink, Link2, Pause, Pencil, Play, Plus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ExternalLink, Link2, Pause, Pencil, Play, Plus, UserPlus } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
 import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -10,6 +10,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { dataCurta, juntar } from '../lib/formato.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
+import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 import { LinhaSituacao } from './MeusAnunciosPage.tsx';
@@ -28,6 +29,8 @@ export function GerirAnuncioPage() {
   const [novoIntNome, setNovoIntNome] = useState('');
   const [conviteModal, setConviteModal] = useState<{ nome: string; link: string } | null>(null);
   const [recusarAlvo, setRecusarAlvo] = useState<CandidatoResumo | null>(null);
+  const [tryoutAlvo, setTryoutAlvo] = useState<{ contatoId: number; instrumentos: string[] } | null>(null);
+  const [abrirEnsaioBanda, setAbrirEnsaioBanda] = useState(false);
 
   const meusQuery = useQuery({
     queryKey: qk.meusAnuncios,
@@ -39,14 +42,16 @@ export function GerirAnuncioPage() {
     queryFn: () => api.get<AnuncioDetalhe>('/api/anuncios/' + encodeURIComponent(id)),
     staleTime: 10_000
   });
+  const det = detQuery.data;
+  const a = meusQuery.data?.find(x => x.id === det?.id);
+  const souLider = a?.meuPapel !== 'integrante';
+
   const candsQuery = useQuery({
     queryKey: qk.interessados(id),
     queryFn: () => api.get<CandidatoResumo[]>(`/api/anuncios/${encodeURIComponent(id)}/interessados`),
+    enabled: Boolean(det && souLider),
     staleTime: 10_000
   });
-
-  const det = detQuery.data;
-  const a = meusQuery.data?.find(x => x.id === det?.id);
 
   useEffect(() => {
     if (!det?.id) return;
@@ -135,13 +140,74 @@ export function GerirAnuncioPage() {
     }
   });
 
-  if (meusQuery.isLoading || detQuery.isLoading || candsQuery.isLoading) return <SkeletonPagina />;
+  if (meusQuery.isLoading || detQuery.isLoading || (souLider && candsQuery.isLoading)) return <SkeletonPagina />;
   if (!a || !det) {
     return (
       <div className="grid gap-3 pt-6">
         <h1 className="text-2xl font-bold text-forte">Não encontrado</h1>
-        <p className="text-suave">{erroDe(detQuery.error) || 'Anúncio não encontrado entre os seus.'}</p>
+        <p className="text-suave">{erroDe(detQuery.error) || 'Banda não encontrada entre as suas.'}</p>
         <Link to="/meus-anuncios" className="font-semibold text-marca-texto underline">Voltar</Link>
+      </div>
+    );
+  }
+
+  if (!souLider) {
+    return (
+      <div className="grid gap-4 pb-6">
+        <div className="pt-2">
+          <Link to="/meus-anuncios" className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Bandas</span>
+          </Link>
+        </div>
+
+        <section className="grid gap-2 rounded-2xl border border-borda bg-superficie p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 tabIndex={-1} data-foco="" className="text-[1.35rem] font-bold leading-tight text-forte">{a.titulo}</h1>
+            <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.72rem] font-bold text-suave">Integrante</span>
+          </div>
+          <p className="text-[0.84rem] text-suave">{a.estilos.join(' · ')} · Líder: {det.autor.nome}</p>
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setAbrirEnsaioBanda(true)}
+              className="btn-tactil inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-marca px-3 text-[0.86rem] font-bold text-sobre-marca"
+            >
+              <CalendarDays className="h-4 w-4" />
+              <span>Agendar ensaio</span>
+            </button>
+            <Link
+              to="/ensaios"
+              className="btn-tactil inline-flex min-h-10 items-center justify-center rounded-xl border border-borda bg-fundo px-3.5 text-[0.86rem] font-bold text-forte no-underline"
+            >
+              Ver ensaios
+            </Link>
+          </div>
+        </section>
+
+        <section className="grid gap-2">
+          <h2 className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Integrantes ({det.integrantes.length + 1})</h2>
+          <ul className="grid gap-2">
+            <li className="flex items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 py-3">
+              <span className="font-bold text-forte">{det.autor.nome}</span>
+              <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-marca-texto">Líder</span>
+            </li>
+            {det.integrantes.map(i => (
+              <li key={i.id} className="flex items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 py-3">
+                <div>
+                  <div className="font-bold text-forte">{i.nome}</div>
+                  <div className="text-[0.78rem] text-suave">{i.instrumento}</div>
+                </div>
+                <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.72rem] font-bold text-suave">Integrante</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[0.78rem] text-suave">
+            Como integrante, você pode agendar ensaios e editar anotações. Vagas e configurações são geridas pelo líder.
+          </p>
+        </section>
+
+        <FolhaAgendarEnsaio aberto={abrirEnsaioBanda} aoFechar={() => setAbrirEnsaioBanda(false)} bandaIdInicial={a.id} />
       </div>
     );
   }
@@ -290,6 +356,32 @@ export function GerirAnuncioPage() {
                         </button>
                       )}
                     </div>
+                    {i.decisao === 'aprovado' && (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setTryoutAlvo({
+                            contatoId: i.contatoId,
+                            instrumentos: insts.length ? insts : (i.usuario.instrumentos.slice(0, 1).length ? i.usuario.instrumentos.slice(0, 1) : ['Outro'])
+                          })}
+                          className="btn-tactil inline-flex min-h-9 items-center justify-center gap-1 rounded-lg bg-marca px-2.5 text-[0.78rem] font-bold text-sobre-marca"
+                        >
+                          <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Agendar tryout</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => executar(
+                            () => api.post(`/api/anuncios/${a.id}/efetivar/${i.contatoId}`),
+                            `${i.usuario.nome} entrou como integrante da banda!`
+                          )}
+                          className="btn-tactil inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-ok bg-ok-tint px-2.5 text-[0.78rem] font-bold text-ok"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Entrar na banda</span>
+                        </button>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -398,6 +490,27 @@ export function GerirAnuncioPage() {
 
           {!a.removido && (
             <div className="grid gap-2.5">
+              <div className="card-compativel flex items-center justify-between gap-2 rounded-xl p-3">
+                <div className="min-w-0">
+                  <p className="text-[0.86rem] font-bold text-forte">Link de convite da banda</p>
+                  <p className="text-[0.76rem] text-suave">Mande no WhatsApp para integrantes entrarem na agenda.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const { token } = await api.post<{ token: string }>(`/api/anuncios/${a.id}/convite-banda`);
+                      const link = `${location.origin}/entrar-banda/${token}`;
+                      setConviteModal({ nome: a.titulo, link });
+                    } catch (ex) { avisar(erroDe(ex), true); }
+                  }}
+                  className="btn-tactil inline-flex min-h-9 flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>Gerar link</span>
+                </button>
+              </div>
+
               <div className="flex items-center justify-between">
                 <h2 className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">
                   Integrantes ({det.integrantes.length})
@@ -601,6 +714,13 @@ export function GerirAnuncioPage() {
           aoCancelar={() => setRecusarAlvo(null)}
         />
       )}
+
+      <FolhaAgendarEnsaio
+        aberto={Boolean(tryoutAlvo)}
+        aoFechar={() => setTryoutAlvo(null)}
+        bandaIdInicial={a.id}
+        candidatoPreSelecionado={tryoutAlvo || undefined}
+      />
     </div>
   );
 }

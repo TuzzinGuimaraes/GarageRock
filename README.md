@@ -21,9 +21,9 @@ npm run admin -- promover voce@exemplo.com.br
 ```bash
 npm run typecheck                                 # checagem estrita de tipos (shared + server + web + test)
 npm run build                                     # build da PWA em dist/
-npm test                                          # 40 testes de API (PGlite em memória)
+npm test                                          # 47 testes de API (PGlite em memória)
 TEST_DATABASE_URL=postgres://… npm test           # a mesma suíte num Postgres real (APAGA o schema public)
-CHROMIUM_PATH=/caminho/chrome npm run test:e2e    # 6 jornadas pela interface React (390 px)
+CHROMIUM_PATH=/caminho/chrome npm run test:e2e    # 7 jornadas pela interface React (390 px)
 ```
 
 ## Publicar (Vercel + Neon + GitHub Actions)
