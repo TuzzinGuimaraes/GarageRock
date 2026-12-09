@@ -7,7 +7,8 @@ import { ESTILOS, INSTRUMENTOS } from '@shared/catalogo';
 import type { AnuncioResumo } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
-import { ehAppInstalado, tempo } from '../lib/formato.ts';
+import { ehAppInstalado } from '../lib/formato.ts';
+import { tempoRelativo } from '@shared/tempo';
 import { Folha } from '../components/Folha.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
@@ -279,7 +280,7 @@ function CartaoAnuncio({
             <Sparkles className="h-3 w-3" aria-hidden="true" />
             Para seu perfil
           </span>
-          <span className="text-[0.75rem] text-suave">{tempo(a.publicadoEm)}</span>
+          <span className="text-[0.75rem] text-suave">{tempoRelativo(a.publicadoEm, Date.now())}</span>
         </span>
       )}
 
@@ -291,7 +292,7 @@ function CartaoAnuncio({
           )}
         </span>
         {!compativel && (
-          <span className="flex-none text-[0.75rem] text-suave">{tempo(a.publicadoEm)}</span>
+          <span className="flex-none text-[0.75rem] text-suave">{tempoRelativo(a.publicadoEm, Date.now())}</span>
         )}
       </span>
 

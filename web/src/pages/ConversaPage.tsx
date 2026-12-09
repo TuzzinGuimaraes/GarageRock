@@ -7,7 +7,8 @@ import type { ConversaDetalhe, DecisaoCandidatura, StatusPresenca } from '@share
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
-import { juntar, tempo } from '../lib/formato.ts';
+import { juntar } from '../lib/formato.ts';
+import { formatarDataHora, tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
@@ -197,7 +198,7 @@ export function ConversaPage() {
                 </span>
               </div>
               <p className="text-[0.88rem] font-bold text-forte">
-                {new Date(conv.proximoEnsaio.dataInicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })} às {new Date(conv.proximoEnsaio.dataInicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                {formatarDataHora(conv.proximoEnsaio.dataInicio)}
                 {conv.proximoEnsaio.instrumentos.length > 0 ? ` · ${conv.proximoEnsaio.instrumentos.join(', ')}` : ''}
               </p>
               {conv.proximoEnsaio.localTexto && (
@@ -373,13 +374,13 @@ export function ConversaPage() {
               const q = e.de === eu ? 'Você se candidatou' : `${conv.outro.nome} se candidatou`;
               return (
                 <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-xl border border-borda bg-alta/70 px-3 py-1.5 text-center text-[0.8rem] text-suave">
-                  ★ {q} {e.instrumentos.length ? 'para ' + juntar(e.instrumentos) : 'na formação em aberto'}, sem mensagem · {tempo(e.em)}
+                  ★ {q} {e.instrumentos.length ? 'para ' + juntar(e.instrumentos) : 'na formação em aberto'}, sem mensagem · {tempoRelativo(e.em, Date.now())}
                 </li>
               );
             }
             return (
               <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-xl border border-borda bg-alta/70 px-3 py-1.5 text-center text-[0.8rem] text-suave">
-                ↩ {e.de === eu ? 'Você retirou' : `${conv.outro.nome} retirou`} a candidatura · {tempo(e.em)}
+                ↩ {e.de === eu ? 'Você retirou' : `${conv.outro.nome} retirou`} a candidatura · {tempoRelativo(e.em, Date.now())}
               </li>
             );
           }
@@ -396,7 +397,7 @@ export function ConversaPage() {
               <span className="sr-only">{minha ? 'Você: ' : `${conv.outro.nome}: `}</span>
               <span className="whitespace-pre-wrap break-words">{e.texto}</span>
               <span className="mt-1 block text-[0.72rem] opacity-75">
-                {tempo(e.em)}
+                {tempoRelativo(e.em, Date.now())}
                 {!minha && e.id > 0 && (
                   <>
                     {' · '}

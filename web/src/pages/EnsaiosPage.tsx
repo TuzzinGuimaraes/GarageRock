@@ -10,21 +10,7 @@ import { Avatar } from '../components/Avatar.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
-
-function formatarDataHora(ms: number): string {
-  const d = new Date(ms);
-  const dow = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][d.getDay()];
-  const mes = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][d.getMonth()];
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${dow}, ${d.getDate()} ${mes} · ${hh}:${mm}`;
-}
-
-function formatarDuracao(min: number): string {
-  const h = Math.floor(min / 60);
-  const r = min % 60;
-  return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
-}
+import { formatarDataHora, formatarDuracao } from '@shared/tempo';
 
 function SeloPresenca({ status }: { status: StatusPresenca }) {
   if (status === 'confirmado') {

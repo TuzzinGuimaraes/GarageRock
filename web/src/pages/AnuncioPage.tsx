@@ -8,7 +8,8 @@ import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
-import { juntar, tempo } from '../lib/formato.ts';
+import { juntar } from '../lib/formato.ts';
+import { tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
@@ -113,7 +114,7 @@ export function AnuncioPage() {
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span>Mural</span>
         </Link>
-        <span className="text-[0.8rem] text-suave">{tempo(a.publicadoEm)}</span>
+        <span className="text-[0.8rem] text-suave">{tempoRelativo(a.publicadoEm, Date.now())}</span>
       </div>
 
       <article className="grid gap-5">

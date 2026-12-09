@@ -6,6 +6,7 @@ import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
 import type { CargaPush } from '../push.js';
 import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.js';
+import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
 import { candidaturaSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
 import type {
   Aviso, Bloqueado, CandidatoResumo, Contagens, ConversaDetalhe,
@@ -350,7 +351,7 @@ export function criarContatos({
         .where(and(
           eq(ensaioParticipantes.contatoId, c.id),
           isNull(ensaios.canceladoEm),
-          gt(ensaios.dataInicio, agora() - 2 * 3600_000)
+          gt(ensaios.dataInicio, inicioDaJanelaDeResposta(agora()))
         ))
         .orderBy(asc(ensaios.dataInicio))
         .limit(1);

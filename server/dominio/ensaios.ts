@@ -14,7 +14,7 @@ import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { CargaPush } from '../push.js';
 import { exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
-import { formatarDataCurta } from '../tempo.js';
+import { FUSO_BRASILIA, formatarDataHoraCurta, inicioDaJanelaDeResposta } from '../../shared/tempo.js';
 import { criarEnsaioSchema, editarEnsaioSchema, notaEnsaioSchema, presencaEnsaioSchema } from '../../shared/schemas.js';
 import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, StatusPresenca } from '../../shared/tipos.js';
 
@@ -33,8 +33,6 @@ function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]>
 }
 
 const DIA_MS = 86_400_000;
-// Ensaio ainda aceita resposta de presença até 2 h depois do início.
-const JANELA_RESPOSTA_MS = 2 * 3600_000;
 
 type Membros = Map<number, string[]>;
 
@@ -192,7 +190,7 @@ export function criarEnsaios({
       const notasPor = agruparPor(todasNotas, 'ensaioId');
       const pessoaPor = new Map(pessoas.map(p => [p.id, p]));
       const setBandasMembro = new Set(bandaIds);
-      const desde = agora() - JANELA_RESPOSTA_MS;
+      const desde = inicioDaJanelaDeResposta(agora());
 
       return linhas.map(({ ensaio: e, bandaTitulo }) => {
         const membros = membrosPor.get(e.anuncioId) || new Map();
@@ -336,7 +334,7 @@ export function criarEnsaios({
           });
         }
 
-        const quando = formatarDataCurta(d.dataInicio);
+        const quando = formatarDataHoraCurta(d.dataInicio, { fuso: FUSO_BRASILIA });
         const notifs: { uid: number; titulo: string; corpo: string; resumo: string; contatoId: number | null; url: string }[] = [];
 
         for (const p of rowsPart) {
@@ -410,7 +408,7 @@ export function criarEnsaios({
       await db.transacao(async tx => {
         await tx.update(ensaios).set({ canceladoEm: t }).where(eq(ensaios.id, e.id));
         if (parts.length) {
-          const quando = formatarDataCurta(e.dataInicio);
+          const quando = formatarDataHoraCurta(e.dataInicio, { fuso: FUSO_BRASILIA });
           await tx.insert(avisos).values(parts.map(p => ({
             usuarioId: p.usuarioId,
             tipo: 'ensaio',
@@ -474,7 +472,7 @@ export function criarEnsaios({
 
         if (alvoNotif) {
           const verbo = status === 'confirmado' ? 'confirmou presença' : 'avisou que não poderá ir';
-          const quando = formatarDataCurta(e.dataInicio);
+          const quando = formatarDataHoraCurta(e.dataInicio, { fuso: FUSO_BRASILIA });
           await tx.insert(avisos).values({
             usuarioId: alvoNotif,
             tipo: 'ensaio',
@@ -537,7 +535,7 @@ export function criarEnsaios({
     // Mesma regra de listar: candidato pela própria linha; integrante só enquanto estiver na banda,
     // contando também ensaios marcados antes de entrar e ainda sem resposta.
     async pendentesDe(usuarioId: number): Promise<number> {
-      const desde = agora() - JANELA_RESPOSTA_MS;
+      const desde = inicioDaJanelaDeResposta(agora());
       const souIntegrante = sql`(${anuncios.autorId} = ${usuarioId} OR EXISTS (
         SELECT 1 FROM integrantes i
         WHERE i.anuncio_id = ${ensaios.anuncioId} AND i.usuario_id = ${usuarioId} AND i.estado = 'vinculado'
@@ -585,7 +583,7 @@ export function criarEnsaios({
         .where(and(
           eq(ensaioParticipantes.contatoId, contatoId),
           isNull(ensaios.canceladoEm),
-          gt(ensaios.dataInicio, agora() - JANELA_RESPOSTA_MS)
+          gt(ensaios.dataInicio, inicioDaJanelaDeResposta(agora()))
         ))
         .orderBy(asc(ensaios.dataInicio))
         .limit(1);

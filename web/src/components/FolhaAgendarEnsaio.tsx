@@ -6,6 +6,7 @@ import type { CandidatoResumo, MeuAnuncio } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Folha } from './Folha.tsx';
+import { chaveDoDia, instanteDe } from '@shared/tempo';
 
 const DURACOES = [
   { min: 60, rotulo: '1h' },
@@ -13,22 +14,6 @@ const DURACOES = [
   { min: 120, rotulo: '2h' },
   { min: 180, rotulo: '3h' }
 ];
-
-function dataHojeIso(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function dataPadraoIso(): string {
-  const d = new Date(Date.now() + 2 * 86_400_000);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
 
 export function FolhaAgendarEnsaio({
   aberto,
@@ -53,7 +38,7 @@ export function FolhaAgendarEnsaio({
   const bandas = (bandasQuery.data || []).filter(b => !b.removido);
   const [bandaId, setBandaId] = useState<number>(bandaIdInicial || 0);
   const [titulo, setTitulo] = useState('Ensaio semanal');
-  const [data, setData] = useState(dataPadraoIso);
+  const [data, setData] = useState(() => chaveDoDia(Date.now() + 2 * 86_400_000));
   const [hora, setHora] = useState('20:00');
   const [duracaoMin, setDuracaoMin] = useState(120);
   const [localTexto, setLocalTexto] = useState('');
@@ -65,7 +50,7 @@ export function FolhaAgendarEnsaio({
     const alvo = bandaIdInicial || bandas[0]?.id || 0;
     setBandaId(alvo);
     setTitulo(candidatoPreSelecionado ? 'Ensaio + Tryout' : 'Ensaio semanal');
-    setData(dataPadraoIso());
+    setData(chaveDoDia(Date.now() + 2 * 86_400_000));
     setHora('20:00');
     setDuracaoMin(120);
     setLocalTexto('');
@@ -118,10 +103,7 @@ export function FolhaAgendarEnsaio({
 
   const criarMut = useMutation({
     mutationFn: () => {
-      const [y, m, d] = data.split('-').map(Number);
-      const [hh, mm] = hora.split(':').map(Number);
-      const dt = new Date(y, (m || 1) - 1, d || 1, hh || 20, mm || 0, 0, 0);
-      const dataInicio = dt.getTime();
+      const dataInicio = instanteDe(data, hora || '20:00');
       const candidatos = Object.entries(tryouts).map(([cid, instrumentos]) => ({
         contatoId: Number(cid),
         instrumentos
@@ -201,7 +183,7 @@ export function FolhaAgendarEnsaio({
               <input
                 type="date"
                 required
-                min={dataHojeIso()}
+                min={chaveDoDia(Date.now())}
                 value={data}
                 onChange={e => setData(e.target.value)}
                 className="min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"

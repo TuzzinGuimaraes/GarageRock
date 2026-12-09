@@ -9,30 +9,14 @@ import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
+import {
+  chaveDeData, chaveDoDia, deslocarMes, diaDaSemanaDoPrimeiro, diasNoMes, formatarDataHora, formatarDiaDaSemana, formatarDuracao, formatarHora,
+  nomeDoMes, partesDoInstante
+} from '@shared/tempo';
 import { MuralPage } from './MuralPage.tsx';
 
-const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DIAS_SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const JANELA_POS_MS = 4 * 86_400_000;
-
-function chaveDia(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function formatarDataHora(ms: number): { diaTexto: string; horaTexto: string } {
-  const d = new Date(ms);
-  const dow = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][d.getDay()];
-  const mes = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][d.getMonth()];
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return { diaTexto: `${dow}, ${d.getDate()} ${mes}`, horaTexto: `${hh}:${mm}` };
-}
-
-function formatarDuracao(min: number): string {
-  const h = Math.floor(min / 60);
-  const r = min % 60;
-  return r ? `${h}h${String(r).padStart(2, '0')}` : `${h}h`;
-}
 
 function dispensadosSalvos(): number[] {
   try { return JSON.parse(localStorage.getItem('gr_pos_dispensados') || '[]') as number[]; } catch { return []; }
@@ -48,9 +32,12 @@ export function InicioPage() {
 function InicioAutenticado() {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
-  const hoje = useMemo(() => new Date(), []);
-  const [mesVisao, setMesVisao] = useState({ ano: hoje.getFullYear(), mes: hoje.getMonth() });
-  const [diaSel, setDiaSel] = useState(() => chaveDia(hoje));
+  const hoje = useMemo(() => Date.now(), []);
+  const [mesVisao, setMesVisao] = useState(() => {
+    const { ano, mes } = partesDoInstante(hoje);
+    return { ano, mes };
+  });
+  const [diaSel, setDiaSel] = useState(() => chaveDoDia(hoje));
   const [abrirAgendar, setAbrirAgendar] = useState(false);
   const [dispensados, setDispensados] = useState<number[]>(dispensadosSalvos);
   const [textoPos, setTextoPos] = useState('');
@@ -144,7 +131,7 @@ function InicioAutenticado() {
   const eventosPorDia = useMemo(() => {
     const mapa = new Map<string, Ensaio[]>();
     for (const e of lista) {
-      const k = chaveDia(new Date(e.dataInicio));
+      const k = chaveDoDia(e.dataInicio);
       const arr = mapa.get(k) || [];
       arr.push(e);
       mapa.set(k, arr);
@@ -152,15 +139,13 @@ function InicioAutenticado() {
     return mapa;
   }, [lista]);
 
-  const primeiroDia = new Date(mesVisao.ano, mesVisao.mes, 1);
-  const offsetInicio = primeiroDia.getDay();
-  const totalDias = new Date(mesVisao.ano, mesVisao.mes + 1, 0).getDate();
-  const chaveHoje = chaveDia(hoje);
+  const offsetInicio = diaDaSemanaDoPrimeiro(mesVisao.ano, mesVisao.mes);
+  const totalDias = diasNoMes(mesVisao.ano, mesVisao.mes);
+  const chaveHoje = chaveDoDia(hoje);
   const eventosDiaSel = eventosPorDia.get(diaSel) || [];
 
   const mudarMes = (delta: number) => {
-    const d = new Date(mesVisao.ano, mesVisao.mes + delta, 1);
-    setMesVisao({ ano: d.getFullYear(), mes: d.getMonth() });
+    setMesVisao(deslocarMes(mesVisao.ano, mesVisao.mes, delta));
   };
 
   const pautaProximo = proximoEnsaio ? proximoEnsaio.notas.filter(n => n.momento === 'pauta') : [];
@@ -191,7 +176,7 @@ function InicioAutenticado() {
         <article className="grid gap-2 rounded-2xl border border-ok bg-ok-tint/50 p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-ok">
-              Como foi em {formatarDataHora(ultimoPassado.dataInicio).diaTexto}?
+              Como foi em {formatarDiaDaSemana(ultimoPassado.dataInicio)}?
             </span>
             <button
               type="button"
@@ -243,7 +228,7 @@ function InicioAutenticado() {
             <ChevronLeft className="h-4 w-4" />
           </button>
           <h2 className="text-[0.94rem] font-bold text-forte">
-            {MESES[mesVisao.mes]} {mesVisao.ano}
+            {nomeDoMes(mesVisao.mes)} {mesVisao.ano}
           </h2>
           <button
             type="button"
@@ -264,7 +249,7 @@ function InicioAutenticado() {
           ))}
           {Array.from({ length: totalDias }).map((_, idx) => {
             const dia = idx + 1;
-            const k = `${mesVisao.ano}-${String(mesVisao.mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+            const k = chaveDeData(mesVisao.ano, mesVisao.mes, dia);
             const evs = eventosPorDia.get(k) || [];
             const ehHoje = k === chaveHoje;
             const sel = k === diaSel;
@@ -304,14 +289,13 @@ function InicioAutenticado() {
           {eventosDiaSel.length > 0 ? (
             <div className="grid gap-2">
               {eventosDiaSel.map(ev => {
-                const { horaTexto } = formatarDataHora(ev.dataInicio);
-                const passado = ev.dataInicio + ev.duracaoMin * 60_000 < agoraMs;
+                                const passado = ev.dataInicio + ev.duracaoMin * 60_000 < agoraMs;
                 return (
                   <div key={ev.id} className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-[0.86rem] font-bold text-forte">{ev.banda.titulo} · {ev.titulo}</p>
                       <p className="truncate text-[0.76rem] text-suave">
-                        {horaTexto} ({formatarDuracao(ev.duracaoMin)}){ev.localTexto ? ` · ${ev.localTexto}` : ''}{passado ? ' · Realizado' : ''}
+                        {formatarHora(ev.dataInicio)} ({formatarDuracao(ev.duracaoMin)}){ev.localTexto ? ` · ${ev.localTexto}` : ''}{passado ? ' · Realizado' : ''}
                       </p>
                     </div>
                     <Link
@@ -351,7 +335,7 @@ function InicioAutenticado() {
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[0.8rem] text-suave">
               <span className="inline-flex items-center gap-1">
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                {formatarDataHora(proximoEnsaio.dataInicio).diaTexto} · {formatarDataHora(proximoEnsaio.dataInicio).horaTexto} ({formatarDuracao(proximoEnsaio.duracaoMin)})
+                {formatarDataHora(proximoEnsaio.dataInicio)} ({formatarDuracao(proximoEnsaio.duracaoMin)})
               </span>
               {proximoEnsaio.localTexto && (
                 <span className="inline-flex items-center gap-1">

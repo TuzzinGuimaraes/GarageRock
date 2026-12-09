@@ -7,7 +7,8 @@ import { INSTRUMENTOS } from '@shared/catalogo';
 import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
-import { dataCurta, juntar } from '../lib/formato.ts';
+import { juntar } from '../lib/formato.ts';
+import { formatarDataCurta } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
@@ -255,7 +256,7 @@ export function GerirAnuncioPage() {
         </div>
       ) : a.confirmar ? (
         <div className="grid gap-2.5 rounded-xl border border-aviso/40 bg-aviso-tint p-3.5">
-          <p className="text-[0.88rem] text-forte">Faz 30 dias desde a última atualização. Confirme até {dataCurta(a.confirmarAte)} para continuar no mural.</p>
+          <p className="text-[0.88rem] text-forte">Faz 30 dias desde a última atualização. Confirme até {formatarDataCurta(a.confirmarAte)} para continuar no mural.</p>
           <button type="button" onClick={() => executar(() => api.post(`/api/anuncios/${a.id}/confirmar`), 'Obrigado! O anúncio continua no mural.')} className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca">
             Ainda procuro
           </button>

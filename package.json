@@ -20,7 +20,8 @@
     "admin": "tsx server/cli.ts",
     "icones": "node scripts/gerar-icones.js",
     "apk": "bash scripts/build-apk.sh",
-    "migrar": "tsx scripts/migrar.ts"
+    "migrar": "tsx scripts/migrar.ts",
+    "test:unidade": "TZ=UTC vitest run --dir test/unidade"
   },
   "dependencies": {
     "@hono/node-server": "^1.14.0",
@@ -54,6 +55,7 @@
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.75.0",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "vitest": "^5.1.2"
   }
 }
