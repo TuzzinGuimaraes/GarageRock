@@ -34,7 +34,7 @@ function criarBanco(baseOrm: Orm, fechar: () => Promise<void>): Banco {
       if (ja) return fn(ja.orm);
       const depois: (() => void)[] = [];
       const resultado = await baseOrm.transaction(async tx => {
-        return atual.run({ orm: tx as unknown as Orm, depois }, () => fn(tx as unknown as Orm));
+        return atual.run({ orm: tx, depois }, () => fn(tx as unknown as Orm));
       });
       for (const f of depois) f();
       return resultado;
@@ -51,11 +51,13 @@ function criarBanco(baseOrm: Orm, fechar: () => Promise<void>): Banco {
   };
 }
 
-export async function migrar(db: Banco): Promise<void> {
+// `ateVersao` limita quantas migrações são aplicadas (teste de migração sobre dados); sem ele aplica todas.
+export async function migrar(db: Banco, ateVersao = MIGRACOES.length): Promise<void> {
   await db.executarSqlBruto('CREATE TABLE IF NOT EXISTS migracoes (versao INTEGER PRIMARY KEY, aplicada_em BIGINT NOT NULL)');
   const feitas = new Set((await db.orm.select({ versao: migracoes.versao }).from(migracoes)).map(m => m.versao));
   for (const [i, bloco] of MIGRACOES.entries()) {
     const versao = i + 1;
+    if (versao > ateVersao) break;
     if (feitas.has(versao)) continue;
     await db.transacao(async tx => {
       for (const cmd of bloco.split(/;\s*$/m).map(s => s.trim()).filter(Boolean)) {
@@ -74,7 +76,7 @@ export async function abrirPostgres(url: string, { maxConexoes = 3 } = {}): Prom
   return criarBanco(orm, () => pool.end());
 }
 
-export async function abrirPglite(pasta?: string): Promise<Banco> {
+export async function abrirPglite(pasta?: string, { migrando = true } = {}): Promise<Banco> {
   const [{ PGlite, types }, { drizzle: drizzlePglite }] = await Promise.all([
     import('@electric-sql/pglite'),
     import('drizzle-orm/pglite')
@@ -86,6 +88,6 @@ export async function abrirPglite(pasta?: string): Promise<Banco> {
   );
   const orm = drizzlePglite(pgl, { schema }) as unknown as Orm;
   const db = criarBanco(orm, () => pgl.close());
-  await migrar(db);
+  if (migrando) await migrar(db);
   return db;
 }

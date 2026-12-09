@@ -14,6 +14,7 @@ npm install
 npm run dev               # API em :3000 + Vite com HMR em http://127.0.0.1:5173 (PGlite local)
 npm run build && npm start # versão compilada (dist/) em http://127.0.0.1:3000
 npm run admin -- promover voce@exemplo.com.br
+npm run admin -- senha-temporaria voce@exemplo.com.br   # gera a Senha temporária de quem perdeu o acesso
 npm run metricas          # números das últimas semanas (só leitura; DATABASE_URL ou PGlite local)
 ```
 
@@ -21,9 +22,13 @@ npm run metricas          # números das últimas semanas (só leitura; DATABASE
 
 ```bash
 npm run typecheck                                 # checagem estrita de tipos (shared + server + web + test)
+npm run lint                                      # ESLint (typescript-eslint + hooks do React), sem avisos permitidos
 npm run build                                     # build da PWA em dist/
-npm test                                          # 47 testes de API (PGlite em memória)
+npm test                                          # testes de API (PGlite em memória; exige `npm run build` antes)
 TEST_DATABASE_URL=postgres://… npm test           # a mesma suíte num Postgres real (APAGA o schema public)
+# Postgres descartável para a linha acima (o CI usa postgres:18):
+#   docker run -d --rm --name gr-pg -p 54400:5432 -e POSTGRES_PASSWORD=teste postgres:18
+#   TEST_DATABASE_URL=postgres://postgres:teste@127.0.0.1:54400/postgres npm test; docker stop gr-pg
 CHROMIUM_PATH=/caminho/chrome npm run test:e2e    # 7 jornadas pela interface React (390 px)
 ```
 

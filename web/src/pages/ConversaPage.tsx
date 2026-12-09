@@ -53,6 +53,8 @@ export function ConversaPage() {
         qc.invalidateQueries({ queryKey: qk.conversas });
       })
       .catch(() => {});
+    // `conv` fica de fora de propósito: o efeito só deve rodar quando a conversa ou a quantidade de mensagens muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conv?.id, msgs.length, qc]);
 
   const enviarMut = useMutation({

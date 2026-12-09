@@ -1,5 +1,5 @@
 // Domínio de Ensaios & Tryouts: agendamento pontual, presença de integrantes/candidatos e anotações (pauta + pós-ensaio).
-import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import {
   anuncios,
   avisos,
@@ -13,7 +13,7 @@ import {
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { CargaPush } from '../push.js';
-import { exigir, naoEncontrado, proibido, recusar, validar, validarId } from '../erros.js';
+import { exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
 import { formatarDataCurta } from '../tempo.js';
 import { criarEnsaioSchema, editarEnsaioSchema, notaEnsaioSchema, presencaEnsaioSchema } from '../../shared/schemas.js';
 import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, StatusPresenca } from '../../shared/tipos.js';
@@ -41,11 +41,11 @@ type Membros = Map<number, string[]>;
 export function criarEnsaios({
   db,
   agora,
-  notificar = async () => {}
+  notificar = () => {}
 }: {
   db: Banco;
   agora: () => number;
-  notificar?: (usuarioId: number, carga: CargaPush) => void | Promise<void>;
+  notificar?: (usuarioId: number, carga: CargaPush) => void;
 }) {
   async function carregarBanda(anuncioId: number) {
     const [a] = await db.orm.select().from(anuncios).where(eq(anuncios.id, anuncioId)).limit(1);

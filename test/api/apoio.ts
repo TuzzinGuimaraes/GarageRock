@@ -7,6 +7,18 @@ import { lerConfig } from '../../server/config.js';
 
 export const DIA = 86_400_000;
 
+// Banco vazio no PGlite ou, com TEST_DATABASE_URL, no Postgres de verdade (apaga e recria o schema public).
+// `migrando: false` devolve o banco sem nenhuma migração, para o teste aplicá-las por conta própria.
+export async function abrirBancoVazio({ migrando = true } = {}): Promise<Banco> {
+  if (!process.env.TEST_DATABASE_URL) return abrirPglite(undefined, { migrando });
+  const db = await abrirPostgres(process.env.TEST_DATABASE_URL);
+  await db.executarSqlBruto('DROP SCHEMA public CASCADE');
+  await db.executarSqlBruto('CREATE SCHEMA public');
+  if (migrando) await migrar(db);
+  return db;
+}
+
+
 export interface RespostaTeste<T = any> {
   status: number;
   dados: T;
@@ -42,7 +54,7 @@ export async function iniciar() {
     agora,
     chaves: { publicKey: 'chave-teste', privateKey: 'x' },
     assunto: 'mailto:t@t',
-    enviar: async (sub, corpo) => { enviados.push({ endpoint: sub.endpoint, ...JSON.parse(corpo) }); }
+    enviar: (sub, corpo) => { enviados.push({ endpoint: sub.endpoint, ...JSON.parse(corpo) }); return Promise.resolve(); }
   });
   const config = { ...lerConfig({}), android: { pacote: 'br.app.garagerock.twa', impressoes: ['AA:BB'] } };
   const pendentes = new Set<Promise<unknown>>();

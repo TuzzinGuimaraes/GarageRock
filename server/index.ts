@@ -10,5 +10,5 @@ servidor.listen(config.porta, config.host, () => {
 });
 
 for (const sinal of ['SIGINT', 'SIGTERM']) {
-  process.on(sinal, async () => { servidor.close(); await db.fechar(); process.exit(0); });
+  process.on(sinal, () => { servidor.close(); void db.fechar().then(() => process.exit(0)); });
 }
