@@ -1,0 +1,122 @@
+# Garage Rock
+
+Glossário do domínio: os termos que o código, a interface e as conversas sobre o projeto usam. O Garage Rock ajuda bandas a se organizarem (ensaios, presença, anotações) e ajuda músicos de qualquer nível, sobretudo quem está começando, a achar ou formar banda para tocar presencialmente. O idioma do domínio é o português. Para o porquê das decisões, leia `docs/adr/`.
+
+## Banda
+
+**Banda**:
+Grupo de músicos que toca junto presencialmente, com nome, estilos, Líder e Integrantes. Pode ter um Anúncio no Mural ou ser Banda fechada.
+_Avoid_: projeto, grupo; e "anúncio" para falar da Banda em si.
+
+**Banda fechada**:
+Banda sem Vaga aberta, que não aparece no Mural e usa o app só para se organizar.
+_Avoid_: banda privada, banda oculta
+
+**Líder**:
+Quem criou a Banda. Há um só por Banda.
+_Avoid_: autor, dono, admin da banda
+
+**Integrante**:
+Pessoa com conta que faz parte da Banda com vínculo confirmado. O Líder também é Integrante. Quem aceitou um Convite de formação e ainda espera a confirmação do Líder não é Integrante.
+_Avoid_: membro, participante
+
+**Formação**:
+Quem toca o quê na Banda, como aparece para os outros. Inclui pessoas sem conta no app.
+_Avoid_: line-up, elenco
+
+**Convite de formação**:
+Link para uma pessoa específica ocupar um lugar da Formação. Ela vira Integrante quando aceita e o Líder confirma.
+
+**Link da banda**:
+Link que o Líder compartilha para qualquer pessoa entrar na Banda como Integrante, escolhendo o instrumento.
+_Avoid_: convite da banda
+
+## Procura
+
+**Mural**:
+Lista pública dos Anúncios com Vaga aberta, que qualquer pessoa vê sem conta.
+_Avoid_: feed, vitrine
+
+**Anúncio**:
+O que a Banda publica no Mural para atrair músicos: estilos, objetivo, frequência e Vagas.
+_Avoid_: post, cartaz
+
+**Vaga**:
+Instrumento que a Banda procura num Anúncio. Fica aberta ou fechada.
+
+**Formação em aberto**:
+Anúncio que aceita qualquer instrumento, para quem está começando a Banda do zero.
+
+**Candidatura**:
+Gesto de um músico de se oferecer para uma ou mais Vagas de um Anúncio, sem precisar escrever. O Líder decide: pendente, aprovada ou recusada.
+_Avoid_: interesse, contato, match
+
+**Candidato**:
+Quem fez uma Candidatura.
+_Avoid_: interessado
+
+**Efetivar**:
+Tornar um Candidato aprovado Integrante da Banda.
+_Avoid_: contratar
+
+**Conversa**:
+Troca de mensagens privada entre a Banda e um Candidato. Há uma por Candidatura.
+_Avoid_: chat, contato
+
+**Estou disponível**:
+Oferta de um músico sem Banda, com instrumento, Nível, Região e uma frase, para que Bandas o convidem. Não é um diretório de pessoas.
+_Avoid_: procuro banda, perfil público
+
+**Região**:
+Onde o músico mora ou a Banda ensaia, escolhida numa lista fechada: as Regiões Administrativas do DF, o Entorno (GO) ou Fora do DF.
+_Avoid_: bairro, cidade
+
+**Nível**:
+Quanto o músico já toca: Iniciante, Intermediário ou Experiente. Uma Vaga também pode aceitar Qualquer nível.
+_Avoid_: experiência (o texto livre do perfil é outra coisa), habilidade
+
+## Ensaio
+
+**Ensaio**:
+Encontro marcado da Banda, com data, hora, duração e local.
+_Avoid_: evento, sessão
+
+**Tryout**:
+Ensaio para o qual a Banda chama um ou mais Candidatos aprovados para testar instrumentos.
+_Avoid_: teste, audição
+
+**Presença**:
+Resposta de cada pessoa chamada para um Ensaio: Vou, Não vou ou ainda sem resposta.
+
+**Pauta**:
+Lista de itens a passar num Ensaio, que se marcam como feitos. Candidatos chamados para um Tryout também a veem.
+
+**Pós-ensaio**:
+Anotação dos Integrantes sobre como foi um Ensaio. Só Integrantes a veem.
+_Avoid_: feedback, ata
+
+## Conta e confiança
+
+**Aviso**:
+Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, Ensaio). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
+_Avoid_: notificação
+
+**Admin**:
+Pessoa da equipe do Garage Rock que modera Denúncias e gera Senhas temporárias.
+_Avoid_: moderador
+
+**Denúncia**:
+Relato de um perfil, Anúncio ou mensagem para o Admin analisar. Sozinha, não pune ninguém.
+
+**Bloqueio**:
+Impede que outra conta entre em contato com quem bloqueou, em qualquer Anúncio.
+
+**Senha temporária**:
+Senha que o Admin gera para quem perdeu o acesso. Vale uma vez e obriga a definir uma senha nova.
+
+**Escola parceira**:
+Escola de música que divulga o app e pode ceder salas para Ensaios. No piloto, a parceria é combinada fora do app.
+_Avoid_: cliente, organização
+
+**Banda ativa na semana**:
+Banda com dois ou mais Integrantes que teve pelo menos um Ensaio ou uma anotação na semana. É o número que mede se o produto funciona.
