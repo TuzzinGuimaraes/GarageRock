@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { anuncios, avisos, bloqueios, contatos, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
+import type { ServicoBanda } from './banda.js';
 import type { CargaPush } from '../push.js';
 import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.js';
 import { editarAnuncioSchema, entrarBandaSchema, instrumentoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
@@ -32,10 +33,12 @@ type LinhaIntegrante = typeof integrantes.$inferSelect;
 export function criarAnuncios({
   db,
   agora,
+  banda: servicoBanda,
   notificar = () => {}
 }: {
   db: Banco;
   agora: () => number;
+  banda: ServicoBanda;
   notificar?: (usuarioId: number, carga: CargaPush) => void;
 }) {
   const porId = async (id: number) => (await db.orm.select().from(anuncios).where(eq(anuncios.id, id)).limit(1))[0];
@@ -86,7 +89,7 @@ export function criarAnuncios({
 
   async function doAutor(ctx: ContextoSessao, id: unknown): Promise<LinhaAnuncio> {
     const a = await carregar(id);
-    if (a.autorId !== ctx.usuario.id) throw proibido('Só quem publicou pode alterar este anúncio.');
+    await servicoBanda.exigir(ctx, a.id, 'gerir', { incluirRemovida: true });
     if (a.removidoEm) throw recusar('Este anúncio foi removido pela moderação.');
     return a;
   }
@@ -219,10 +222,12 @@ export function criarAnuncios({
       const [listaVagas, listaIntegrantes, autor] = await Promise.all([vagasDe(a.id), integrantesDe(a.id), autorDe(a.autorId)]);
       const sit = situacaoCom(a, listaVagas, autor);
       const eu = ctx?.usuario;
-      const souAutor = eu?.id === a.autorId;
-      // Ver o anúncio (inclusive banda fechada) vale também para quem aceitou e aguarda a confirmação do líder.
-      const souIntegrante = Boolean(eu && listaIntegrantes.some(i => i.usuarioId === eu.id && (i.estado === 'vinculado' || i.estado === 'aceito')));
-      if (!sit.visivel && !souAutor && !souIntegrante && !temContato && eu?.papel !== 'admin') throw naoEncontrado('Este anúncio não está no mural agora.');
+      const papel = eu ? servicoBanda.papelNaLista(a, listaIntegrantes, eu.id) : null;
+      const souAutor = papel === 'lider';
+      // Ver o anúncio (inclusive banda fechada) vale também para quem aceitou e aguarda a confirmação do líder,
+      // que não é Integrante: a formação só mostra estado e papel a quem pode ver a Banda.
+      const veABanda = servicoBanda.pode(papel, 'ver', { usuarioId: eu?.id ?? 0 });
+      if (!sit.visivel && !souAutor && !veABanda && !temContato && eu?.papel !== 'admin') throw naoEncontrado('Este anúncio não está no mural agora.');
       return {
         ...montarResumo(a, listaVagas, listaIntegrantes, autor),
         descricao: a.descricao,
@@ -244,8 +249,8 @@ export function criarAnuncios({
           instrumento: i.instrumento,
           nome: i.nome,
           perfilId: eu && i.estado === 'vinculado' && i.aparecer ? (i.usuarioId ?? undefined) : undefined,
-          estado: (souAutor || souIntegrante) ? (i.estado as EstadoIntegrante) : undefined,
-          papel: (souAutor || souIntegrante) ? (i.papel as PapelIntegrante) : undefined
+          estado: (souAutor || veABanda) ? (i.estado as EstadoIntegrante) : undefined,
+          papel: (souAutor || veABanda) ? (i.papel as PapelIntegrante) : undefined
         })),
         vagas: souAutor ? listaVagas.map(x => ({ id: x.id, instrumento: x.instrumento, aberta: Boolean(x.aberta) })) : undefined
       };
@@ -253,21 +258,9 @@ export function criarAnuncios({
 
     async meus(ctx: ContextoSessao): Promise<MeuAnuncio[]> {
       const eu = ctx.usuario.id;
-      // Só vínculo confirmado pelo líder: quem apenas aceitou o convite ainda não é integrante.
-      const minhasVinc = await db.orm.select({ anuncioId: integrantes.anuncioId, papel: integrantes.papel })
-        .from(integrantes)
-        .where(and(
-          eq(integrantes.usuarioId, eu),
-          eq(integrantes.estado, 'vinculado')
-        ));
-      const vincIds = [...new Set(minhasVinc.map(v => v.anuncioId))];
-      const cond = vincIds.length
-        ? or(eq(anuncios.autorId, eu), and(inArray(anuncios.id, vincIds), isNull(anuncios.removidoEm)))
-        : eq(anuncios.autorId, eu);
-
-      const linhas = await db.orm.select().from(anuncios)
-        .where(cond)
-        .orderBy(desc(anuncios.publicadoEm), desc(anuncios.id));
+      const minhas = await servicoBanda.minhasBandas(eu);
+      const linhas = minhas.map(m => m.banda);
+      const papelPor = new Map(minhas.map(m => [m.banda.id, m.papel]));
       if (!linhas.length) return [];
       const ids = linhas.map(a => a.id);
       const autorIds = [...new Set(linhas.map(a => a.autorId))];
@@ -283,7 +276,7 @@ export function criarAnuncios({
         const vs = vagasPor.get(a.id) || [];
         const ints = intsPor.get(a.id) || [];
         const autor = autorPor.get(a.autorId) || { id: a.autorId, nome: ctx.usuario.nome, suspensoEm: null };
-        const meuPapel: PapelIntegrante = a.autorId === eu ? 'lider' : 'integrante';
+        const meuPapel: PapelIntegrante = papelPor.get(a.id)!;
         const unicos = new Set<number>([a.autorId]);
         for (const i of ints) { if (i.usuarioId) unicos.add(i.usuarioId); }
         return {
@@ -434,8 +427,7 @@ export function criarAnuncios({
       const iid = validarId(integranteId);
       const [i] = await db.orm.select().from(integrantes).where(eq(integrantes.id, iid)).limit(1);
       if (!i) throw naoEncontrado('Integrante não encontrado.');
-      const a = (await porId(i.anuncioId));
-      if (i.usuarioId !== ctx.usuario.id && a.autorId !== ctx.usuario.id) throw proibido();
+      if (i.usuarioId !== ctx.usuario.id) await servicoBanda.exigir(ctx, i.anuncioId, 'gerir', { incluirRemovida: true });
       await db.orm.update(integrantes)
         .set({ estado: 'sem-conta', usuarioId: null, aparecer: 0, conviteHash: null })
         .where(eq(integrantes.id, i.id));

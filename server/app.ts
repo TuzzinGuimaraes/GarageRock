@@ -11,6 +11,7 @@ import type { ServicoPush } from './push.js';
 import { ErroHttp, naoAutenticado, proibido, recusar } from './erros.js';
 import { criarContas, DURACAO_SESSAO, usuarioPublico, type ContextoSessao } from './dominio/contas.js';
 import { criarAnuncios } from './dominio/anuncios.js';
+import { criarBanda } from './dominio/banda.js';
 import { criarContatos } from './dominio/contatos.js';
 import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
@@ -57,9 +58,10 @@ export function criarApp({
 }: OpcoesApp) {
   const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]): void => { aoFundo(push.notificar(id, carga)); };
   const contas = criarContas({ db, agora });
-  const anuncios = criarAnuncios({ db, agora, notificar });
-  const ensaios = criarEnsaios({ db, agora, notificar });
-  const contatos = criarContatos({ db, agora, anuncios, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
+  const banda = criarBanda({ db });
+  const anuncios = criarAnuncios({ db, agora, banda, notificar });
+  const ensaios = criarEnsaios({ db, agora, banda, notificar });
+  const contatos = criarContatos({ db, agora, anuncios, banda, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
   const perfis = criarPerfis({ db, agora, anuncios, contatos });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
   const pasta = path.join(config.raiz, 'dist');
