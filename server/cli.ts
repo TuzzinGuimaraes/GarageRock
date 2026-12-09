@@ -1,8 +1,9 @@
-// Comandos locais do responsável: `npm run admin -- promover <email> | rebaixar <email> | vapid`.
+// Comandos locais do responsável: `npm run admin -- promover <email> | rebaixar <email> | senha-temporaria <email> | vapid`.
 import * as webpush from 'web-push';
 import { eq } from 'drizzle-orm';
 import { usuarios } from './db/schema.js';
 import { lerConfig } from './config.js';
+import { criarContas } from './dominio/contas.js';
 import { abrirBancoDoAmbiente } from './montar.js';
 
 const [comando, arg] = process.argv.slice(2);
@@ -23,7 +24,20 @@ if (comando === 'vapid') {
   } finally {
     await db.fechar();
   }
+} else if (comando === 'senha-temporaria') {
+  if (!arg) { console.error('Informe o e-mail da conta.'); process.exit(1); }
+  const config = lerConfig();
+  const db = await abrirBancoDoAmbiente(config);
+  try {
+    const senha = await criarContas({ db, agora: Date.now }).gerarSenhaTemporaria(arg);
+    console.log(`Senha temporária de ${arg.trim().toLowerCase()} (vale 30 minutos e uma vez; mostrada só agora):\n${senha}\nTodas as sessões da conta foram encerradas.`);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    process.exitCode = 1;
+  } finally {
+    await db.fechar();
+  }
 } else {
-  console.log('Uso: npm run admin -- promover <email> | rebaixar <email> | vapid');
+  console.log('Uso: npm run admin -- promover <email> | rebaixar <email> | senha-temporaria <email> | vapid');
   process.exit(comando ? 1 : 0);
 }

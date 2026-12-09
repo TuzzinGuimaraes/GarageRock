@@ -4,8 +4,8 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
-import { cadastroSchema } from '@shared/schemas';
-import type { Bloqueado, UsuarioPublico } from '@shared/tipos';
+import { cadastroSchema, novaSenhaSchema } from '@shared/schemas';
+import type { Bloqueado, RespostaSessao, UsuarioPublico } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAtualizarSessao, useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -27,6 +27,13 @@ export function EntrarPage() {
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [perdi, setPerdi] = useState(false);
+  const suporte = useQuery({
+    queryKey: ['suporte'],
+    queryFn: () => api.get<{ email: string }>('/api/suporte'),
+    enabled: perdi,
+    staleTime: 5 * 60_000
+  });
 
   if (usuario) return <Navigate to={destinoSeguro(params)} replace />;
 
@@ -46,9 +53,9 @@ export function EntrarPage() {
           setErro('');
           setEnviando(true);
           try {
-            const r = await api.post<{ usuario: UsuarioPublico }>('/api/entrar', { email, senha });
-            await atualizarSessao(r.usuario);
-            navigate(destinoSeguro(params), { replace: true });
+            const r = await api.post<RespostaSessao>('/api/entrar', { email, senha });
+            await atualizarSessao(r.usuario, r.trocaDeSenhaObrigatoria);
+            navigate(r.trocaDeSenhaObrigatoria ? '/nova-senha' : destinoSeguro(params), { replace: true });
           } catch (ex) {
             setErro(erroDe(ex));
             setEnviando(false);
@@ -89,6 +96,112 @@ export function EntrarPage() {
         <Link to={`/cadastro${voltaQuery}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
           Criar conta
         </Link>
+      </form>
+
+      <section className="grid gap-2">
+        <button
+          type="button"
+          aria-expanded={perdi}
+          onClick={() => setPerdi(v => !v)}
+          className="min-h-11 text-center text-[0.88rem] font-semibold text-marca-texto underline"
+        >
+          Perdi o acesso
+        </button>
+        {perdi && (
+          <div className="grid gap-1.5 rounded-xl border border-borda bg-superficie p-4 text-[0.86rem] text-texto">
+            <p>Não enviamos e-mail de recuperação. Peça ajuda a quem cuida do Garage Rock: depois de confirmar que a conta é sua, ela gera uma Senha temporária.</p>
+            <p>A Senha temporária vale uma vez e por 30 minutos. Ao entrar com ela, você define uma senha nova.</p>
+            {suporte.data?.email ? (
+              <p className="font-semibold text-forte">
+                Contato de suporte: <a href={`mailto:${suporte.data.email}`} className="text-marca-texto underline">{suporte.data.email}</a>
+              </p>
+            ) : suporte.isLoading ? null : (
+              <p className="font-semibold text-forte">Fale com a escola de música ou com quem convidou você para o Garage Rock.</p>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export function NovaSenhaPage() {
+  const { usuario, trocaDeSenhaObrigatoria } = useSessao();
+  const atualizarSessao = useAtualizarSessao();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { avisar } = useAppUi();
+  const erroRef = useRef<HTMLParagraphElement>(null);
+  const [senha, setSenha] = useState('');
+  const [senha2, setSenha2] = useState('');
+  const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  if (!trocaDeSenhaObrigatoria) return <Navigate to={usuario ? '/' : '/entrar'} replace />;
+
+  const falhar = (msg: string) => {
+    setErro(msg);
+    requestAnimationFrame(() => erroRef.current?.focus());
+  };
+
+  return (
+    <div className="grid gap-4 pt-5">
+      <div>
+        <h1 tabIndex={-1} data-foco="" className="text-[1.5rem] font-bold text-forte">Defina uma senha nova</h1>
+        <p className="mt-1 text-[0.86rem] text-suave">Você entrou com uma Senha temporária. Escolha a senha que vai usar daqui para frente.</p>
+      </div>
+
+      <form
+        noValidate
+        className="grid gap-3.5"
+        onSubmit={async e => {
+          e.preventDefault();
+          setErro('');
+          const corpo = { senha, senha2 };
+          const valid = novaSenhaSchema.safeParse(corpo);
+          if (!valid.success) return falhar(valid.error.issues[0]?.message || 'Confira os dados.');
+          setEnviando(true);
+          try {
+            const r = await api.post<{ usuario: UsuarioPublico }>('/api/senha-nova', corpo);
+            await atualizarSessao(r.usuario, false);
+            avisar('Senha nova definida.');
+            navigate('/', { replace: true });
+          } catch (ex) {
+            setEnviando(false);
+            falhar(erroDe(ex));
+          }
+        }}
+      >
+        <label className="grid gap-1.5">
+          <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Senha nova (mín. 8 caracteres)</span>
+          <input type="password" name="senha" autoComplete="new-password" minLength={8} required value={senha} onChange={e => setSenha(e.target.value)}
+            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+        </label>
+        <label className="grid gap-1.5">
+          <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Confirme a senha nova</span>
+          <input type="password" name="senha2" autoComplete="new-password" minLength={8} required value={senha2} onChange={e => setSenha2(e.target.value)}
+            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+        </label>
+
+        {erro && <p ref={erroRef} tabIndex={-1} role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>}
+
+        <button type="submit" disabled={enviando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
+          Salvar senha nova
+        </button>
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await api.post('/api/sair');
+              qc.clear();
+              await atualizarSessao(null);
+              navigate('/entrar', { replace: true });
+            } catch (ex) { avisar(erroDe(ex), true); }
+          }}
+          className="btn-tactil min-h-11 rounded-xl border border-borda bg-superficie px-4 font-bold text-forte"
+        >
+          Sair
+        </button>
       </form>
     </div>
   );

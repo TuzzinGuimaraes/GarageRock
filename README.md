@@ -14,6 +14,7 @@ npm install
 npm run dev               # API em :3000 + Vite com HMR em http://127.0.0.1:5173 (PGlite local)
 npm run build && npm start # versão compilada (dist/) em http://127.0.0.1:3000
 npm run admin -- promover voce@exemplo.com.br
+npm run admin -- senha-temporaria voce@exemplo.com.br   # gera a Senha temporária de quem perdeu o acesso
 ```
 
 ## Verificação e testes
@@ -21,7 +22,7 @@ npm run admin -- promover voce@exemplo.com.br
 ```bash
 npm run typecheck                                 # checagem estrita de tipos (shared + server + web + test)
 npm run build                                     # build da PWA em dist/
-npm test                                          # 47 testes de API (PGlite em memória)
+npm test                                          # testes de API (PGlite em memória)
 TEST_DATABASE_URL=postgres://… npm test           # a mesma suíte num Postgres real (APAGA o schema public)
 CHROMIUM_PATH=/caminho/chrome npm run test:e2e    # 7 jornadas pela interface React (390 px)
 ```
