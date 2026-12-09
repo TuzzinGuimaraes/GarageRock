@@ -220,6 +220,7 @@ export function criarAnuncios({
       const sit = situacaoCom(a, listaVagas, autor);
       const eu = ctx?.usuario;
       const souAutor = eu?.id === a.autorId;
+      // Ver o anúncio (inclusive banda fechada) vale também para quem aceitou e aguarda a confirmação do líder.
       const souIntegrante = Boolean(eu && listaIntegrantes.some(i => i.usuarioId === eu.id && (i.estado === 'vinculado' || i.estado === 'aceito')));
       if (!sit.visivel && !souAutor && !souIntegrante && !temContato && eu?.papel !== 'admin') throw naoEncontrado('Este anúncio não está no mural agora.');
       return {
@@ -252,11 +253,12 @@ export function criarAnuncios({
 
     async meus(ctx: ContextoSessao): Promise<MeuAnuncio[]> {
       const eu = ctx.usuario.id;
+      // Só vínculo confirmado pelo líder: quem apenas aceitou o convite ainda não é integrante.
       const minhasVinc = await db.orm.select({ anuncioId: integrantes.anuncioId, papel: integrantes.papel })
         .from(integrantes)
         .where(and(
           eq(integrantes.usuarioId, eu),
-          or(eq(integrantes.estado, 'vinculado'), eq(integrantes.estado, 'aceito'))
+          eq(integrantes.estado, 'vinculado')
         ));
       const vincIds = [...new Set(minhasVinc.map(v => v.anuncioId))];
       const cond = vincIds.length

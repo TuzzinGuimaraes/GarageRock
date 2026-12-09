@@ -14,6 +14,7 @@ import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { CargaPush } from '../push.js';
 import { exigir, naoEncontrado, proibido, recusar, validar, validarId } from '../erros.js';
+import { formatarDataCurta } from '../tempo.js';
 import { criarEnsaioSchema, editarEnsaioSchema, notaEnsaioSchema, presencaEnsaioSchema } from '../../shared/schemas.js';
 import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, StatusPresenca } from '../../shared/tipos.js';
 
@@ -31,14 +32,11 @@ function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]>
   return mapa;
 }
 
-function formatarDataCurta(ms: number): string {
-  const d = new Date(ms);
-  const dia = String(d.getDate()).padStart(2, '0');
-  const mes = String(d.getMonth() + 1).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${dia}/${mes} às ${hh}:${mm}`;
-}
+const DIA_MS = 86_400_000;
+// Ensaio ainda aceita resposta de presença até 2 h depois do início.
+const JANELA_RESPOSTA_MS = 2 * 3600_000;
+
+type Membros = Map<number, string[]>;
 
 export function criarEnsaios({
   db,
@@ -55,29 +53,40 @@ export function criarEnsaios({
     return a;
   }
 
-  async function membrosDaBanda(anuncioId: number, autorId: number) {
-    const ints = await db.orm.select({
-      usuarioId: integrantes.usuarioId,
-      instrumento: integrantes.instrumento,
-      estado: integrantes.estado
-    }).from(integrantes).where(
-      and(
-        eq(integrantes.anuncioId, anuncioId),
-        or(eq(integrantes.estado, 'vinculado'), eq(integrantes.estado, 'aceito'))
-      )
-    );
-    const mapa = new Map<number, string[]>();
-    const [autor] = await db.orm.select({ instrumentos: usuarios.instrumentos })
-      .from(usuarios).where(eq(usuarios.id, autorId)).limit(1);
-    const instAutor = autor ? json<string[]>(autor.instrumentos, []).slice(0, 1) : [];
-    mapa.set(autorId, instAutor);
+  // Integrante da banda = quem publicou + integrantes com vínculo confirmado pelo líder ('vinculado').
+  // Quem só aceitou o convite ('aceito') ainda não é integrante.
+  async function membrosDasBandas(bandas: { id: number; autorId: number }[]): Promise<Map<number, Membros>> {
+    const resultado = new Map<number, Membros>();
+    if (!bandas.length) return resultado;
+    const ids = bandas.map(b => b.id);
+    const autorIds = [...new Set(bandas.map(b => b.autorId))];
+    const [ints, autores] = await Promise.all([
+      db.orm.select({ anuncioId: integrantes.anuncioId, usuarioId: integrantes.usuarioId, instrumento: integrantes.instrumento })
+        .from(integrantes)
+        .where(and(inArray(integrantes.anuncioId, ids), eq(integrantes.estado, 'vinculado')))
+        .orderBy(asc(integrantes.ordem), asc(integrantes.id)),
+      db.orm.select({ id: usuarios.id, instrumentos: usuarios.instrumentos })
+        .from(usuarios).where(inArray(usuarios.id, autorIds))
+    ]);
+    const instAutor = new Map(autores.map(u => [u.id, json<string[]>(u.instrumentos, []).slice(0, 1)]));
+    for (const b of bandas) resultado.set(b.id, new Map([[b.autorId, instAutor.get(b.autorId) || []]]));
     for (const i of ints) {
       if (!i.usuarioId) continue;
+      const mapa = resultado.get(i.anuncioId)!;
       const atual = mapa.get(i.usuarioId) || [];
       if (!atual.includes(i.instrumento)) atual.push(i.instrumento);
       mapa.set(i.usuarioId, atual);
     }
-    return mapa;
+    return resultado;
+  }
+
+  async function membrosDaBanda(anuncioId: number, autorId: number): Promise<Membros> {
+    return (await membrosDasBandas([{ id: anuncioId, autorId }])).get(anuncioId)!;
+  }
+
+  function exigirDataValida(dataInicio: number) {
+    const t = agora();
+    exigir(dataInicio >= t - DIA_MS && dataInicio <= t + 730 * DIA_MS, 'Escolha uma data entre ontem e daqui a dois anos.');
   }
 
   async function exigirMembro(ctx: ContextoSessao, anuncioId: number) {
@@ -99,16 +108,17 @@ export function criarEnsaios({
   return {
     async listar(ctx: ContextoSessao): Promise<Ensaio[]> {
       const eu = ctx.usuario.id;
+      // Fora das bandas de que é integrante, a pessoa só vê ensaios para os quais foi chamada como candidata.
       const minhasPart = await db.orm.select({ ensaioId: ensaioParticipantes.ensaioId })
         .from(ensaioParticipantes)
-        .where(eq(ensaioParticipantes.usuarioId, eu));
+        .where(and(eq(ensaioParticipantes.usuarioId, eu), eq(ensaioParticipantes.tipo, 'candidato')));
 
       const bandasVinculadas = await db.orm.select({ id: anuncios.id })
         .from(anuncios)
         .leftJoin(integrantes, and(
           eq(integrantes.anuncioId, anuncios.id),
           eq(integrantes.usuarioId, eu),
-          or(eq(integrantes.estado, 'vinculado'), eq(integrantes.estado, 'aceito'))
+          eq(integrantes.estado, 'vinculado')
         ))
         .where(and(
           isNull(anuncios.removidoEm),
@@ -135,8 +145,11 @@ export function criarEnsaios({
 
       if (!linhas.length) return [];
       const ids = linhas.map(l => l.ensaio.id);
+      const bandasDaLista = [...new Map(linhas.map(l => [l.ensaio.anuncioId, { id: l.ensaio.anuncioId, autorId: l.bandaAutorId }])).values()];
+      const membrosPor = await membrosDasBandas(bandasDaLista);
+      const todosMembros = [...new Set([...membrosPor.values()].flatMap(m => [...m.keys()]))];
 
-      const [todosPart, todasNotas] = await Promise.all([
+      const [todosPart, todasNotas, pessoas] = await Promise.all([
         db.orm.select({
           ensaioId: ensaioParticipantes.ensaioId,
           usuarioId: ensaioParticipantes.usuarioId,
@@ -166,25 +179,56 @@ export function criarEnsaios({
           .from(ensaioNotas)
           .innerJoin(usuarios, eq(usuarios.id, ensaioNotas.autorId))
           .where(inArray(ensaioNotas.ensaioId, ids))
-          .orderBy(asc(ensaioNotas.id))
+          .orderBy(asc(ensaioNotas.id)),
+        db.orm.select({
+          id: usuarios.id,
+          nome: usuarios.nome,
+          temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
+          fotoVersao: usuarios.fotoAtualizadaEm
+        }).from(usuarios).where(inArray(usuarios.id, todosMembros))
       ]);
 
       const partPor = agruparPor(todosPart, 'ensaioId');
       const notasPor = agruparPor(todasNotas, 'ensaioId');
+      const pessoaPor = new Map(pessoas.map(p => [p.id, p]));
       const setBandasMembro = new Set(bandaIds);
+      const desde = agora() - JANELA_RESPOSTA_MS;
 
       return linhas.map(({ ensaio: e, bandaTitulo }) => {
-        const ps = (partPor.get(e.id) || []).map<EnsaioParticipante>(p => ({
-          usuarioId: p.usuarioId,
-          nome: p.nome,
-          temFoto: Boolean(p.temFoto),
-          fotoVersao: p.fotoVersao || 0,
-          contatoId: p.contatoId,
-          tipo: p.tipo as 'integrante' | 'candidato',
-          instrumentos: json<string[]>(p.instrumentos, []),
-          status: p.status as StatusPresenca,
-          respondidoEm: p.respondidoEm
-        }));
+        const membros = membrosPor.get(e.anuncioId) || new Map();
+        // Quem saiu da banda some da lista; candidatos ficam.
+        const ps = (partPor.get(e.id) || [])
+          .filter(p => p.tipo === 'candidato' || membros.has(p.usuarioId))
+          .map<EnsaioParticipante>(p => ({
+            usuarioId: p.usuarioId,
+            nome: p.nome,
+            temFoto: Boolean(p.temFoto),
+            fotoVersao: p.fotoVersao || 0,
+            contatoId: p.contatoId,
+            tipo: p.tipo as 'integrante' | 'candidato',
+            instrumentos: json<string[]>(p.instrumentos, []),
+            status: p.status as StatusPresenca,
+            respondidoEm: p.respondidoEm
+          }));
+        // Quem entrou na banda depois do ensaio marcado entra como pendente enquanto ainda dá para responder.
+        if (e.dataInicio > desde) {
+          for (const [uid, insts] of membros) {
+            if (ps.some(p => p.usuarioId === uid)) continue;
+            const pessoa = pessoaPor.get(uid);
+            if (!pessoa) continue;
+            ps.push({
+              usuarioId: uid,
+              nome: pessoa.nome,
+              temFoto: Boolean(pessoa.temFoto),
+              fotoVersao: pessoa.fotoVersao || 0,
+              contatoId: null,
+              tipo: 'integrante',
+              instrumentos: insts,
+              status: 'pendente',
+              respondidoEm: null
+            });
+          }
+        }
         const euPart = ps.find(p => p.usuarioId === eu);
         const podeGerir = setBandasMembro.has(e.anuncioId);
         const ns = (notasPor.get(e.id) || [])
@@ -220,6 +264,7 @@ export function criarEnsaios({
 
     async criar(ctx: ContextoSessao, entrada: unknown) {
       const d = validar(criarEnsaioSchema, entrada);
+      exigirDataValida(d.dataInicio);
       const { banda, membros } = await exigirMembro(ctx, d.anuncioId);
       const t = agora();
 
@@ -344,6 +389,7 @@ export function criarEnsaios({
       const e = await carregarEnsaio(id);
       await exigirMembro(ctx, e.anuncioId);
       const d = validar(editarEnsaioSchema, entrada);
+      if (d.dataInicio !== undefined) exigirDataValida(d.dataInicio);
       await db.orm.update(ensaios).set({
         titulo: d.titulo ?? e.titulo,
         dataInicio: d.dataInicio ?? e.dataInicio,
@@ -394,16 +440,32 @@ export function criarEnsaios({
       const [part] = await db.orm.select().from(ensaioParticipantes)
         .where(and(eq(ensaioParticipantes.ensaioId, e.id), eq(ensaioParticipantes.usuarioId, ctx.usuario.id)))
         .limit(1);
-      if (!part) throw proibido('Você não faz parte deste ensaio.');
+      const banda = await carregarBanda(e.anuncioId);
+      const membros = await membrosDaBanda(banda.id, banda.autorId);
+      const souMembro = membros.has(ctx.usuario.id);
+      // Candidato responde pela própria linha; integrante só enquanto estiver na banda (inclusive quem entrou depois).
+      if (part ? part.tipo !== 'candidato' && !souMembro : !souMembro) throw proibido('Você não faz parte deste ensaio.');
 
       const t = agora();
-      const banda = await carregarBanda(e.anuncioId);
       const alvoNotif = e.criadorId !== ctx.usuario.id ? e.criadorId : (banda.autorId !== ctx.usuario.id ? banda.autorId : null);
+      const contatoId = part?.contatoId ?? null;
 
       await db.transacao(async tx => {
-        await tx.update(ensaioParticipantes)
-          .set({ status, respondidoEm: t })
-          .where(and(eq(ensaioParticipantes.ensaioId, e.id), eq(ensaioParticipantes.usuarioId, ctx.usuario.id)));
+        if (part) {
+          await tx.update(ensaioParticipantes)
+            .set({ status, respondidoEm: t })
+            .where(and(eq(ensaioParticipantes.ensaioId, e.id), eq(ensaioParticipantes.usuarioId, ctx.usuario.id)));
+        } else {
+          await tx.insert(ensaioParticipantes).values({
+            ensaioId: e.id,
+            usuarioId: ctx.usuario.id,
+            contatoId: null,
+            tipo: 'integrante',
+            instrumentos: JSON.stringify(membros.get(ctx.usuario.id) || []),
+            status,
+            respondidoEm: t
+          });
+        }
 
         // Marca como lido eventual aviso pendente deste ensaio para quem respondeu
         await tx.update(avisos)
@@ -416,7 +478,7 @@ export function criarEnsaios({
           await tx.insert(avisos).values({
             usuarioId: alvoNotif,
             tipo: 'ensaio',
-            contatoId: part.contatoId,
+            contatoId,
             anuncioId: banda.id,
             ensaioId: e.id,
             deId: ctx.usuario.id,
@@ -472,17 +534,39 @@ export function criarEnsaios({
       await db.orm.delete(ensaioNotas).where(eq(ensaioNotas.id, nid));
     },
 
+    // Mesma regra de listar: candidato pela própria linha; integrante só enquanto estiver na banda,
+    // contando também ensaios marcados antes de entrar e ainda sem resposta.
     async pendentesDe(usuarioId: number): Promise<number> {
-      const [row] = await db.orm.select({ n: sql<number>`COUNT(*)` })
-        .from(ensaioParticipantes)
-        .innerJoin(ensaios, eq(ensaios.id, ensaioParticipantes.ensaioId))
-        .where(and(
-          eq(ensaioParticipantes.usuarioId, usuarioId),
-          eq(ensaioParticipantes.status, 'pendente'),
-          isNull(ensaios.canceladoEm),
-          gt(ensaios.dataInicio, agora() - 2 * 3600_000)
-        ));
-      return Number(row?.n || 0);
+      const desde = agora() - JANELA_RESPOSTA_MS;
+      const souIntegrante = sql`(${anuncios.autorId} = ${usuarioId} OR EXISTS (
+        SELECT 1 FROM integrantes i
+        WHERE i.anuncio_id = ${ensaios.anuncioId} AND i.usuario_id = ${usuarioId} AND i.estado = 'vinculado'
+      ))`;
+      const [[comLinha], [semLinha]] = await Promise.all([
+        db.orm.select({ n: sql<number>`COUNT(*)` })
+          .from(ensaioParticipantes)
+          .innerJoin(ensaios, eq(ensaios.id, ensaioParticipantes.ensaioId))
+          .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
+          .where(and(
+            eq(ensaioParticipantes.usuarioId, usuarioId),
+            eq(ensaioParticipantes.status, 'pendente'),
+            isNull(ensaios.canceladoEm),
+            isNull(anuncios.removidoEm),
+            gt(ensaios.dataInicio, desde),
+            or(eq(ensaioParticipantes.tipo, 'candidato'), souIntegrante)
+          )),
+        db.orm.select({ n: sql<number>`COUNT(*)` })
+          .from(ensaios)
+          .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
+          .where(and(
+            isNull(ensaios.canceladoEm),
+            isNull(anuncios.removidoEm),
+            gt(ensaios.dataInicio, desde),
+            souIntegrante,
+            sql`NOT EXISTS (SELECT 1 FROM ensaio_participantes p WHERE p.ensaio_id = ${ensaios.id} AND p.usuario_id = ${usuarioId})`
+          ))
+      ]);
+      return Number(comLinha?.n || 0) + Number(semLinha?.n || 0);
     },
 
     async proximoPorContato(contatoId: number, usuarioId: number) {
@@ -501,7 +585,7 @@ export function criarEnsaios({
         .where(and(
           eq(ensaioParticipantes.contatoId, contatoId),
           isNull(ensaios.canceladoEm),
-          gt(ensaios.dataInicio, agora() - 2 * 3600_000)
+          gt(ensaios.dataInicio, agora() - JANELA_RESPOSTA_MS)
         ))
         .orderBy(asc(ensaios.dataInicio))
         .limit(1);

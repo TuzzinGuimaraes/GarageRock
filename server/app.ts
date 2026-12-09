@@ -57,10 +57,10 @@ export function criarApp({
   const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]) => aoFundo(push.notificar(id, carga));
   const contas = criarContas({ db, agora });
   const anuncios = criarAnuncios({ db, agora, notificar });
-  const contatos = criarContatos({ db, agora, anuncios, notificar });
+  const ensaios = criarEnsaios({ db, agora, notificar });
+  const contatos = criarContatos({ db, agora, anuncios, ensaiosPendentes: ensaios.pendentesDe, notificar });
   const perfis = criarPerfis({ db, agora, anuncios, contatos });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
-  const ensaios = criarEnsaios({ db, agora, notificar });
   const pasta = path.join(config.raiz, 'dist');
   const limitar = (chave: string, max: number) => contas.limitar(chave, max);
 

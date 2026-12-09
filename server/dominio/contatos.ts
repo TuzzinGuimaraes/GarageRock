@@ -51,11 +51,13 @@ export function criarContatos({
   db,
   agora,
   anuncios: servicoAnuncios,
+  ensaiosPendentes,
   notificar = async () => {}
 }: {
   db: Banco;
   agora: () => number;
   anuncios: ServicoAnuncios;
+  ensaiosPendentes: (usuarioId: number) => Promise<number>;
   notificar?: (usuarioId: number, carga: CargaPush) => void | Promise<void>;
 }) {
   const contatoPorPar = async (anuncioId: number, interessadoId: number) =>
@@ -587,7 +589,7 @@ export function criarContatos({
 
     async contagens(ctx: ContextoSessao): Promise<Contagens> {
       const eu = ctx.usuario.id;
-      const [[av], [msgs], [ensPend]] = await Promise.all([
+      const [[av], [msgs], ensPend] = await Promise.all([
         db.orm.select({ n: sql<number>`COUNT(*)` }).from(avisos)
           .where(and(eq(avisos.usuarioId, eu), eq(avisos.lido, 0), ne(avisos.tipo, 'mensagem'))),
         db.orm.select({ n: sql<number>`COUNT(*)` })
@@ -599,17 +601,9 @@ export function criarContatos({
             ne(mensagens.autorId, eu),
             sql`${mensagens.id} > CASE WHEN ${anuncios.autorId} = ${eu} THEN ${contatos.lidoAutorMsgId} ELSE ${contatos.lidoInteressadoMsgId} END`
           )),
-        db.orm.select({ n: sql<number>`COUNT(*)` })
-          .from(ensaioParticipantes)
-          .innerJoin(ensaios, eq(ensaios.id, ensaioParticipantes.ensaioId))
-          .where(and(
-            eq(ensaioParticipantes.usuarioId, eu),
-            eq(ensaioParticipantes.status, 'pendente'),
-            isNull(ensaios.canceladoEm),
-            gt(ensaios.dataInicio, agora() - 2 * 3600_000)
-          ))
+        ensaiosPendentes(eu)
       ]);
-      return { naoLidos: Number(av.n), conversasNaoLidas: Number(msgs.n), ensaiosPendentes: Number(ensPend?.n || 0) };
+      return { naoLidos: Number(av.n), conversasNaoLidas: Number(msgs.n), ensaiosPendentes: ensPend };
     },
 
     async marcarLidos(ctx: ContextoSessao, { contatoId, avisoId, anuncioId }: { contatoId?: unknown; avisoId?: unknown; anuncioId?: unknown } = {}) {
