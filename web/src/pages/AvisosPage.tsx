@@ -1,5 +1,6 @@
 // Avisos: apenas eventos reais (candidaturas, decisões e convites), com update otimista ao marcar lidos.
 import { Link } from 'react-router-dom';
+import { CalendarDays, MapPin } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Aviso, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -161,8 +162,9 @@ export function AvisosPage() {
                   className={`aviso ensaio grid gap-2.5 rounded-xl border bg-superficie p-3.5 ${n.lido && !pendente ? 'border-borda' : 'border-marca'}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
-                      📅 Ensaio / Tryout{seloNovo}
+                    <span className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
+                      <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                      Ensaio / Tryout{seloNovo}
                     </span>
                     {ens && (
                       <span className={`rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${
@@ -179,7 +181,12 @@ export function AvisosPage() {
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <strong className="text-forte">{n.titulo}</strong>
                       <span className="text-[0.86rem] text-texto">{n.de.nome} {n.resumo}.</span>
-                      {ens?.localTexto && <span className="text-[0.78rem] text-suave">📍 {ens.localTexto}</span>}
+                      {ens?.localTexto && (
+                        <span className="inline-flex items-center gap-1 text-[0.78rem] text-suave">
+                          <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                          {ens.localTexto}
+                        </span>
+                      )}
                       <span className="text-[0.76rem] text-suave">{tempo(n.em)}</span>
                     </span>
                   </div>

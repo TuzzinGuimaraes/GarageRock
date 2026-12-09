@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, Send } from 'lucide-react';
+import { CalendarDays, ChevronLeft, MapPin, Send } from 'lucide-react';
 import type { ConversaDetalhe, DecisaoCandidatura, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
@@ -199,7 +199,10 @@ export function ConversaPage() {
                 {conv.proximoEnsaio.instrumentos.length > 0 ? ` · ${conv.proximoEnsaio.instrumentos.join(', ')}` : ''}
               </p>
               {conv.proximoEnsaio.localTexto && (
-                <p className="text-[0.78rem] text-suave">📍 {conv.proximoEnsaio.localTexto}</p>
+                <p className="inline-flex items-center gap-1 text-[0.78rem] text-suave">
+                  <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                  {conv.proximoEnsaio.localTexto}
+                </p>
               )}
               {!conv.souAutor && conv.proximoEnsaio.meuStatus === 'pendente' ? (
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
@@ -244,9 +247,10 @@ export function ConversaPage() {
               <button
                 type="button"
                 onClick={() => setAbrirTryout(true)}
-                className="btn-tactil min-h-9 flex-none rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
+                className="btn-tactil inline-flex min-h-9 flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
               >
-                📅 Agendar tryout
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                Agendar tryout
               </button>
             </div>
           )}
