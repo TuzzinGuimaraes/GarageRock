@@ -1,4 +1,5 @@
 // Roteador React Router + TanStack QueryClient + Tema Violeta Palco + Provider de Toast/Push.
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TemaProvider } from './lib/tema.tsx';
@@ -20,6 +21,9 @@ import { CadastroPage, ContaPage, EntrarPage } from './pages/ContaPages.tsx';
 import { ConvitePage } from './pages/ConvitePage.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { InstalarPage } from './pages/InstalarPage.tsx';
+
+// Protótipo descartável (ticket 07): só existe em desenvolvimento e fora da navegação do app.
+const PrototipoPage = import.meta.env.DEV ? lazy(() => import('./prototipo/PrototipoPage.tsx').then(m => ({ default: m.PrototipoPage }))) : null;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -48,6 +52,7 @@ export function App() {
         <AppUiProvider>
           <BrowserRouter>
             <Routes>
+              {PrototipoPage ? <Route path="/prototipo" element={<Suspense fallback={null}><PrototipoPage /></Suspense>} /> : null}
               <Route element={<Layout />}>
                 <Route path="/" element={<InicioPage />} />
                 <Route path="/mural" element={<MuralPage />} />
