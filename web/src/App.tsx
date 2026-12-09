@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TemaProvider } from './lib/tema.tsx';
 import { AppUiProvider } from './lib/toast.tsx';
 import { Layout, RequireAuth } from './components/Layout.tsx';
+import { InicioPage } from './pages/InicioPage.tsx';
+import { EnsaiosPage } from './pages/EnsaiosPage.tsx';
+import { EntrarBandaPage } from './pages/EntrarBandaPage.tsx';
 import { MuralPage } from './pages/MuralPage.tsx';
 import { AnuncioPage } from './pages/AnuncioPage.tsx';
 import { EditarAnuncioPage, PublicarPage } from './pages/PublicarPage.tsx';
@@ -46,7 +49,10 @@ export function App() {
           <BrowserRouter>
             <Routes>
               <Route element={<Layout />}>
-                <Route path="/" element={<MuralPage />} />
+                <Route path="/" element={<InicioPage />} />
+                <Route path="/mural" element={<MuralPage />} />
+                <Route path="/ensaios" element={<RequireAuth><EnsaiosPage /></RequireAuth>} />
+                <Route path="/entrar-banda/:token" element={<RequireAuth><EntrarBandaPage /></RequireAuth>} />
                 <Route path="/anuncio/:id" element={<AnuncioPage />} />
                 <Route path="/anuncio/:id/editar" element={<RequireAuth><EditarAnuncioPage /></RequireAuth>} />
                 <Route path="/publicar" element={<RequireAuth><PublicarPage /></RequireAuth>} />

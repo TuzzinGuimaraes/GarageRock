@@ -14,6 +14,7 @@ import { criarAnuncios } from './dominio/anuncios.js';
 import { criarContatos } from './dominio/contatos.js';
 import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
+import { criarEnsaios } from './dominio/ensaios.js';
 import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
 
 const TIPOS: Record<string, string> = {
@@ -59,6 +60,7 @@ export function criarApp({
   const contatos = criarContatos({ db, agora, anuncios, notificar });
   const perfis = criarPerfis({ db, agora, anuncios, contatos });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
+  const ensaios = criarEnsaios({ db, agora, notificar });
   const pasta = path.join(config.raiz, 'dist');
   const limitar = (chave: string, max: number) => contas.limitar(chave, max);
 
@@ -266,6 +268,40 @@ export function criarApp({
   });
   app.get('/api/convites/:token', async c => c.json(await anuncios.verConvite(exigirSessao(c), c.req.param('token'))));
   app.post('/api/convites/:token/aceitar', async c => c.json(await anuncios.aceitarConvite(exigirSessao(c), c.req.param('token'), c.get('corpo').aparecer)));
+  app.post('/api/anuncios/:id/convite-banda', async c => c.json({
+    token: await anuncios.gerarConviteBanda(exigirSessao(c), c.req.param('id'))
+  }));
+  app.get('/api/convite-banda/:token', async c => c.json(await anuncios.verConviteBanda(exigirSessao(c), c.req.param('token'))));
+  app.post('/api/convite-banda/:token/entrar', async c => c.json(await anuncios.entrarComConviteBanda(exigirSessao(c), c.req.param('token'), c.get('corpo'))));
+  app.post('/api/anuncios/:id/efetivar/:contatoId', async c => {
+    await anuncios.efetivarCandidato(exigirSessao(c), c.req.param('id'), c.req.param('contatoId'));
+    return c.json({ ok: true });
+  });
+
+  // ---------------- ensaios e tryouts ----------------
+  app.get('/api/ensaios', async c => c.json(await ensaios.listar(exigirSessao(c))));
+  app.post('/api/ensaios', async c => c.json(await ensaios.criar(exigirSessao(c), c.get('corpo')), 201));
+  app.patch('/api/ensaios/:id', async c => {
+    await ensaios.editar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.delete('/api/ensaios/:id', async c => {
+    await ensaios.cancelar(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/ensaios/:id/presenca', async c => {
+    await ensaios.responderPresenca(exigirSessao(c), c.req.param('id'), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/ensaios/:id/notas', async c => c.json(await ensaios.adicionarNota(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+  app.patch('/api/ensaios/:id/notas/:notaId', async c => {
+    await ensaios.alterarNota(exigirSessao(c), c.req.param('id'), c.req.param('notaId'), c.get('corpo').concluido);
+    return c.json({ ok: true });
+  });
+  app.delete('/api/ensaios/:id/notas/:notaId', async c => {
+    await ensaios.removerNota(exigirSessao(c), c.req.param('id'), c.req.param('notaId'));
+    return c.json({ ok: true });
+  });
 
   // ---------------- conversas, avisos e bloqueios ----------------
   app.get('/api/conversas', async c => c.json(await contatos.conversas(exigirSessao(c))));

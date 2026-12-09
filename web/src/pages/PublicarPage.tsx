@@ -24,6 +24,7 @@ export function PublicarPage() {
   const [passo, setPasso] = useState<1 | 2 | 3>(1);
   const [titulo, setTitulo] = useState('');
   const [estilos, setEstilos] = useState<string[]>([]);
+  const [fechada, setFechada] = useState(false);
   const [formacaoAberta, setFormacaoAberta] = useState(false);
   const [vagas, setVagas] = useState<string[]>([]);
   const [mostrarFormacao, setMostrarFormacao] = useState(false);
@@ -71,8 +72,8 @@ export function PublicarPage() {
       return;
     }
     if (passo === 2) {
-      if (!formacaoAberta && vagas.length === 0) {
-        setErro('Escolha ao menos um instrumento ou marque "Formação em aberto".');
+      if (!fechada && !formacaoAberta && vagas.length === 0) {
+        setErro('Escolha ao menos um instrumento, marque "Formação em aberto" ou escolha "Só gerenciar ensaios".');
         requestAnimationFrame(() => erroRef.current?.focus());
         return;
       }
@@ -89,8 +90,9 @@ export function PublicarPage() {
     const corpo = {
       titulo,
       estilos,
-      formacaoAberta,
-      vagas: formacaoAberta ? [] : vagas,
+      fechada,
+      formacaoAberta: fechada ? false : formacaoAberta,
+      vagas: (fechada || formacaoAberta) ? [] : vagas,
       formacao: formacao.filter(i => i.instrumento || i.nome.trim()),
       descricao,
       objetivo,
@@ -109,9 +111,9 @@ export function PublicarPage() {
       const { id } = await api.post<{ id: number }>('/api/anuncios', corpo);
       qc.invalidateQueries({ queryKey: qk.meusAnuncios });
       qc.invalidateQueries({ queryKey: ['anuncios'] });
-      avisar('Anúncio publicado no mural.');
+      avisar(fechada ? 'Banda criada! Agora você pode convidar integrantes e agendar ensaios.' : 'Anúncio publicado no mural.');
       navigate(`/meus-anuncios/${id}`, { replace: true });
-      perguntarPush('Quando alguém se candidatar ou escrever, o celular avisa você.', usuario?.id);
+      perguntarPush('Quando alguém se candidatar, confirmar presença ou escrever, o celular avisa você.', usuario?.id);
     } catch (ex) {
       setErro(erroDe(ex));
       setEnviando(false);
@@ -211,35 +213,52 @@ export function PublicarPage() {
         </div>
       )}
 
-      {/* PASSO 2: Vagas (por toque) + Quem já está (opcional recolhível) */}
+      {/* PASSO 2: Como a banda começa (Vagas no Mural vs Banda fechada só para ensaios) */}
       {passo === 2 && (
         <div className="grid gap-5">
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                aria-pressed={!fechada && !formacaoAberta}
+                onClick={() => { setFechada(false); setFormacaoAberta(false); }}
+                className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
+                  !fechada && !formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
+                }`}
+              >
+                <span className="text-[0.88rem] font-bold text-forte">Vagas específicas</span>
+                <span className="text-[0.76rem] text-suave">Abrir vagas no Mural</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={!fechada && formacaoAberta}
+                onClick={() => { setFechada(false); setFormacaoAberta(true); }}
+                className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
+                  !fechada && formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
+                }`}
+              >
+                <span className="text-[0.88rem] font-bold text-forte">Formação em aberto</span>
+                <span className="text-[0.76rem] text-suave">Qualquer instrumento</span>
+              </button>
+            </div>
             <button
               type="button"
-              aria-pressed={!formacaoAberta}
-              onClick={() => setFormacaoAberta(false)}
+              aria-pressed={fechada}
+              onClick={() => { setFechada(true); setFormacaoAberta(false); }}
               className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
-                !formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
+                fechada ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
               }`}
             >
-              <span className="text-[0.9rem] font-bold text-forte">Vagas específicas</span>
-              <span className="text-[0.78rem] text-suave">Sei o instrumento que falta</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={formacaoAberta}
-              onClick={() => setFormacaoAberta(true)}
-              className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
-                formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
-              }`}
-            >
-              <span className="text-[0.9rem] font-bold text-forte">Formação em aberto</span>
-              <span className="text-[0.78rem] text-suave">Qualquer instrumento serve</span>
+              <span className="text-[0.88rem] font-bold text-forte">Só gerenciar ensaios (banda fechada)</span>
+              <span className="text-[0.76rem] text-suave">Não aparece no Mural agora — convide integrantes e use o calendário.</span>
             </button>
           </div>
 
-          {!formacaoAberta ? (
+          {fechada ? (
+            <p className="rounded-xl border border-borda bg-superficie p-3.5 text-[0.86rem] text-suave">
+              A banda fica pronta para convidar integrantes por link e agendar ensaios. Se precisar de músicos depois, basta abrir vagas na aba Bandas.
+            </p>
+          ) : !formacaoAberta ? (
             <fieldset className="grid gap-2">
               <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">
                 Toque nas vagas abertas

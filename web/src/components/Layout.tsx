@@ -1,8 +1,8 @@
-// Moldura principal Violeta Palco: cabeçalho limpo com monograma GR e 4 abas inferiores com badges reativos.
+// Moldura principal Violeta Palco: cabeçalho com monograma GR + sino de Avisos + perfil, e 5 abas inferiores.
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Home, MessageSquare, Music2 } from 'lucide-react';
+import { Bell, CalendarDays, Compass, Home, MessageSquare, Music2 } from 'lucide-react';
 import { api, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { Avatar } from './Avatar.tsx';
@@ -39,12 +39,17 @@ export function Layout() {
 
   const abaAtiva = (() => {
     const p = location.pathname;
-    if (p === '/' || (p.startsWith('/anuncio/') && !p.endsWith('/editar'))) return 'mural';
-    if (p.startsWith('/avisos')) return 'avisos';
+    if (p === '/') return usuario ? 'inicio' : 'mural';
+    if (p.startsWith('/ensaios')) return 'ensaios';
+    if (p.startsWith('/mural') || (p.startsWith('/anuncio/') && !p.endsWith('/editar'))) return 'mural';
     if (p.startsWith('/conversa')) return 'conversas';
-    if (p.startsWith('/meus-anuncios') || p === '/publicar' || p.endsWith('/editar')) return 'meus';
+    if (p.startsWith('/meus-anuncios') || p === '/publicar' || p.endsWith('/editar')) return 'bandas';
+    if (p.startsWith('/avisos')) return 'avisos';
     return null;
   })();
+
+  const avisosBadge = contagens?.naoLidos || 0;
+  const ensaiosBadge = contagens?.ensaiosPendentes || 0;
 
   return (
     <>
@@ -60,14 +65,32 @@ export function Layout() {
           </Link>
 
           {usuario ? (
-            <Link
-              to="/perfil"
-              aria-label={`Meu perfil (${usuario.nome})`}
-              className="btn-tactil flex min-h-10 items-center gap-2 rounded-full border border-borda bg-superficie py-0.5 pl-1 pr-3 text-[0.86rem] font-semibold text-forte no-underline"
-            >
-              <Avatar pessoa={usuario} tamanho="pequeno" />
-              <span aria-hidden="true" className="max-w-[110px] truncate">{usuario.nome}</span>
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                to="/avisos"
+                aria-label={avisosBadge > 0 ? `Avisos (${avisosBadge} não lidos)` : 'Avisos'}
+                className={`btn-tactil relative grid h-9 w-9 place-items-center rounded-full border no-underline transition-colors ${
+                  abaAtiva === 'avisos'
+                    ? 'border-marca bg-marca-tint text-marca-texto'
+                    : 'border-borda bg-superficie text-forte'
+                }`}
+              >
+                <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
+                {avisosBadge > 0 && (
+                  <span className="absolute -right-1 -top-1 min-w-[17px] rounded-full bg-marca px-1 text-center text-[0.64rem] font-bold leading-[17px] text-sobre-marca">
+                    {avisosBadge > 99 ? '99+' : avisosBadge}
+                  </span>
+                )}
+              </Link>
+              <Link
+                to="/perfil"
+                aria-label={`Meu perfil (${usuario.nome})`}
+                className="btn-tactil flex min-h-9 items-center gap-2 rounded-full border border-borda bg-superficie py-0.5 pl-1 pr-3 text-[0.84rem] font-semibold text-forte no-underline"
+              >
+                <Avatar pessoa={usuario} tamanho="pequeno" />
+                <span aria-hidden="true" className="max-w-[96px] truncate">{usuario.nome}</span>
+              </Link>
+            </div>
           ) : (
             <Link
               to="/entrar"
@@ -91,11 +114,12 @@ export function Layout() {
         aria-label="Navegação principal"
         className="fixed bottom-0 left-0 right-0 z-20 border-t border-borda bg-nav pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="mx-auto grid max-w-[520px] grid-cols-4">
-          <Aba to="/" ativa={abaAtiva === 'mural'} icone={<Home className="h-[20px] w-[20px]" />} rotulo="Mural" />
-          <Aba to="/avisos" ativa={abaAtiva === 'avisos'} icone={<Bell className="h-[20px] w-[20px]" />} rotulo="Avisos" badge={contagens?.naoLidos || 0} />
-          <Aba to="/conversas" ativa={abaAtiva === 'conversas'} icone={<MessageSquare className="h-[20px] w-[20px]" />} rotulo="Conversas" badge={contagens?.conversasNaoLidas || 0} />
-          <Aba to="/meus-anuncios" ativa={abaAtiva === 'meus'} icone={<Music2 className="h-[20px] w-[20px]" />} rotulo="Minha banda" />
+        <div className="mx-auto grid max-w-[520px] grid-cols-5">
+          <Aba to="/" ativa={abaAtiva === 'inicio'} icone={<Home className="h-[19px] w-[19px]" />} rotulo="Início" />
+          <Aba to="/ensaios" ativa={abaAtiva === 'ensaios'} icone={<CalendarDays className="h-[19px] w-[19px]" />} rotulo="Ensaios" badge={ensaiosBadge} />
+          <Aba to="/mural" ativa={abaAtiva === 'mural'} icone={<Compass className="h-[19px] w-[19px]" />} rotulo="Mural" />
+          <Aba to="/conversas" ativa={abaAtiva === 'conversas'} icone={<MessageSquare className="h-[19px] w-[19px]" />} rotulo="Conversas" badge={contagens?.conversasNaoLidas || 0} />
+          <Aba to="/meus-anuncios" ativa={abaAtiva === 'bandas'} icone={<Music2 className="h-[19px] w-[19px]" />} rotulo="Bandas" />
         </div>
       </nav>
     </>
@@ -107,16 +131,16 @@ function Aba({ to, ativa, icone, rotulo, badge = 0 }: { to: string; ativa: boole
     <Link
       to={to}
       aria-current={ativa ? 'page' : undefined}
-      className={`relative flex min-h-[var(--abas)] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.72rem] no-underline transition-colors ${
+      className={`relative flex min-h-[var(--abas)] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.68rem] no-underline transition-colors ${
         ativa ? 'font-bold text-marca-texto' : 'font-medium text-suave hover:text-forte'
       }`}
     >
       <span aria-hidden="true">{icone}</span>
       <span className="whitespace-nowrap">{rotulo}</span>
       {badge > 0 && (
-        <span className="absolute left-[calc(50%+6px)] top-1.5 min-w-[18px] rounded-full bg-marca px-1.5 text-center text-[0.68rem] font-bold leading-[18px] text-sobre-marca">
+        <span className="absolute left-[calc(50%+6px)] top-1.5 min-w-[17px] rounded-full bg-marca px-1 text-center text-[0.64rem] font-bold leading-[17px] text-sobre-marca">
           {badge > 99 ? '99+' : badge}
-          <span className="sr-only"> não lidos</span>
+          <span className="sr-only"> pendentes</span>
         </span>
       )}
     </Link>

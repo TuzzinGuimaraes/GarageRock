@@ -88,7 +88,7 @@ test('Lia cria conta e publica anúncio da banda em 3 passos com duas vagas', as
 
 test('Rui vê destaque Para seu perfil, filtra em folha única, recarrega e se candidata em duas etapas', async () => {
   await cadastrar(rui, { email: 'rui@exemplo.com', nome: 'Rui', instrumentos: ['Voz', 'Bateria'] });
-  await rui.goto(base + '/');
+  await rui.goto(base + '/mural');
   await rui.getByText('Para seu perfil', { exact: true }).waitFor();
 
   await rui.getByRole('button', { name: /Filtros/ }).click();
@@ -153,7 +153,7 @@ test('Lia fecha as duas vagas na aba Vagas: sai do mural; reabre uma: volta sem 
   await lia.getByRole('switch', { name: 'Fechar vaga de Bateria' }).click();
   await lia.getByRole('switch', { name: 'Reabrir vaga de Bateria' }).waitFor();
   assert.match((await lia.locator('.situacao').textContent())!, /Fora do mural/);
-  await rui.goto(base + '/');
+  await rui.goto(base + '/mural');
   await rui.getByText(/anúncio/).first().waitFor();
   assert.equal(await rui.getByRole('link', { name: /Trio de garagem/ }).count(), 0);
   await lia.getByRole('switch', { name: 'Reabrir vaga de Voz' }).click();
@@ -189,5 +189,29 @@ test('denúncia de mensagem chega à moderação e é resolvida por folha acess�
   assert.ok(await rui.evaluate(() => document.documentElement.classList.contains('claro')));
   await rui.goto(base + '/instalar');
   await rui.getByText('Adicionar à Tela de Início').waitFor();
+  assert.deepEqual(erros, []);
+});
+
+test('Lia agenda ensaio com tryout para Rui, Rui confirma em Avisos e Lia vê checklist no Início', async () => {
+  await lia.goto(base + '/ensaios');
+  await lia.getByRole('button', { name: 'Novo' }).click();
+  const folha = lia.locator('dialog[open]');
+  await folha.getByLabel('Título do ensaio').fill('Tryout de sábado');
+  await folha.getByLabel('Local (opcional)').fill('Estúdio 44');
+  await folha.getByRole('button', { name: /Rui/ }).click();
+  await folha.getByLabel(/Primeira anotação/).fill('Levar baquetas reserva');
+  await folha.getByRole('button', { name: 'Confirmar agendamento' }).click();
+  await lia.getByText('Tryout de sábado').waitFor();
+
+  // Rui vê o convite direto em Avisos (sino do cabeçalho) e confirma presença em 1 toque
+  await rui.goto(base + '/avisos');
+  await rui.getByRole('button', { name: 'Confirmar presença' }).click();
+  await rui.getByText('✓ Vou').first().waitFor();
+
+  // Lia vê calendário mensal + checklist interativa no Início
+  await lia.goto(base + '/');
+  await lia.getByRole('heading', { name: 'Início' }).waitFor();
+  await lia.getByText('Tryout de sábado').first().waitFor();
+  await lia.getByText('Levar baquetas reserva').click();
   assert.deepEqual(erros, []);
 });

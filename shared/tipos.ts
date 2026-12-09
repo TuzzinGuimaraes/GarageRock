@@ -41,12 +41,17 @@ export interface VagaGestao extends VagaAberta {
   aberta: boolean;
 }
 
+export type PapelIntegrante = 'lider' | 'integrante';
+export type StatusPresenca = 'pendente' | 'confirmado' | 'recusado';
+export type MomentoNota = 'pauta' | 'pos_ensaio';
+
 export interface IntegrantePublico {
   id: number;
   instrumento: string;
   nome: string;
   perfilId?: number;
   estado?: EstadoIntegrante;
+  papel?: PapelIntegrante;
 }
 
 export interface AnuncioResumo {
@@ -100,6 +105,8 @@ export interface MeuAnuncio extends AnuncioResumo {
   pausado: boolean;
   removido: boolean;
   vagas: VagaGestao[];
+  meuPapel?: PapelIntegrante;
+  totalIntegrantes?: number;
 }
 
 export interface Vinculo {
@@ -140,6 +147,17 @@ export interface ConversaResumo {
   em: number;
 }
 
+export interface ProximoEnsaioResumo {
+  id: number;
+  titulo: string;
+  dataInicio: number;
+  duracaoMin: number;
+  localTexto: string;
+  instrumentos: string[];
+  status: StatusPresenca;
+  meuStatus: StatusPresenca;
+}
+
 export interface ConversaDetalhe {
   id: number;
   anuncio: { id: number; titulo: string; situacao: SituacaoAnuncio; formacaoAberta: boolean };
@@ -154,13 +172,16 @@ export interface ConversaDetalhe {
   eventos: EventoConversa[];
   encerrado: 'eu' | 'outro' | null;
   bloqueio: 'eu' | 'outro' | null;
+  proximoEnsaio?: ProximoEnsaioResumo | null;
 }
 
 export interface Aviso {
   id: number;
-  tipo: 'interesse' | 'decisao' | 'convite';
+  tipo: 'interesse' | 'decisao' | 'convite' | 'ensaio';
   contatoId: number | null;
   anuncioId: number | null;
+  ensaioId?: number | null;
+  ensaio?: ProximoEnsaioResumo | null;
   de: UsuarioCurto;
   resumo: string;
   titulo: string;
@@ -171,6 +192,7 @@ export interface Aviso {
 export interface Contagens {
   naoLidos: number;
   conversasNaoLidas: number;
+  ensaiosPendentes?: number;
 }
 
 export interface Bloqueado {
@@ -184,6 +206,52 @@ export interface ConviteDetalhe {
   anuncio: { id: number; titulo: string };
   autor: string;
   souAutor: boolean;
+}
+
+export interface ConviteBandaDetalhe {
+  anuncio: { id: number; titulo: string; estilos: string[] };
+  autor: string;
+  souAutor: boolean;
+  jaIntegrante: boolean;
+}
+
+export interface EnsaioParticipante {
+  usuarioId: number;
+  nome: string;
+  temFoto: boolean;
+  fotoVersao: number;
+  contatoId: number | null;
+  tipo: 'integrante' | 'candidato';
+  instrumentos: string[];
+  status: StatusPresenca;
+  respondidoEm: number | null;
+}
+
+export interface EnsaioNota {
+  id: number;
+  autorId: number;
+  autorNome: string;
+  momento: MomentoNota;
+  texto: string;
+  concluido: boolean;
+  criadoEm: number;
+}
+
+export interface Ensaio {
+  id: number;
+  banda: { id: number; titulo: string };
+  criadorId: number;
+  titulo: string;
+  dataInicio: number;
+  duracaoMin: number;
+  localTexto: string;
+  observacoes: string;
+  criadoEm: number;
+  meuTipo: 'integrante' | 'candidato';
+  meuStatus: StatusPresenca;
+  podeGerir: boolean;
+  participantes: EnsaioParticipante[];
+  notas: EnsaioNota[];
 }
 
 export interface DenunciaAdmin {
