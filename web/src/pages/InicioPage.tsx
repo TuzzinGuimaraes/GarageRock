@@ -69,7 +69,8 @@ function InicioAutenticado() {
   });
 
   const agoraMs = Date.now();
-  const lista = ensaiosQuery.data || [];
+  const dadosEnsaios = ensaiosQuery.data;
+  const lista = useMemo(() => dadosEnsaios || [], [dadosEnsaios]);
   const bandas = (bandasQuery.data || []).filter(b => !b.removido);
 
   // 1. Último ensaio passado da minha banda dentro da janela de 4 dias

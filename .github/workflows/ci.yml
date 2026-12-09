@@ -42,6 +42,19 @@ jobs:
     name: Typecheck, build e testes
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Postgres 18 descartável (a produção é Postgres 18 no Neon) para a suíte de API rodar também fora do PGlite.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: teste
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -56,10 +69,19 @@ jobs:
       - name: Typecheck (TypeScript)
         run: npm run typecheck
 
+      - name: Lint (ESLint, sem avisos)
+        run: npm run lint
+
       - name: Build da PWA (Vite)
         run: npm run build
 
       - name: Testes de API (PGlite)
+        run: npm test
+
+      # A suíte apaga e recria o schema public do banco apontado por TEST_DATABASE_URL: só este contêiner descartável.
+      - name: Testes de API (Postgres 18)
+        env:
+          TEST_DATABASE_URL: postgres://postgres:teste@localhost:5432/postgres
         run: npm test
 
       - name: Instalar Chromium para E2E

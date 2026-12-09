@@ -66,7 +66,7 @@ export function criarPerfis({
     podeVer,
 
     async meu(ctx: ContextoSessao): Promise<PerfilMeu> {
-      const u = (await porId(ctx.usuario.id))!;
+      const u = (await porId(ctx.usuario.id));
       return { ...publico(u), email: u.email };
     },
 
@@ -74,7 +74,7 @@ export function criarPerfis({
       const alvoId = validarId(id, 'Perfil');
       if (!await podeVer(ctx, alvoId)) throw naoEncontrado('Perfil indisponível.');
       const b = await contatos.bloqueio(ctx.usuario.id, alvoId);
-      const u = (await porId(alvoId))!;
+      const u = (await porId(alvoId));
       return { ...publico(u), souEu: alvoId === ctx.usuario.id, bloqueado: Boolean(b && b.bloqueadorId === ctx.usuario.id) };
     },
 

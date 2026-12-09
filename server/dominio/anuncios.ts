@@ -32,11 +32,11 @@ type LinhaIntegrante = typeof integrantes.$inferSelect;
 export function criarAnuncios({
   db,
   agora,
-  notificar = async () => {}
+  notificar = () => {}
 }: {
   db: Banco;
   agora: () => number;
-  notificar?: (usuarioId: number, carga: CargaPush) => void | Promise<void>;
+  notificar?: (usuarioId: number, carga: CargaPush) => void;
 }) {
   const porId = async (id: number) => (await db.orm.select().from(anuncios).where(eq(anuncios.id, id)).limit(1))[0];
   const vagasDe = (id: number) => db.orm.select().from(vagas).where(eq(vagas.anuncioId, id)).orderBy(asc(vagas.ordem), asc(vagas.id));
@@ -374,7 +374,7 @@ export function criarAnuncios({
     async verConvite(ctx: ContextoSessao, token: unknown): Promise<ConviteDetalhe> {
       const [i] = await db.orm.select().from(integrantes).where(eq(integrantes.conviteHash, sha256(String(token ?? '')))).limit(1);
       if (!i || i.estado !== 'convidado') throw naoEncontrado('Convite inválido ou já usado.');
-      const a = (await porId(i.anuncioId))!;
+      const a = (await porId(i.anuncioId));
       const autor = await autorDe(a.autorId);
       if (a.removidoEm || autor?.suspensoEm) throw naoEncontrado('Convite inválido ou já usado.');
       if (await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível aceitar este convite.');
@@ -391,7 +391,7 @@ export function criarAnuncios({
       const hash = sha256(String(token ?? ''));
       const [i] = await db.orm.select().from(integrantes).where(eq(integrantes.conviteHash, hash)).limit(1);
       if (!i || i.estado !== 'convidado') throw naoEncontrado('Convite inválido ou já usado.');
-      const a = (await porId(i.anuncioId))!;
+      const a = (await porId(i.anuncioId));
       const autor = await autorDe(a.autorId);
       if (a.removidoEm || autor?.suspensoEm) throw naoEncontrado('Convite inválido ou já usado.');
       if (a.autorId === ctx.usuario.id) throw recusar('Quem publicou não pode aceitar o próprio convite.');
@@ -434,7 +434,7 @@ export function criarAnuncios({
       const iid = validarId(integranteId);
       const [i] = await db.orm.select().from(integrantes).where(eq(integrantes.id, iid)).limit(1);
       if (!i) throw naoEncontrado('Integrante não encontrado.');
-      const a = (await porId(i.anuncioId))!;
+      const a = (await porId(i.anuncioId));
       if (i.usuarioId !== ctx.usuario.id && a.autorId !== ctx.usuario.id) throw proibido();
       await db.orm.update(integrantes)
         .set({ estado: 'sem-conta', usuarioId: null, aparecer: 0, conviteHash: null })

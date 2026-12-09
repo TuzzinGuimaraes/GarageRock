@@ -54,11 +54,11 @@ export function criarApp({
   limites: maximos = {},
   aoFundo = p => p.catch(e => console.error('tarefa em segundo plano falhou', e))
 }: OpcoesApp) {
-  const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]) => aoFundo(push.notificar(id, carga));
+  const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]): void => { aoFundo(push.notificar(id, carga)); };
   const contas = criarContas({ db, agora });
   const anuncios = criarAnuncios({ db, agora, notificar });
   const ensaios = criarEnsaios({ db, agora, notificar });
-  const contatos = criarContatos({ db, agora, anuncios, ensaiosPendentes: ensaios.pendentesDe, notificar });
+  const contatos = criarContatos({ db, agora, anuncios, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
   const perfis = criarPerfis({ db, agora, anuncios, contatos });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
   const pasta = path.join(config.raiz, 'dist');
@@ -409,6 +409,8 @@ export function criarApp({
   });
 
   const listener = getRequestListener(app.fetch);
+  // Devolve a promessa do listener de propósito: o handler da Vercel espera a resposta terminar.
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
   const atender: http.RequestListener = (req, res) => {
     try {
       const u = new URL(req.url || '/', 'http://local');

@@ -159,7 +159,7 @@ export function AdminPage() {
 }
 
 function RegistroDenuncia({ d }: { d: DenunciaAdmin }) {
-  const r = d.registro as Record<string, unknown>;
+  const r = d.registro;
   if (d.alvoTipo === 'mensagem') {
     const remetente = r.remetente as { nome: string };
     const mensagem = r.mensagem as { texto: string };

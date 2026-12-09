@@ -13,7 +13,7 @@ function bruto(linha: string): Promise<string> {
   const { port } = new URL(app.base);
   return new Promise(resolve => {
     const s = net.connect(Number(port), '127.0.0.1', () => s.write(`${linha}\r\nHost: x\r\nConnection: close\r\n\r\n`));
-    let r = ''; s.on('data', d => { r += d; }); s.on('end', () => resolve(r)); s.on('error', () => resolve(r));
+    let r = ''; s.on('data', d => { r += String(d); }); s.on('end', () => resolve(r)); s.on('error', () => resolve(r));
   });
 }
 
