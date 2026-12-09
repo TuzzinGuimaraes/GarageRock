@@ -17,6 +17,7 @@
     "test": "tsx --test --test-concurrency=1 test/api/*.test.ts",
     "test:e2e": "tsx --test --test-concurrency=1 test/e2e/*.test.ts",
     "admin": "tsx server/cli.ts",
+    "metricas": "tsx server/metricas.ts",
     "icones": "node scripts/gerar-icones.js",
     "apk": "bash scripts/build-apk.sh",
     "migrar": "tsx scripts/migrar.ts"
