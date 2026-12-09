@@ -1,68 +1,99 @@
 name: Deploy produção
 
+# Publica a main: CI verde, migração no Neon com o usuário dono, deploy na Vercel e
+# conferência da produção. Qualquer etapa que falhe para as seguintes, então o código
+# novo nunca roda num schema velho (ADR 0009). A integração Git da Vercel fica
+# desligada (vercel.json): só este workflow publica.
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+# Um deploy por vez; um novo espera o anterior terminar em vez de cancelá-lo no meio
+# de uma migração.
 concurrency:
   group: deploy-producao
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
+env:
+  # CLI fixa: o deploy manual de 09/12/2026 usou esta versão.
+  VERCEL_CLI_VERSION: 68.9.0
+
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
   publicar:
+    name: Migrar e publicar
+    needs: ci
+    # Produção só a partir da main (um workflow_dispatch noutra branch para aqui).
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
-      DATABASE_OWNER_URL: ${{ secrets.DATABASE_OWNER_URL }}
       APP_DB_ROLE: ${{ vars.APP_DB_ROLE || 'garage_rock_app' }}
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+      # A CLI da Vercel lê o projeto destas variáveis.
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
     steps:
-      - name: Conferir secrets de produção
-        id: checar
+      - name: Conferir secrets e variáveis de produção
+        env:
+          DATABASE_OWNER_URL: ${{ secrets.DATABASE_OWNER_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          if [ -z "$DATABASE_OWNER_URL" ] || [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
-            echo "pronto=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Deploy automático ignorado: configure os secrets DATABASE_OWNER_URL, VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID em Settings > Secrets and variables > Actions."
-          else
-            echo "pronto=true" >> "$GITHUB_OUTPUT"
+          faltam=()
+          [ -n "$DATABASE_OWNER_URL" ] || faltam+=("secret DATABASE_OWNER_URL")
+          [ -n "$VERCEL_TOKEN" ] || faltam+=("secret VERCEL_TOKEN")
+          [ -n "$VERCEL_ORG_ID" ] || faltam+=("secret VERCEL_ORG_ID")
+          [ -n "$VERCEL_PROJECT_ID" ] || faltam+=("secret VERCEL_PROJECT_ID")
+          [ -n "$APP_DOMAIN" ] || faltam+=("variável APP_DOMAIN")
+          if [ "${#faltam[@]}" -gt 0 ]; then
+            echo "::error::Deploy não publicado. Cadastre em Settings > Secrets and variables > Actions: ${faltam[*]}"
+            exit 1
           fi
 
-      - if: steps.checar.outputs.pronto == 'true'
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - if: steps.checar.outputs.pronto == 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
 
-      - if: steps.checar.outputs.pronto == 'true'
-        name: Instalar dependências
+      - name: Instalar dependências
         run: npm ci
 
-      - if: steps.checar.outputs.pronto == 'true'
-        name: Aplicar migrações no Neon
+      - name: Aplicar migrações no Neon
+        env:
+          DATABASE_OWNER_URL: ${{ secrets.DATABASE_OWNER_URL }}
         run: npm run migrar
 
-      - if: steps.checar.outputs.pronto == 'true'
-        name: Deploy na Vercel (produção)
-        run: |
-          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
-          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+      - name: Instalar a CLI da Vercel
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
 
-      - if: steps.checar.outputs.pronto == 'true' && env.APP_DOMAIN != ''
-        name: Verificar /api/ping
+      # O token vai pela variável VERCEL_TOKEN, que a CLI lê, e não na linha de comando.
+      - name: Deploy na Vercel (produção)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          for i in 1 2 3 4 5; do
-            if curl -fsS --max-time 15 "https://${APP_DOMAIN}/api/ping" | grep -q '"ok":true'; then
-              echo "Produção respondeu ok."
+          vercel pull --yes --environment=production
+          vercel build --prod
+          vercel deploy --prebuilt --prod
+
+      # /api/ping prova que a função responde; /api/anuncios, que ela alcança o banco.
+      - name: Conferir a produção
+        run: |
+          for _ in 1 2 3 4 5; do
+            if curl -fsS --max-time 15 "https://${APP_DOMAIN}/api/ping" | grep -q '"ok":true' \
+              && curl -fsS --max-time 15 "https://${APP_DOMAIN}/api/anuncios" | grep -q '^\['; then
+              echo "Produção respondeu: API e banco ok."
               exit 0
             fi
-            sleep 3
+            sleep 5
           done
-          echo "::warning::/api/ping não respondeu como esperado."
+          echo "::error::A produção não respondeu em /api/ping e /api/anuncios depois do deploy."
           exit 1
