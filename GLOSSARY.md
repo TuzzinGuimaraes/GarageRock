@@ -103,10 +103,14 @@ Lista de itens a passar num Ensaio, que se marcam como feitos. Candidatos chamad
 Anotação dos Integrantes sobre como foi um Ensaio. Só Integrantes a veem.
 _Avoid_: feedback, ata
 
+**Lembrete**:
+Aviso e push que a rotina de hora em hora manda nas 24 horas antes de um Ensaio, uma vez por Ensaio, aos Integrantes e aos Candidatos chamados, menos a quem respondeu Não vou. Leva ao Ensaio, onde dá para responder a Presença. Se a data do Ensaio muda, sai de novo para a data nova.
+_Avoid_: notificação, alarme
+
 ## Conta e confiança
 
 **Aviso**:
-Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, Ensaio, Vaga nova). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
+Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, Ensaio, Lembrete, Vaga nova). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
 _Avoid_: notificação
 
 **Alerta de vaga**:

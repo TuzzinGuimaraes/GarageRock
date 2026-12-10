@@ -232,9 +232,31 @@ export interface ConversaDetalhe {
   origem: OrigemCandidatura;
 }
 
+export type TipoAviso = 'interesse' | 'decisao' | 'convite' | 'ensaio' | 'vaga';
+
+/** O que aconteceu, gravado no Aviso pelo módulo Avisos (ticket 15). Avisos mais antigos não têm evento. */
+export type EventoAviso =
+  | 'candidatura'
+  | 'convite-estou-disponivel'
+  | 'candidatura-aprovada'
+  | 'candidatura-recusada'
+  | 'candidatura-reaberta'
+  | 'convite-de-formacao-aceito'
+  | 'entrou-pelo-link-da-banda'
+  | 'efetivado'
+  | 'vaga-nova'
+  | 'ensaio-marcado'
+  | 'tryout'
+  | 'ensaio-cancelado'
+  | 'presenca'
+  | 'lembrete';
+
 export interface Aviso {
   id: number;
-  tipo: 'interesse' | 'decisao' | 'convite' | 'ensaio' | 'vaga';
+  tipo: TipoAviso;
+  evento: EventoAviso | null;
+  /** Para onde o Aviso leva (o mesmo destino do push). */
+  url: string;
   contatoId: number | null;
   anuncioId: number | null;
   ensaioId?: number | null;

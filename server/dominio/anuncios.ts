@@ -1,12 +1,12 @@
 // Anúncios de banda/projeto (1+ integrante), vagas, formação/convites e mural público.
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
-import { anuncios, avisos, bloqueios, contatos, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
+import { anuncios, bloqueios, contatos, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
 import type { ServicoAlertaDeVagas } from './alerta-de-vagas.js';
-import type { CargaPush } from '../push.js';
+import type { ServicoAvisos } from './avisos.js';
 import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.js';
 import { adicionarVagaSchema, editarAnuncioSchema, entrarBandaSchema, regiaoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
 import { CIDADE_PILOTO, REGIOES } from '../../shared/catalogo.js';
@@ -37,13 +37,13 @@ export function criarAnuncios({
   agora,
   banda: servicoBanda,
   alerta,
-  notificar = () => {}
+  avisos: servicoAvisos
 }: {
   db: Banco;
   agora: () => number;
   banda: ServicoBanda;
   alerta: ServicoAlertaDeVagas;
-  notificar?: (usuarioId: number, carga: CargaPush) => void;
+  avisos: ServicoAvisos;
 }) {
   const porId = async (id: number) => (await db.orm.select().from(anuncios).where(eq(anuncios.id, id)).limit(1))[0];
   const vagasDe = (id: number) => db.orm.select().from(vagas).where(eq(vagas.anuncioId, id)).orderBy(asc(vagas.ordem), asc(vagas.id));
@@ -442,20 +442,9 @@ export function criarAnuncios({
           .where(and(eq(integrantes.id, i.id), eq(integrantes.conviteHash, hash)))
           .returning({ id: integrantes.id });
         if (atualizados.length !== 1) throw naoEncontrado('Convite inválido ou já usado.');
-        await tx.insert(avisos).values({
-          usuarioId: a.autorId,
-          tipo: 'convite',
-          contatoId: null,
-          anuncioId: a.id,
-          deId: ctx.usuario.id,
-          resumo: `aceitou o convite como ${i.instrumento}`,
-          criadoEm: agora()
-        });
-        db.depois(() => notificar(a.autorId, {
-          titulo: 'Convite de formação aceito',
-          corpo: `${ctx.usuario.nome} aceitou aparecer como ${i.instrumento} em ${a.titulo}. Confirme o vínculo.`,
-          url: `/meus-anuncios/${a.id}`
-        }));
+        await servicoAvisos.emitir([{
+          evento: 'convite-de-formacao-aceito', para: a.autorId, de: ctx.usuario.id, anuncioId: a.id, instrumento: i.instrumento
+        }]);
         return { anuncioId: a.id };
       });
     },
@@ -555,20 +544,9 @@ export function criarAnuncios({
           aparecer: 1,
           ordem: atuais.length
         });
-        await tx.insert(avisos).values({
-          usuarioId: a.autorId,
-          tipo: 'convite',
-          contatoId: null,
-          anuncioId: a.id,
-          deId: ctx.usuario.id,
-          resumo: `entrou na banda como ${d.instrumento}`,
-          criadoEm: agora()
-        });
-        db.depois(() => notificar(a.autorId, {
-          titulo: `Novo integrante em ${a.titulo}`,
-          corpo: `${ctx.usuario.nome} entrou na banda como ${d.instrumento}.`,
-          url: `/meus-anuncios/${a.id}`
-        }));
+        await servicoAvisos.emitir([{
+          evento: 'entrou-pelo-link-da-banda', para: a.autorId, de: ctx.usuario.id, anuncioId: a.id, instrumento: d.instrumento
+        }]);
         return { anuncioId: a.id };
       });
     },
@@ -608,20 +586,9 @@ export function criarAnuncios({
           aparecer: 1,
           ordem: atuais.length
         });
-        await tx.insert(avisos).values({
-          usuarioId: cand.id,
-          tipo: 'convite',
-          contatoId: c.id,
-          anuncioId: a.id,
-          deId: ctx.usuario.id,
-          resumo: `adicionou você como integrante (${instrumento})`,
-          criadoEm: agora()
-        });
-        db.depois(() => notificar(cand.id, {
-          titulo: `Você entrou em ${a.titulo}!`,
-          corpo: `${ctx.usuario.nome} adicionou você como integrante (${instrumento}). Agora você vê a agenda e os ensaios da banda.`,
-          url: `/meus-anuncios/${a.id}`
-        }));
+        await servicoAvisos.emitir([{
+          evento: 'efetivado', para: cand.id, de: ctx.usuario.id, anuncioId: a.id, contatoId: c.id, instrumento
+        }]);
       });
     },
 

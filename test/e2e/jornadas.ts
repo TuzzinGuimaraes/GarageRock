@@ -10,6 +10,9 @@ import { abrirPglite, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
 import { criarPush } from '../../server/push.js';
 import { lerConfig } from '../../server/config.js';
+import { chaveDoDia, formatarHora } from '../../shared/tempo.js';
+
+const SEGREDO_DA_ROTINA = 'segredo-da-rotina-e2e';
 
 export function registrarJornadas(desktop: boolean) {
   let servidor: ReturnType<typeof criarApp>['servidor'];
@@ -66,7 +69,7 @@ export function registrarJornadas(desktop: boolean) {
   before(async () => {
     db = await abrirPglite();
     const push = criarPush({ db, agora: Date.now, chaves: { publicKey: 'BAAA', privateKey: 'x' }, assunto: 'mailto:t@t', enviar: async () => {} });
-    const config = { ...lerConfig({}) };
+    const config = { ...lerConfig({ ROTINA_SEGREDO: SEGREDO_DA_ROTINA }) };
     ({ servidor, servicos: { contas } } = criarApp({ db, config, push }));
     await new Promise<void>(r => servidor.listen(0, '127.0.0.1', () => r()));
     base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
@@ -734,6 +737,44 @@ export function registrarJornadas(desktop: boolean) {
     // Região fora da lista não muda nada
     await escola.goto(base + '/mural?regiao=Atlantida');
     await escola.getByRole('button', { name: /Taguatinga/ }).waitFor();
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 15: Lembrete na véspera ----
+
+  test('Lembrete na véspera: a rotina avisa o Integrante do Ensaio de daqui a 3 horas, e ele responde a Presença pelo Aviso', async () => {
+    // Lia marca pela tela um Ensaio que começa em cerca de 3 horas (na hora do aparelho, como a folha usa).
+    const cincoMin = 5 * 60_000;
+    const inicio = Math.ceil((Date.now() + 3 * 3_600_000) / cincoMin) * cincoMin;
+    await lia.goto(base + '/ensaios');
+    await lia.getByRole('button', { name: 'Novo' }).click();
+    const folha = lia.locator('dialog[open]');
+    await folha.getByLabel('Título do ensaio').fill('Ensaio de véspera');
+    await folha.getByLabel('Data', { exact: true }).fill(chaveDoDia(inicio));
+    await folha.getByLabel('Horário', { exact: true }).fill(formatarHora(inicio));
+    await folha.getByRole('button', { name: 'Confirmar agendamento' }).click();
+    await lia.getByText('Ensaio de véspera').first().waitFor();
+
+    // A rotina de hora em hora roda (o cron-job.org, em produção)
+    const r = await fetch(base + '/api/rotina', { method: 'POST', headers: { authorization: `Bearer ${SEGREDO_DA_ROTINA}` } });
+    assert.equal(r.status, 200);
+    assert.equal(((await r.json()) as { ensaios: number }).ensaios, 1);
+
+    // Vera, Integrante desde o Link da banda, vê o lembrete e responde direto dele
+    const vera = await pessoa();
+    await vera.goto(base + '/entrar');
+    await vera.locator('input[name=email]').fill('vera@exemplo.com');
+    await vera.locator('input[name=senha]').fill('senha-segura');
+    await vera.getByRole('button', { name: 'Entrar' }).click();
+    await vera.getByRole('link', { name: /Meu perfil/ }).waitFor();
+    await vera.goto(base + '/avisos');
+    const lembrete = vera.locator('.aviso.ensaio', { hasText: 'Lembrete de ensaio' });
+    assert.match((await lembrete.textContent())!, /Trio de garagem.*"Ensaio de véspera" começa \d{2}\/\d{2} às \d{2}:\d{2}\./s);
+    await lembrete.getByRole('button', { name: 'Confirmar presença' }).click();
+    await lembrete.getByText('✓ Vou').waitFor();
+    await lembrete.getByRole('link', { name: 'Ver o ensaio' }).click();
+    await vera.waitForURL(/\/ensaios\?ensaio=\d+/);
+    await vera.getByRole('heading', { name: 'Ensaio de véspera' }).first().waitFor();
     assert.deepEqual(erros, []);
   });
 }

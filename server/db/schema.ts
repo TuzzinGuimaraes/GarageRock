@@ -146,7 +146,12 @@ export const avisos = pgTable('avisos', {
   /** Aviso de tipo `vaga`: a Vaga que abriu. */
   vagaId: bigint('vaga_id', { mode: 'number' }).references(() => vagas.id, { onDelete: 'cascade' }),
   deId: bigint('de_id', { mode: 'number' }).notNull().references(() => usuarios.id),
-  resumo: text('resumo').notNull(),
+  /** Texto gravado pelo código anterior ao módulo Avisos: reserva para Avisos sem `evento`. */
+  resumo: text('resumo').notNull().default(''),
+  /** O que aconteceu (`EventoAviso`); o texto sai daqui na leitura. Vazio nos Avisos antigos. */
+  evento: text('evento'),
+  /** O que o evento precisa além das referências (instrumentos, resposta de Presença), em JSON. */
+  dados: text('dados').notNull().default('{}'),
   lido: smallint('lido').notNull().default(0),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
@@ -204,6 +209,8 @@ export const ensaios = pgTable('ensaios', {
   localTexto: text('local_texto').notNull().default(''),
   observacoes: text('observacoes').notNull().default(''),
   canceladoEm: bigint('cancelado_em', { mode: 'number' }),
+  /** Quando a rotina mandou o lembrete da véspera; mudar a data apaga, para o lembrete valer para a data nova. */
+  lembreteEnviadoEm: bigint('lembrete_enviado_em', { mode: 'number' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 

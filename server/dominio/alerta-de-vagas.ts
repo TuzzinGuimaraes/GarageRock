@@ -6,6 +6,7 @@ import { avisos, bloqueios, contatos, usuarios, vagas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import type { LinhaBanda, ServicoBanda } from './banda.js';
 import type { CargaPush } from '../push.js';
+import type { ServicoAvisos } from './avisos.js';
 import { NIVEL_QUALQUER } from '../../shared/catalogo.js';
 
 const DIA = 86_400_000;
@@ -23,12 +24,14 @@ export function criarAlertaDeVagas({
   db,
   agora,
   banda: servicoBanda,
+  avisos: servicoAvisos,
   enviarPush,
   aoFundo
 }: {
   db: Banco;
   agora: () => number;
   banda: ServicoBanda;
+  avisos: ServicoAvisos;
   enviarPush: (usuarioId: number, carga: CargaPush) => Promise<void>;
   aoFundo: (p: Promise<unknown>) => void;
 }) {
@@ -89,25 +92,15 @@ export function criarAlertaDeVagas({
         ...bloqueados.map(b => (b.de === banda.autorId ? b.para : b.de))
       ]);
 
-      const t = agora();
       const linhas = interessados.filter(u => !fora.has(u.id)).flatMap(u => {
         const toca = json<string[]>(u.instrumentos, []);
         return abertas
           .filter(v => toca.includes(v.instrumento) && nivelCompativel(v.nivel, u.nivel!))
-          .map(v => ({
-            usuarioId: u.id,
-            tipo: 'vaga',
-            contatoId: null,
-            anuncioId: banda.id,
-            vagaId: v.id,
-            deId: banda.autorId,
-            resumo: v.instrumento,
-            criadoEm: t
-          }));
+          .map(v => ({ evento: 'vaga-nova' as const, para: u.id, de: banda.autorId, anuncioId: banda.id, vagaId: v.id }));
       });
       if (!linhas.length) return;
-      await db.orm.insert(avisos).values(linhas);
-      const destinatarios = [...new Set(linhas.map(l => l.usuarioId))];
+      await servicoAvisos.emitir(linhas, { push: false });
+      const destinatarios = [...new Set(linhas.map(l => l.para))];
       db.depois(() => {
         for (const id of destinatarios) aoFundo(pushDeVagas(id));
       });

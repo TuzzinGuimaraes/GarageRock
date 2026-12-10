@@ -245,5 +245,12 @@ export const MIGRACOES: string[] = [
   ALTER TABLE avisos ADD COLUMN IF NOT EXISTS vaga_id BIGINT REFERENCES vagas(id) ON DELETE CASCADE;
   ALTER TABLE avisos DROP CONSTRAINT IF EXISTS avisos_tipo_check;
   ALTER TABLE avisos ADD CONSTRAINT avisos_tipo_check CHECK (tipo IN ('interesse', 'mensagem', 'decisao', 'convite', 'ensaio', 'vaga'));
+  `,
+  `
+  ALTER TABLE avisos ADD COLUMN IF NOT EXISTS evento TEXT;
+  ALTER TABLE avisos ADD COLUMN IF NOT EXISTS dados TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE avisos ALTER COLUMN resumo SET DEFAULT '';
+  ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS lembrete_enviado_em BIGINT;
+  CREATE INDEX IF NOT EXISTS ensaios_sem_lembrete ON ensaios(data_inicio) WHERE lembrete_enviado_em IS NULL AND cancelado_em IS NULL;
   `
 ];

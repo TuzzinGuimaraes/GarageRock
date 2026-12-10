@@ -1,5 +1,6 @@
-// Domínio de Ensaios & Tryouts: agendamento pontual, presença de integrantes/candidatos e anotações (pauta + pós-ensaio).
-import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+// Domínio de Ensaios & Tryouts: agendamento pontual, presença de integrantes/candidatos, anotações (pauta + pós-ensaio)
+// e o lembrete da véspera, mandado pela rotina de hora em hora.
+import { and, asc, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import {
   anuncios,
   avisos,
@@ -11,10 +12,10 @@ import {
 } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
-import type { CargaPush } from '../push.js';
+import type { Emissao, ServicoAvisos } from './avisos.js';
 import type { ServicoBanda } from './banda.js';
 import { exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
-import { FUSO_BRASILIA, formatarDataHoraCurta, inicioDaJanelaDeResposta } from '../../shared/tempo.js';
+import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
 import { criarEnsaioSchema, editarEnsaioSchema, notaEnsaioSchema, presencaEnsaioSchema } from '../../shared/schemas.js';
 import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, StatusPresenca } from '../../shared/tipos.js';
 
@@ -33,17 +34,23 @@ function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]>
 }
 
 const DIA_MS = 86_400_000;
+/** O lembrete vale para Ensaios que começam nas próximas 24 horas. */
+export const JANELA_DO_LEMBRETE_MS = DIA_MS;
+/** Ensaios por transação na rotina. */
+const LOTE_DE_LEMBRETES = 20;
+/** A rotina não começa lote novo depois disso; a função da Vercel tem 15 s (`vercel.json`). */
+const TEMPO_DA_ROTINA_MS = 8_000;
 
 export function criarEnsaios({
   db,
   agora,
   banda: servicoBanda,
-  notificar = () => {}
+  avisos: servicoAvisos
 }: {
   db: Banco;
   agora: () => number;
   banda: ServicoBanda;
-  notificar?: (usuarioId: number, carga: CargaPush) => void;
+  avisos: ServicoAvisos;
 }) {
   function exigirDataValida(dataInicio: number) {
     const t = agora();
@@ -55,6 +62,70 @@ export function criarEnsaios({
     const [e] = await db.orm.select().from(ensaios).where(and(eq(ensaios.id, eid), isNull(ensaios.canceladoEm))).limit(1);
     if (!e) throw naoEncontrado('Ensaio não encontrado.');
     return e;
+  }
+
+  /**
+   * Um lote de lembretes, na transação em curso. Marcar e avisar vão juntos: o UPDATE só pega Ensaio ainda sem
+   * lembrete, então duas chamadas seguidas (ou ao mesmo tempo) não mandam o mesmo lembrete duas vezes.
+   */
+  async function lembrarLote(): Promise<{ ensaios: number; lembretes: number }> {
+    const t = agora();
+    const daJanela = db.orm.select({ id: ensaios.id }).from(ensaios)
+      .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
+      .where(and(
+        isNull(ensaios.lembreteEnviadoEm),
+        isNull(ensaios.canceladoEm),
+        isNull(anuncios.removidoEm),
+        gt(ensaios.dataInicio, t),
+        lte(ensaios.dataInicio, t + JANELA_DO_LEMBRETE_MS)
+      ))
+      .orderBy(asc(ensaios.dataInicio), asc(ensaios.id))
+      .limit(LOTE_DE_LEMBRETES);
+    const marcados = await db.orm.update(ensaios)
+      .set({ lembreteEnviadoEm: t })
+      .where(and(inArray(ensaios.id, daJanela), isNull(ensaios.lembreteEnviadoEm)))
+      .returning({ id: ensaios.id, anuncioId: ensaios.anuncioId, criadorId: ensaios.criadorId });
+    if (!marcados.length) return { ensaios: 0, lembretes: 0 };
+
+    const ids = marcados.map(m => m.id);
+    const [bandas, parts] = await Promise.all([
+      db.orm.select({ id: anuncios.id, autorId: anuncios.autorId }).from(anuncios)
+        .where(inArray(anuncios.id, [...new Set(marcados.map(m => m.anuncioId))])),
+      db.orm.select({
+        ensaioId: ensaioParticipantes.ensaioId,
+        usuarioId: ensaioParticipantes.usuarioId,
+        contatoId: ensaioParticipantes.contatoId,
+        tipo: ensaioParticipantes.tipo,
+        status: ensaioParticipantes.status
+      }).from(ensaioParticipantes).where(inArray(ensaioParticipantes.ensaioId, ids))
+    ]);
+    const membrosPor = await servicoBanda.integrantes(bandas);
+    const partPor = agruparPor(parts, 'ensaioId');
+
+    // Chamados: os Integrantes de agora e os Candidatos chamados para o tryout, menos quem respondeu Não vou.
+    // Quem entrou na Banda depois do Ensaio marcado ganha a linha de Presença pendente, para responder pelo lembrete.
+    const novasLinhas: (typeof ensaioParticipantes.$inferInsert)[] = [];
+    const emissoes: Emissao[] = [];
+    for (const e of marcados) {
+      const membros = membrosPor.get(e.anuncioId) || new Map<number, string[]>();
+      const linhas = partPor.get(e.id) || [];
+      const linhaDe = new Map(linhas.map(p => [p.usuarioId, p]));
+      const chamados = new Set([...membros.keys(), ...linhas.filter(p => p.tipo === 'candidato').map(p => p.usuarioId)]);
+      for (const uid of chamados) {
+        const linha = linhaDe.get(uid);
+        if (linha?.status === 'recusado') continue;
+        if (!linha) {
+          novasLinhas.push({
+            ensaioId: e.id, usuarioId: uid, contatoId: null, tipo: 'integrante',
+            instrumentos: JSON.stringify(membros.get(uid) || []), status: 'pendente', respondidoEm: null
+          });
+        }
+        emissoes.push({ evento: 'lembrete', para: uid, de: e.criadorId, anuncioId: e.anuncioId, ensaioId: e.id, contatoId: linha?.contatoId ?? null });
+      }
+    }
+    if (novasLinhas.length) await db.orm.insert(ensaioParticipantes).values(novasLinhas).onConflictDoNothing();
+    await servicoAvisos.emitir(emissoes);
+    return { ensaios: marcados.length, lembretes: emissoes.length };
   }
 
   return {
@@ -280,50 +351,12 @@ export function criarEnsaios({
           });
         }
 
-        const quando = formatarDataHoraCurta(d.dataInicio, { fuso: FUSO_BRASILIA });
-        const notifs: { uid: number; titulo: string; corpo: string; resumo: string; contatoId: number | null; url: string }[] = [];
-
-        for (const p of rowsPart) {
-          if (p.usuarioId === ctx.usuario.id) continue;
-          if (p.tipo === 'candidato') {
-            const insts = json<string[]>(p.instrumentos || '[]', []).join(', ');
-            notifs.push({
-              uid: p.usuarioId,
-              titulo: `Convite de tryout · ${banda.titulo}`,
-              corpo: `${banda.titulo} convidou você para testar ${insts} em ${quando}.`,
-              resumo: `convidou você para um tryout (${insts}) em ${quando}`,
-              contatoId: p.contatoId ?? null,
-              url: '/avisos'
-            });
-          } else {
-            notifs.push({
-              uid: p.usuarioId,
-              titulo: `Novo ensaio · ${banda.titulo}`,
-              corpo: `${ctx.usuario.nome} marcou "${d.titulo}" em ${quando}.`,
-              resumo: `marcou "${d.titulo}" em ${quando}`,
-              contatoId: null,
-              url: '/ensaios'
-            });
-          }
-        }
-
-        if (notifs.length) {
-          await tx.insert(avisos).values(notifs.map(n => ({
-            usuarioId: n.uid,
-            tipo: 'ensaio',
-            contatoId: n.contatoId,
-            anuncioId: banda.id,
-            ensaioId: id,
-            deId: ctx.usuario.id,
-            resumo: n.resumo,
-            criadoEm: t
-          })));
-          db.depois(() => {
-            for (const n of notifs) {
-              notificar(n.uid, { titulo: n.titulo, corpo: n.corpo, url: n.url });
-            }
-          });
-        }
+        await servicoAvisos.emitir(rowsPart.filter(p => p.usuarioId !== ctx.usuario.id).map(p => {
+          const refs = { para: p.usuarioId, de: ctx.usuario.id, anuncioId: banda.id, ensaioId: id };
+          return p.tipo === 'candidato'
+            ? { evento: 'tryout' as const, ...refs, contatoId: p.contatoId ?? null, instrumentos: json<string[]>(p.instrumentos || '[]', []) }
+            : { evento: 'ensaio-marcado' as const, ...refs };
+        }));
 
         return { id };
       });
@@ -334,9 +367,12 @@ export function criarEnsaios({
       await servicoBanda.exigir(ctx, e.anuncioId, 'ensaiar');
       const d = validar(editarEnsaioSchema, entrada);
       if (d.dataInicio !== undefined) exigirDataValida(d.dataInicio);
+      const novaData = d.dataInicio !== undefined && d.dataInicio !== e.dataInicio;
       await db.orm.update(ensaios).set({
         titulo: d.titulo ?? e.titulo,
         dataInicio: d.dataInicio ?? e.dataInicio,
+        // Data nova, lembrete novo: a rotina volta a avisar na véspera da data nova.
+        lembreteEnviadoEm: novaData ? null : e.lembreteEnviadoEm,
         duracaoMin: d.duracaoMin ?? e.duracaoMin,
         localTexto: d.localTexto ?? e.localTexto,
         observacoes: d.observacoes ?? e.observacoes
@@ -346,35 +382,15 @@ export function criarEnsaios({
     async cancelar(ctx: ContextoSessao, id: unknown) {
       const e = await carregarEnsaio(id);
       const { banda } = await servicoBanda.exigir(ctx, e.anuncioId, 'cancelar-ensaio', { criadorId: e.criadorId });
-      const t = agora();
       const parts = await db.orm.select({ usuarioId: ensaioParticipantes.usuarioId, contatoId: ensaioParticipantes.contatoId })
         .from(ensaioParticipantes)
         .where(and(eq(ensaioParticipantes.ensaioId, e.id), ne(ensaioParticipantes.usuarioId, ctx.usuario.id)));
 
       await db.transacao(async tx => {
-        await tx.update(ensaios).set({ canceladoEm: t }).where(eq(ensaios.id, e.id));
-        if (parts.length) {
-          const quando = formatarDataHoraCurta(e.dataInicio, { fuso: FUSO_BRASILIA });
-          await tx.insert(avisos).values(parts.map(p => ({
-            usuarioId: p.usuarioId,
-            tipo: 'ensaio',
-            contatoId: p.contatoId,
-            anuncioId: banda.id,
-            ensaioId: e.id,
-            deId: ctx.usuario.id,
-            resumo: `cancelou "${e.titulo}" de ${quando}`,
-            criadoEm: t
-          })));
-          db.depois(() => {
-            for (const p of parts) {
-              notificar(p.usuarioId, {
-                titulo: `Ensaio cancelado · ${banda.titulo}`,
-                corpo: `${ctx.usuario.nome} cancelou "${e.titulo}" (${quando}).`,
-                url: '/ensaios'
-              });
-            }
-          });
-        }
+        await tx.update(ensaios).set({ canceladoEm: agora() }).where(eq(ensaios.id, e.id));
+        await servicoAvisos.emitir(parts.map(p => ({
+          evento: 'ensaio-cancelado' as const, para: p.usuarioId, de: ctx.usuario.id, anuncioId: banda.id, ensaioId: e.id, contatoId: p.contatoId
+        })));
       });
     },
 
@@ -417,23 +433,9 @@ export function criarEnsaios({
           .where(and(eq(avisos.usuarioId, ctx.usuario.id), eq(avisos.ensaioId, e.id)));
 
         if (alvoNotif) {
-          const verbo = status === 'confirmado' ? 'confirmou presença' : 'avisou que não poderá ir';
-          const quando = formatarDataHoraCurta(e.dataInicio, { fuso: FUSO_BRASILIA });
-          await tx.insert(avisos).values({
-            usuarioId: alvoNotif,
-            tipo: 'ensaio',
-            contatoId,
-            anuncioId: banda.id,
-            ensaioId: e.id,
-            deId: ctx.usuario.id,
-            resumo: `${verbo} em "${e.titulo}" (${quando})`,
-            criadoEm: t
-          });
-          db.depois(() => notificar(alvoNotif, {
-            titulo: `${ctx.usuario.nome} ${verbo}`,
-            corpo: `${banda.titulo} · ${e.titulo} (${quando})`,
-            url: '/ensaios'
-          }));
+          await servicoAvisos.emitir([{
+            evento: 'presenca', para: alvoNotif, de: ctx.usuario.id, anuncioId: banda.id, ensaioId: e.id, contatoId, status
+          }]);
         }
       });
     },
@@ -476,6 +478,22 @@ export function criarEnsaios({
         throw proibido('Apenas quem escreveu ou o líder da banda pode remover esta anotação.');
       }
       await db.orm.delete(ensaioNotas).where(eq(ensaioNotas.id, nid));
+    },
+
+    /**
+     * Rotina de hora em hora: lembrete, como Aviso e push, dos Ensaios que começam nas próximas 24 horas e ainda não
+     * tiveram lembrete. Vai em lotes, cada um na sua transação, e para antes do limite de tempo da função da Vercel;
+     * o que sobrar sai na próxima chamada.
+     */
+    async enviarLembretes(): Promise<{ ensaios: number; lembretes: number }> {
+      const inicio = performance.now();
+      const total = { ensaios: 0, lembretes: 0 };
+      for (;;) {
+        const lote = await db.transacao(() => lembrarLote());
+        total.ensaios += lote.ensaios;
+        total.lembretes += lote.lembretes;
+        if (lote.ensaios < LOTE_DE_LEMBRETES || performance.now() - inicio > TEMPO_DA_ROTINA_MS) return total;
+      }
     },
 
     // Mesma regra de listar: candidato pela própria linha; integrante só enquanto estiver na banda,
