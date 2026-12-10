@@ -1,5 +1,6 @@
 // Região e Nível no perfil; cada escolha vale na hora.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Nivel, Regiao } from '@shared/catalogo';
 import { erroDe } from '../lib/api.ts';
@@ -14,6 +15,14 @@ export function SeletorLocalizacao() {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
   const [salvando, setSalvando] = useState(false);
+  const { hash } = useLocation();
+
+  // O convite do Início aponta para `#regiao-e-nivel`; o roteador não rola até a âncora sozinho.
+  useEffect(() => {
+    if (hash !== '#regiao-e-nivel') return;
+    const quadro = requestAnimationFrame(() => document.getElementById('regiao-e-nivel')?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(quadro);
+  }, [hash]);
 
   const salvar = async (mudancas: { regiao?: Regiao | null; nivel?: Nivel | null }) => {
     setSalvando(true);

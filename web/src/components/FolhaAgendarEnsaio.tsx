@@ -123,6 +123,8 @@ export function FolhaAgendarEnsaio({
       qc.invalidateQueries({ queryKey: qk.ensaios });
       qc.invalidateQueries({ queryKey: qk.contagens });
       qc.invalidateQueries({ queryKey: qk.avisos });
+      // A triagem decide a ação principal pelo Tryout marcado (`comTryout`).
+      qc.invalidateQueries({ queryKey: qk.interessados(bandaId) });
       if (candidatoPreSelecionado) {
         qc.invalidateQueries({ queryKey: qk.conversa(candidatoPreSelecionado.contatoId) });
       }

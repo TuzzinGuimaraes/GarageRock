@@ -468,6 +468,7 @@ export function registrarJornadas(desktop: boolean) {
     await cartaDuda.getByRole('button', { name: 'Agendar tryout' }).waitFor();
     assert.equal(await cartaDuda.getByRole('button', { name: 'Aprovar Duda' }).count(), 0);
 
+
     // Duda abre o Início e vê a aprovação sem rolar
     const duda = await pessoa();
     await duda.goto(base + '/entrar');
@@ -480,6 +481,13 @@ export function registrarJornadas(desktop: boolean) {
     assert.ok(caixa.y + caixa.height <= duda.viewportSize()!.height, 'o próximo passo cabe na primeira tela');
     await passo.getByRole('link', { name: 'Abrir conversa' }).click();
     await duda.getByLabel('Mensagem para Lia').waitFor();
+
+    // Depois de marcar o Tryout, a ação principal passa a ser Efetivar, sem recarregar a tela
+    await cartaDuda.getByRole('button', { name: 'Agendar tryout' }).click();
+    const folhaTryout = lia.locator('dialog[open]');
+    await folhaTryout.getByLabel('Título do ensaio').fill('Tryout da Duda');
+    await folhaTryout.getByRole('button', { name: 'Confirmar agendamento' }).click();
+    await cartaDuda.getByRole('button', { name: 'Efetivar Duda' }).waitFor();
     assert.deepEqual(erros, []);
   });
 
@@ -545,6 +553,13 @@ export function registrarJornadas(desktop: boolean) {
 
     // sem Região nem Nível: um convite discreto leva ao perfil, e some quando os dois estão preenchidos
     await velha.getByRole('link', { name: /Informe sua Região e seu Nível/ }).click();
+    // o link rola até a seção de Região e Nível, que não fica escondida abaixo da dobra
+    const secao = velha.getByRole('region', { name: 'Região e Nível' });
+    await secao.waitFor();
+    await velha.waitForFunction(() => {
+      const r = document.getElementById('regiao-e-nivel')!.getBoundingClientRect();
+      return r.top >= 0 && r.top < window.innerHeight / 2;
+    });
     await velha.getByLabel('Região', { exact: true }).selectOption('Gama');
     await velha.locator('label', { has: velha.getByRole('radio', { name: 'Experiente', exact: true }) }).click();
     await velha.getByText('Pronto, anotei.').first().waitFor();
