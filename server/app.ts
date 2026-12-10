@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { getRequestListener } from '@hono/node-server';
@@ -85,7 +86,9 @@ export function criarApp({
   const pasta = path.join(config.raiz, 'dist');
   // PNG da prévia quando não há Banda para mostrar ou a geração falha (gerado por scripts/gerar-previa-padrao.ts).
   let previaPadrao: Uint8Array<ArrayBuffer> | undefined;
-  const imagemPadrao = () => (previaPadrao ??= new Uint8Array(fs.readFileSync(path.join(config.raiz, 'web', 'public', 'previa-padrao.png'))));
+  // Caminho literal com import.meta.url para a Vercel incluir o arquivo no pacote da função (ver server/previa/imagem.ts).
+  const arquivoPadrao = fileURLToPath(new URL('../web/public/previa-padrao.png', import.meta.url));
+  const imagemPadrao = () => (previaPadrao ??= new Uint8Array(fs.readFileSync(arquivoPadrao)));
   const limitar = (chave: string, max: number) => contas.limitar(chave, max);
 
   const app = new Hono<EnvHono>();
@@ -478,7 +481,7 @@ export function criarApp({
     const metas = banda ? metasDaBanda(banda, tipo, origem(c), url) : metasDoApp(origem(c), url);
     c.header('Content-Security-Policy', CSP);
     c.header('Cache-Control', 'no-cache');
-    return c.html(comMetas(lerModeloDoApp(pasta), metas));
+    return c.html(comMetas(await lerModeloDoApp(pasta, origem(c)), metas));
   };
   app.get('/anuncio/:id', c => paginaComPrevia(c, 'anuncio', () => previa.doAnuncio(c.req.param('id'))));
   app.get('/entrar-banda/:token', c => paginaComPrevia(c, 'link-da-banda', () => previa.doLinkDaBanda(c.req.param('token'))));

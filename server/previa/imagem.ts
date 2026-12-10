@@ -1,14 +1,19 @@
 // Imagem da prévia no WhatsApp (ticket 14): PNG 1200 × 630 com a capa da Banda e, ao lado, o nome e a Região.
 // SVG montado aqui e convertido com resvg, com as fontes do próprio repositório (origem e licença em fontes/LEIAME.md).
 import fs from 'node:fs';
-import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { CREME, GRAFITE, desenhoDaCapa, escaparXml, svgDeElementos } from '../../shared/capa.js';
 
 export const LARGURA = 1200;
 export const ALTURA = 630;
 
-const FONTES = ['Fraunces.ttf', 'DMSans.ttf'].map(f => path.join(import.meta.dirname, 'fontes', f));
+// Caminhos literais com `new URL(..., import.meta.url)`: é assim que o rastreador de arquivos da Vercel (nft) os enxerga e
+// os põe no pacote da função. O `includeFiles` do vercel.json não incluiu nada no `vercel build` (CLI 68.9.0).
+const FONTES = [
+  fileURLToPath(new URL('./fontes/Fraunces.ttf', import.meta.url)),
+  fileURLToPath(new URL('./fontes/DMSans.ttf', import.meta.url))
+];
 let fontesConferidas = false;
 
 /**

@@ -73,12 +73,25 @@ export function comMetas(modelo: string, m: Metas): string {
 const MODELO_MINIMO = '<!doctype html>\n<html lang="pt-BR">\n<head>\n  <meta charset="utf-8" />\n</head>\n' +
   '<body>\n  <div id="root"></div>\n  <p><a href="/">Abrir o Garage Rock</a></p>\n</body>\n</html>\n';
 
-/** Lê o index.html do build do app (`dist/`). Na Vercel ele entra no pacote da função pelo `includeFiles`. */
-export function lerModeloDoApp(pasta: string): string {
+let modeloDaCdn: string | undefined;
+
+/**
+ * O index.html do build do app. Localmente (e nos testes) ele está em `dist/`. Na Vercel, a função é empacotada antes do
+ * build da PWA, então o `dist/` não existe no pacote: o modelo vem do próprio deploy, onde `/index.html` é arquivo estático
+ * (servido antes dos rewrites), e fica na memória da instância. O deploy é imutável, então os nomes dos assets batem.
+ */
+export async function lerModeloDoApp(pasta: string, origem: string): Promise<string> {
   try {
     return fs.readFileSync(path.join(pasta, 'index.html'), 'utf8');
+  } catch { /* segue para a CDN */ }
+  if (modeloDaCdn) return modeloDaCdn;
+  try {
+    const r = await fetch(`${origem}/index.html`, { signal: AbortSignal.timeout(3000) });
+    const html = r.ok ? await r.text() : '';
+    if (/<div id="root">/i.test(html)) return (modeloDaCdn = html);
+    console.error('prévia: /index.html do deploy respondeu', r.status);
   } catch (e) {
-    console.error('prévia: index.html do app não encontrado em', pasta, e);
-    return MODELO_MINIMO;
+    console.error('prévia: falhou ao buscar /index.html do deploy', e);
   }
+  return MODELO_MINIMO;
 }

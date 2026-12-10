@@ -11,8 +11,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-      "maxDuration": 15,
-      "includeFiles": "{dist/index.html,web/public/previa-padrao.png,server/previa/fontes/*.ttf}"
+      "maxDuration": 15
     }
   },
   "rewrites": [
