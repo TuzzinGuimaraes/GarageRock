@@ -134,6 +134,37 @@ export interface Vinculo {
   aparecer: boolean;
 }
 
+/** De onde veio a Candidatura: o músico se candidatou ou a Banda o convidou pelo Estou disponível. */
+export type OrigemCandidatura = 'candidatura' | 'convite';
+
+/** A oferta Estou disponível de quem está na sessão. */
+export interface EstouDisponivel {
+  instrumentos: string[];
+  nivel: Nivel;
+  regiao: Regiao;
+  frase: string;
+  pausado: boolean;
+  /** 30 dias sem confirmar: as Bandas deixam de ver até "Ainda estou procurando". */
+  expirada: boolean;
+  /** A partir de 23 dias sem confirmar, o Início pede a confirmação. */
+  pedirConfirmacao: boolean;
+  confirmadoEm: number;
+  expiraEm: number;
+  criadoEm: number;
+}
+
+/** Músico com Estou disponível para uma Vaga, como o Líder vê. */
+export interface MusicoDisponivel {
+  usuario: UsuarioCurto;
+  instrumentos: string[];
+  nivel: Nivel;
+  regiao: Regiao;
+  frase: string;
+  confirmadoEm: number;
+  /** Candidatura dele neste Anúncio, se já existe: o convite a reaproveita. */
+  contatoId: number | null;
+}
+
 export interface CandidatoResumo {
   contatoId: number;
   usuario: UsuarioCurto;
@@ -144,10 +175,13 @@ export interface CandidatoResumo {
   encerrado: boolean;
   /** Há um Ensaio de Tryout marcado e não cancelado para este Candidato. */
   comTryout: boolean;
+  origem: OrigemCandidatura;
 }
 
 export type EventoConversa =
   | { tipo: 'interesse' | 'retirada'; em: number; de: number; instrumentos: string[] }
+  /** A Banda convidou o músico pelo Estou disponível (`de` é o Líder). */
+  | { tipo: 'convite'; em: number; de: number; instrumentos: string[] }
   | { tipo: 'mensagem'; id: number; de: number; texto: string; em: number };
 
 export interface ConversaResumo {
@@ -163,6 +197,7 @@ export interface ConversaResumo {
   naoLidos: number;
   encerrado: boolean;
   em: number;
+  origem: OrigemCandidatura;
 }
 
 export interface ProximoEnsaioResumo {
@@ -191,6 +226,7 @@ export interface ConversaDetalhe {
   encerrado: 'eu' | 'outro' | null;
   bloqueio: 'eu' | 'outro' | null;
   proximoEnsaio?: ProximoEnsaioResumo | null;
+  origem: OrigemCandidatura;
 }
 
 export interface Aviso {

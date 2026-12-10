@@ -5,6 +5,7 @@ Integrante é o Líder mais quem tem vínculo confirmado (`vinculado`). Quem ace
 | Ação | Quem pode |
 |---|---|
 | Vagas, Candidaturas (decidir), Efetivar, Convites, Link da banda | Líder |
+| Ver quem está com Estou disponível numa Vaga e convidar | Líder |
 | Marcar e editar Ensaio, escrever na Pauta e no Pós-ensaio | Qualquer Integrante |
 | Cancelar Ensaio | Quem marcou ou o Líder |
 | Remover anotação de outra pessoa | Líder |
@@ -14,5 +15,5 @@ Não há segundo Líder nem transferência de liderança no piloto. Isso volta j
 
 ## Consequences
 
-- A tabela vive em `server/dominio/banda.ts` (`pode`, `exigir`); Anúncios, Candidaturas e Ensaios perguntam a esse módulo. A regra de cancelar só por quem marcou ou pelo Líder, decidida em 09/12/2026, está no código: o servidor devolve `podeCancelar` em cada Ensaio e a tela só mostra "Cancelar" para quem pode. Cada linha da tabela tem teste em `test/api/papeis-na-banda.test.ts`.
+- A tabela vive em `server/dominio/banda.ts` (`pode`, `exigir`); Anúncios, Candidaturas e Ensaios perguntam a esse módulo. A regra de cancelar só por quem marcou ou pelo Líder, decidida em 09/12/2026, está no código: o servidor devolve `podeCancelar` em cada Ensaio e a tela só mostra "Cancelar" para quem pode. Cada linha da tabela tem teste em `test/api/papeis-na-banda.test.ts`; a do Estou disponível, em `test/api/estou-disponivel.test.ts`.
 - Quem sai da Banda deixa de ver os Ensaios dela e não responde mais Presença.

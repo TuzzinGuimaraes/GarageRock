@@ -13,7 +13,7 @@ import type { Contagens } from '@shared/tipos';
 const ROTAS_LARGAS = /^\/(ensaios|meus-anuncios\/[^/]+)\/?$/;
 
 // Formulários com rodapé de ação próprio: a barra de abas sai para não cobrir os botões (ADR 0004).
-const ROTAS_SEM_ABAS = /^\/(cadastro|entrar|publicar|bem-vindo)\/?$/;
+const ROTAS_SEM_ABAS = /^\/(cadastro|entrar|publicar|bem-vindo|estou-disponivel)\/?$/;
 
 export function Layout() {
   const { usuario, trocaDeSenhaObrigatoria } = useSessao();

@@ -5,6 +5,7 @@ import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
 import type { ServicoContatos } from './contatos.js';
+import type { ServicoEstouDisponivel } from './estou-disponivel.js';
 import { recusar, naoEncontrado, validar, validarId } from '../erros.js';
 import { INTENCOES, NIVEIS, REGIOES } from '../../shared/catalogo.js';
 import { editarPerfilSchema, intencaoSchema, localizacaoSchema } from '../../shared/schemas.js';
@@ -21,12 +22,14 @@ export function criarPerfis({
   db,
   agora = Date.now,
   anuncios,
-  contatos
+  contatos,
+  estouDisponivel
 }: {
   db: Banco;
   agora?: () => number;
   anuncios: ServicoAnuncios;
   contatos: ServicoContatos;
+  estouDisponivel: ServicoEstouDisponivel;
 }) {
   const porId = async (id: number) => (await db.orm.select({
     id: usuarios.id,
@@ -52,7 +55,8 @@ export function criarPerfis({
     if (!alvo || alvo.suspensoEm) return false;
     const b = await contatos.bloqueio(eu, alvoId);
     if (b && b.bloqueadorId === alvoId) return false;
-    return await anuncios.temAnuncioVisivel(alvoId) || await contatos.relacionados(eu, alvoId) || await anuncios.vinculadoVisivel(alvoId);
+    return await anuncios.temAnuncioVisivel(alvoId) || await contatos.relacionados(eu, alvoId) || await anuncios.vinculadoVisivel(alvoId)
+      || await estouDisponivel.visivelParaLider(eu, alvoId);
   }
 
   const publico = (u: NonNullable<Awaited<ReturnType<typeof porId>>>): PerfilPublico => ({

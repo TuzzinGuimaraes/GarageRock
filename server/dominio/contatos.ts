@@ -5,17 +5,19 @@ import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
 import type { ServicoBanda } from './banda.js';
+import type { ServicoEstouDisponivel } from './estou-disponivel.js';
 import type { CargaPush } from '../push.js';
 import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.js';
 import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
-import { candidaturaSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
+import { candidaturaSchema, convidarDisponivelSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
 import type {
   Aviso, Bloqueado, CandidatoResumo, Contagens, ConversaDetalhe,
-  ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, ProximoEnsaioResumo, StatusPresenca, UsuarioCurto
+  ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, OrigemCandidatura, ProximoEnsaioResumo, StatusPresenca, UsuarioCurto
 } from '../../shared/tipos.js';
 
 const juntar = (xs: string[]) => xs.length < 2 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1);
 const json = <T>(s: string, padrao: T): T => { try { return JSON.parse(s) as T; } catch { return padrao; } };
+const origemDe = (c: { origem: string }): OrigemCandidatura => (c.origem === 'convite' ? 'convite' : 'candidatura');
 
 function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]> {
   const mapa = new Map<T[K], T[]>();
@@ -54,6 +56,7 @@ export function criarContatos({
   agora,
   anuncios: servicoAnuncios,
   banda: servicoBanda,
+  estouDisponivel,
   ensaiosPendentes,
   notificar = () => {}
 }: {
@@ -61,6 +64,7 @@ export function criarContatos({
   agora: () => number;
   anuncios: ServicoAnuncios;
   banda: ServicoBanda;
+  estouDisponivel: ServicoEstouDisponivel;
   ensaiosPendentes: (usuarioId: number) => Promise<number>;
   notificar?: (usuarioId: number, carga: CargaPush) => void;
 }) {
@@ -219,6 +223,52 @@ export function criarContatos({
       });
     },
 
+    /**
+     * O Líder convida um músico com Estou disponível para uma Vaga: a Candidatura nasce aprovada pela Banda, com a
+     * Conversa aberta e a origem `convite`. Se o músico já tem Candidatura neste Anúncio, ela é reaproveitada.
+     */
+    async convidar(ctx: ContextoSessao, anuncioId: unknown, vagaId: unknown, entrada: unknown) {
+      const { banda: a } = await servicoBanda.exigir(ctx, validarId(anuncioId, 'Anúncio'), 'gerir');
+      const vid = validarId(vagaId, 'Vaga');
+      const vaga = (await servicoAnuncios.vagasDe(a.id)).find(v => v.id === vid);
+      if (!vaga) throw naoEncontrado('Vaga não encontrada.');
+      exigir(vaga.aberta, 'Reabra a vaga para convidar.');
+      const { usuarioId: musicoId } = validar(convidarDisponivelSchema, entrada);
+      const eu = ctx.usuario.id;
+      exigir(musicoId !== eu, 'Você não pode convidar a si mesmo.');
+      const papel = await servicoBanda.papel(musicoId, a);
+      exigir(papel !== 'lider' && papel !== 'integrante', 'Este músico já faz parte da banda.');
+      if (await bloqueio(eu, musicoId)) throw proibido('Não é possível entrar em contato com esta conta.');
+      if (!await estouDisponivel.disponivelPara(musicoId, vaga.instrumento)) {
+        throw naoEncontrado('Este músico não está disponível para esta vaga.');
+      }
+
+      const t = agora();
+      return db.transacao(async tx => {
+        const novos = await tx.insert(contatos)
+          .values({ anuncioId: a.id, interessadoId: musicoId, criadoEm: t, origem: 'convite', decisao: 'aprovado', decididoEm: t })
+          .onConflictDoNothing({ target: [contatos.anuncioId, contatos.interessadoId] })
+          .returning({ id: contatos.id });
+        // Trava a linha: dois convites em paralelo não duplicam a Vaga nem o Aviso.
+        const [c] = await tx.select().from(contatos)
+          .where(and(eq(contatos.anuncioId, a.id), eq(contatos.interessadoId, musicoId)))
+          .for('update');
+        if (c.encerradoPor) throw conflito('Este contato foi encerrado.', 'encerrado');
+        const naVaga = (await ativosDe(c.id)).some(x => x.vagaId === vaga.id);
+        if (!naVaga) await tx.insert(interesses).values({ contatoId: c.id, vagaId: vaga.id, criadoEm: t });
+        const aprovou = c.decisao !== 'aprovado';
+        if (aprovou) await tx.update(contatos).set({ decisao: 'aprovado', decididoEm: t }).where(eq(contatos.id, c.id));
+        if (novos.length || !naVaga || aprovou) {
+          await avisar(musicoId, 'decisao', { contatoId: c.id, anuncioId: a.id }, eu, 'convidado', {
+            titulo: `Convite · ${a.titulo}`,
+            corpo: `${ctx.usuario.nome} viu que você está disponível e convidou você para tocar ${vaga.instrumento}. Responda na Conversa.`,
+            url: `/conversa/${c.id}`
+          });
+        }
+        return { contatoId: c.id };
+      });
+    },
+
     async decidir(ctx: ContextoSessao, contatoId: unknown, decisaoEntrada: unknown) {
       const { c, a, outroId } = await participante(ctx, contatoId);
       await servicoBanda.exigir(ctx, a.id, 'gerir', { incluirRemovida: true });
@@ -317,6 +367,7 @@ export function criarContatos({
       ]);
       const eventos: EventoConversa[] = [];
       const oferecidos = json<string[]>(c.instrumentosOferecidos, []);
+      const origem = origemDe(c);
       const agrupar = (lista: typeof listaInteresses, chave: 'criadoEm' | 'encerradoEm', tipo: 'interesse' | 'retirada') => {
         const grupos = new Map<number, typeof listaInteresses>();
         for (const i of lista) {
@@ -327,6 +378,11 @@ export function criarContatos({
         }
         for (const [em, is] of grupos) {
           const insts = is.map(i => i.instrumento).filter((x): x is string => Boolean(x));
+          // Na Candidatura que nasceu de convite, o primeiro gesto é da Banda, não do músico.
+          if (tipo === 'interesse' && origem === 'convite' && em === c.criadoEm) {
+            eventos.push({ tipo: 'convite', em, de: a.autorId, instrumentos: insts });
+            continue;
+          }
           eventos.push({ tipo, em, de: c.interessadoId, instrumentos: insts.length ? insts : (tipo === 'interesse' ? oferecidos : []) });
         }
       };
@@ -384,7 +440,8 @@ export function criarContatos({
         eventos,
         encerrado: c.encerradoPor ? (c.encerradoPor === eu ? 'eu' : 'outro') : null,
         bloqueio: b ? (b.bloqueadorId === eu ? 'eu' : 'outro') : null,
-        proximoEnsaio
+        proximoEnsaio,
+        origem
       };
     },
 
@@ -444,7 +501,8 @@ export function criarContatos({
           ultima: ultima ? { de: ultima.autorId, texto: ultima.texto, em: ultima.criadaEm } : null,
           naoLidos: Number(x.naoLidos),
           encerrado: Boolean(c.encerradoPor),
-          em: Math.max(ultima?.criadaEm ?? 0, c.decididoEm ?? 0, x.ultimoInteresse ?? c.criadoEm)
+          em: Math.max(ultima?.criadaEm ?? 0, c.decididoEm ?? 0, x.ultimoInteresse ?? c.criadoEm),
+          origem: origemDe(c)
         };
       }).sort((a, b) => b.em - a.em);
     },
@@ -492,7 +550,8 @@ export function criarContatos({
           decisao: c.decisao as DecisaoCandidatura,
           estadoCandidatura: estadoCandidatura(c, ativos, ultimoFim),
           encerrado: Boolean(c.encerradoPor),
-          comTryout: comTryout.has(c.id)
+          comTryout: comTryout.has(c.id),
+          origem: origemDe(c)
         };
       });
     },

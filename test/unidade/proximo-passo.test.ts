@@ -13,7 +13,7 @@ const ensaio = (extra: Partial<Ensaio> = {}): Ensaio => ({
 
 const conversa = (extra: Partial<ConversaResumo> = {}): ConversaResumo => ({
   id: 5, anuncio: { id: 10, titulo: 'Os Ruídos', formacaoAberta: false }, souAutor: false, outro: { id: 2, nome: 'Rui', instrumentos: [], temFoto: false, fotoVersao: 0 },
-  ativos: [], instrumentosOferecidos: [], decisao: 'pendente', estadoCandidatura: 'pendente', ultima: null, naoLidos: 0, encerrado: false, em: AGORA, ...extra
+  ativos: [], instrumentosOferecidos: [], decisao: 'pendente', estadoCandidatura: 'pendente', ultima: null, naoLidos: 0, encerrado: false, em: AGORA, origem: 'candidatura', ...extra
 });
 
 const banda = (extra: Partial<MeuAnuncio> = {}) => ({ id: 10, titulo: 'Os Ruídos', removido: false, meuPapel: 'lider', ...extra } as MeuAnuncio);

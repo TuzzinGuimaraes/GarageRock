@@ -16,6 +16,7 @@ import { criarContatos } from './dominio/contatos.js';
 import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
+import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
 import type { RespostaSessao } from '../shared/tipos.js';
 import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
 
@@ -61,8 +62,9 @@ export function criarApp({
   const banda = criarBanda({ db });
   const anuncios = criarAnuncios({ db, agora, banda, notificar });
   const ensaios = criarEnsaios({ db, agora, banda, notificar });
-  const contatos = criarContatos({ db, agora, anuncios, banda, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
-  const perfis = criarPerfis({ db, agora, anuncios, contatos });
+  const estouDisponivel = criarEstouDisponivel({ db, agora, banda });
+  const contatos = criarContatos({ db, agora, anuncios, banda, estouDisponivel, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
+  const perfis = criarPerfis({ db, agora, anuncios, contatos, estouDisponivel });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
   const pasta = path.join(config.raiz, 'dist');
   const limitar = (chave: string, max: number) => contas.limitar(chave, max);
@@ -222,6 +224,16 @@ export function criarApp({
     });
   });
 
+  // ---------------- Estou disponível ----------------
+  app.get('/api/estou-disponivel', async c => c.json(await estouDisponivel.minha(exigirSessao(c))));
+  app.put('/api/estou-disponivel', async c => c.json(await estouDisponivel.publicar(exigirSessao(c), c.get('corpo'))));
+  app.post('/api/estou-disponivel/pausa', async c => c.json(await estouDisponivel.pausar(exigirSessao(c), c.get('corpo').pausado)));
+  app.post('/api/estou-disponivel/confirmar', async c => c.json(await estouDisponivel.confirmar(exigirSessao(c))));
+  app.delete('/api/estou-disponivel', async c => {
+    await estouDisponivel.retirar(exigirSessao(c));
+    return c.json({ ok: true });
+  });
+
   // ---------------- anúncios, vagas e formação ----------------
   app.get('/api/anuncios', async c => c.json(await anuncios.buscar({
     instrumento: c.req.query('instrumento'),
@@ -249,6 +261,10 @@ export function criarApp({
     await anuncios.alterarVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo').aberta);
     return c.json({ ok: true });
   });
+  app.get('/api/anuncios/:id/vagas/:vaga/disponiveis', async c =>
+    c.json(await estouDisponivel.paraVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'))));
+  app.post('/api/anuncios/:id/vagas/:vaga/convidar', async c =>
+    c.json(await contatos.convidar(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo'))));
   app.post('/api/anuncios/:id/pausa', async c => {
     await anuncios.pausar(exigirSessao(c), c.req.param('id'), c.get('corpo').pausado);
     return c.json({ ok: true });

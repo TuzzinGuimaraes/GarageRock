@@ -129,10 +129,13 @@ export function AvisosPage() {
               );
             }
             if (n.tipo === 'decisao') {
-              const rotulo = n.resumo === 'aprovado' ? '✓ Candidatura aprovada'
+              const convite = n.resumo === 'convidado';
+              const rotulo = convite ? '♪ Convite para tocar'
+                : n.resumo === 'aprovado' ? '✓ Candidatura aprovada'
                 : n.resumo === 'recusado' ? 'Atualização da candidatura'
                 : 'Candidatura reaberta';
-              const texto = n.resumo === 'aprovado' ? `${n.titulo} aprovou você para avançar.`
+              const texto = convite ? `${n.titulo} viu seu Estou disponível e convidou você. Responda na Conversa.`
+                : n.resumo === 'aprovado' ? `${n.titulo} aprovou você para avançar.`
                 : n.resumo === 'recusado' ? `${n.titulo} seguiu com outro perfil desta vez.`
                 : `${n.titulo} colocou sua candidatura de volta em análise.`;
               return (

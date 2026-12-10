@@ -148,6 +148,18 @@ export const integranteSchema = z.object({
   nome: campoTexto('Nome do integrante', { min: 1, max: 40 })
 });
 
+// Estou disponível: Região e Nível obrigatórios (vêm do perfil como sugestão); a frase é opcional.
+export const estouDisponivelSchema = z.object({
+  instrumentos: listaInstrumentos(1, 3),
+  nivel: nivelSchema,
+  regiao: regiaoSchema,
+  frase: campoTexto('Frase', { max: 140 }).optional().default('')
+});
+
+export const convidarDisponivelSchema = z.object({
+  usuarioId: z.number({ invalid_type_error: 'Músico inválido.', required_error: 'Escolha o músico.' }).int().positive('Músico inválido.')
+});
+
 const camposAnuncio = {
   titulo: campoTexto('Nome da banda ou título', { min: 3, max: 80 }),
   estilos: listaEstilos(1, 5),

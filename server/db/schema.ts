@@ -96,7 +96,22 @@ export const contatos = pgTable('contatos', {
   decididoEm: bigint('decidido_em', { mode: 'number' }),
   instrumentosOferecidos: text('instrumentos_oferecidos').notNull().default('[]'),
   lidoAutorMsgId: bigint('lido_autor_msg_id', { mode: 'number' }).notNull().default(0),
-  lidoInteressadoMsgId: bigint('lido_interessado_msg_id', { mode: 'number' }).notNull().default(0)
+  lidoInteressadoMsgId: bigint('lido_interessado_msg_id', { mode: 'number' }).notNull().default(0),
+  /** `convite`: a Banda criou a Candidatura a partir do Estou disponível do músico. */
+  origem: text('origem').notNull().default('candidatura')
+});
+
+// Estou disponível: uma oferta por pessoa. Expirada é derivada de `confirmadoEm` na leitura.
+export const estouDisponivel = pgTable('estou_disponivel', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  usuarioId: bigint('usuario_id', { mode: 'number' }).notNull().unique().references(() => usuarios.id, { onDelete: 'cascade' }),
+  instrumentos: text('instrumentos').notNull(),
+  nivel: text('nivel').notNull(),
+  regiao: text('regiao').notNull(),
+  frase: text('frase').notNull().default(''),
+  pausado: smallint('pausado').notNull().default(0),
+  confirmadoEm: bigint('confirmado_em', { mode: 'number' }).notNull(),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
 export const interesses = pgTable('interesses', {
@@ -209,5 +224,5 @@ export const ensaioNotas = pgTable('ensaio_notas', {
 export const schema = {
   usuarios, sessoes, anuncios, vagas, integrantes, contatos, interesses,
   mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, migracoes,
-  ensaios, ensaioParticipantes, ensaioNotas
+  ensaios, ensaioParticipantes, ensaioNotas, estouDisponivel
 };

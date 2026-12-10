@@ -11,6 +11,7 @@ import { useAtualizarSessao, useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { prepararFoto } from '../lib/formato.ts';
 import { Avatar } from '../components/Avatar.tsx';
+import { CartaoEstouDisponivel, useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { SeletorIntencao } from '../components/SeletorIntencao.tsx';
 import { SeletorLocalizacao } from '../components/SeletorLocalizacao.tsx';
@@ -58,6 +59,7 @@ function CorpoPerfil({ p }: { p: PerfilPublico }) {
 
 export function MeuPerfilPage() {
   const { usuario } = useSessao();
+  const ofertaQuery = useEstouDisponivel();
   const { data: p, isLoading } = useQuery({
     queryKey: qk.meuPerfil,
     queryFn: () => api.get<PerfilMeu>('/api/perfil'),
@@ -72,6 +74,8 @@ export function MeuPerfilPage() {
       <SeletorIntencao />
 
       <SeletorLocalizacao />
+
+      {!ofertaQuery.isLoading && <CartaoEstouDisponivel oferta={ofertaQuery.data ?? null} noPerfil />}
 
       <SeletorTema />
 
@@ -93,7 +97,7 @@ export function MeuPerfilPage() {
       </div>
 
       <p className="text-center text-[0.8rem] text-suave">
-        As bandas veem este perfil quando você se candidata. Não existe diretório público de pessoas.
+        As bandas veem este perfil quando você se candidata ou quando está disponível para a Vaga delas. Não existe diretório público de pessoas.
       </p>
     </div>
   );

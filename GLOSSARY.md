@@ -48,7 +48,7 @@ Instrumento que a Banda procura num Anúncio. Fica aberta ou fechada.
 Anúncio que aceita qualquer instrumento, para quem está começando a Banda do zero.
 
 **Candidatura**:
-Gesto de um músico de se oferecer para uma ou mais Vagas de um Anúncio, sem precisar escrever. O Líder decide: pendente, aprovada ou recusada.
+Gesto de um músico de se oferecer para uma ou mais Vagas de um Anúncio, sem precisar escrever. O Líder decide: pendente, aprovada ou recusada. Também nasce quando o Líder convida um músico com Estou disponível para uma Vaga: aí já vem aprovada pela Banda, com a Conversa aberta.
 _Avoid_: interesse, contato, match
 
 **Candidato**:
@@ -64,7 +64,7 @@ Troca de mensagens privada entre a Banda e um Candidato. Há uma por Candidatura
 _Avoid_: chat, contato
 
 **Estou disponível**:
-Oferta de um músico sem Banda, com instrumento, Nível, Região e uma frase, para que Bandas o convidem. Não é um diretório de pessoas.
+Oferta de um músico, uma por pessoa, com até 3 instrumentos, Nível, Região e uma frase, para que Bandas o convidem. Só o Líder de uma Banda com Vaga aberta num desses instrumentos a vê. Sai do ar quando pausada ou depois de 30 dias sem confirmação. Não é um diretório de pessoas.
 _Avoid_: procuro banda, perfil público
 
 **Intenção**:

@@ -568,4 +568,71 @@ export function registrarJornadas(desktop: boolean) {
     assert.equal(await velha.getByRole('link', { name: /Informe sua/ }).count(), 0);
     assert.deepEqual(erros, []);
   });
+
+  // ---- Ticket 12: Estou disponível ----
+
+  test('Estou disponível: o iniciante publica, a Líder o vê na Vaga e convida, e ele recebe o Aviso e responde na Conversa', async () => {
+    const nina = await pessoa();
+    await cadastrar(nina, { email: 'nina@exemplo.com', nome: 'Nina', instrumentos: ['Bateria'], intencao: 'achar', regiao: 'Taguatinga', nivel: 'Iniciante' });
+    assert.match(nina.url(), /\/mural$/);
+
+    // O atalho do Mural leva a um fluxo curto, sem abas e sem passar pela criação de Banda
+    await nina.getByRole('link', { name: /Não achou\? Diga que está disponível/ }).click();
+    await nina.getByRole('heading', { name: 'Estou disponível' }).waitFor();
+    assert.equal(await nina.getByRole('navigation', { name: 'Navegação principal' }).count(), 0);
+    // instrumento, Região e Nível vêm do perfil
+    assert.equal(await nina.getByRole('checkbox', { name: /Bateria/ }).isChecked(), true);
+    assert.equal(await nina.getByLabel('Região', { exact: true }).inputValue(), 'Taguatinga');
+    assert.equal(await nina.getByRole('radio', { name: 'Iniciante', exact: true }).isChecked(), true);
+    await nina.getByLabel(/Uma frase/).fill('Comecei este ano e quero tocar rock.');
+    const publicar = await alturaDe(nina, nina.getByRole('button', { name: 'Publicar Estou disponível' }));
+    assert.ok(publicar.y + publicar.height <= nina.viewportSize()!.height, 'o botão de publicar fica à vista');
+    await nina.getByRole('button', { name: 'Publicar Estou disponível' }).click();
+    await nina.getByRole('heading', { name: 'Pronto, você está disponível' }).waitFor();
+    await nina.getByRole('button', { name: 'Ir para o Início' }).click();
+    const pushDlg = nina.locator('dialog[open]', { hasText: /avisado no celular/ });
+    if (await pushDlg.isVisible().catch(() => false)) await pushDlg.getByRole('button', { name: 'Agora não' }).click();
+    const cartao = nina.getByRole('region', { name: 'Estou disponível' });
+    await cartao.getByRole('heading', { name: 'Você está disponível' }).waitFor();
+    assert.match((await cartao.textContent())!, /Taguatinga · Iniciante/);
+    // com a oferta publicada, o atalho do Mural sai
+    await nina.goto(base + '/mural');
+    await nina.getByRole('link', { name: /Trio de garagem/ }).waitFor();
+    assert.equal(await nina.getByRole('link', { name: /Não achou\?/ }).count(), 0);
+
+    // A Líder reabre a Vaga de Bateria e vê Nina entre os músicos disponíveis, da Região da banda
+    await lia.goto(base + '/meus-anuncios');
+    await lia.getByRole('link', { name: /Trio de garagem/ }).click();
+    await lia.getByRole('tab', { name: /Vagas/ }).click();
+    await lia.getByRole('switch', { name: 'Reabrir vaga de Bateria' }).click();
+    await lia.getByRole('switch', { name: 'Fechar vaga de Bateria' }).waitFor();
+    await lia.getByRole('button', { name: 'Músicos disponíveis para Bateria' }).click();
+    assert.match(lia.url(), /aba=vagas&vaga=\d+/);
+    const lista = lia.getByRole('region', { name: 'Músicos disponíveis para Bateria' });
+    const itemNina = lista.getByRole('listitem').filter({ hasText: 'Nina' });
+    assert.match((await itemNina.textContent())!, /Bateria · Iniciante.*Taguatinga · Região da banda.*Comecei este ano/s);
+    await itemNina.getByRole('button', { name: 'Convidar Nina' }).click();
+    await lia.getByText(/Convite enviado para Nina/).waitFor();
+    await itemNina.getByRole('link', { name: 'Abrir conversa' }).waitFor();
+
+    // Nina recebe o Aviso, abre a Conversa, que explica o convite, e responde
+    await nina.goto(base + '/avisos');
+    const aviso = nina.locator('.aviso.decisao', { hasText: 'Convite para tocar' });
+    assert.match((await aviso.textContent())!, /Trio de garagem viu seu Estou disponível e convidou você/);
+    await aviso.click();
+    await nina.getByText('A banda convidou você para tocar Bateria').waitFor();
+    await nina.getByRole('button', { name: 'Não tenho interesse' }).waitFor();
+    await nina.getByLabel('Mensagem para Lia').fill('Oi! Topo sim, quando é o ensaio?');
+    await nina.getByRole('button', { name: 'Enviar' }).click();
+    await nina.locator('.mensagens li.minha', { hasText: 'Topo sim' }).waitFor();
+    await nina.goto(base + '/');
+    await nina.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Trio de garagem convidou você' }).waitFor();
+
+    // Para a Líder, Nina já é Candidata aprovada: o próximo passo é o mesmo da Candidatura
+    await lia.getByRole('tab', { name: /Candidatos/ }).click();
+    const cartaNina = lia.getByRole('listitem').filter({ hasText: 'Nina' }).filter({ has: lia.getByRole('button', { name: 'Agendar tryout' }) });
+    await cartaNina.waitFor();
+    assert.match((await cartaNina.textContent())!, /convidado pela banda/);
+    assert.deepEqual(erros, []);
+  });
 }

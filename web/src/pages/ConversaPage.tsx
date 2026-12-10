@@ -16,7 +16,7 @@ import { FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia, type AlvoDenuncia } from '../components/FolhaDenuncia.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 
-type Confirmacao = null | 'recusar' | 'encerrar' | 'bloquear' | 'retirar';
+type Confirmacao = null | 'recusar' | 'encerrar' | 'bloquear' | 'retirar' | 'sem-interesse';
 
 export function ConversaPage() {
   const { id = '' } = useParams();
@@ -142,12 +142,17 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
   }
 
   const insts = conv.porVaga ? conv.ativos.filter((x): x is string => Boolean(x)) : conv.instrumentosOferecidos;
+  // Candidatura que nasceu do Estou disponível: a Banda convidou, e a faixa explica isso em vez de "Sua candidatura".
+  const convite = conv.origem === 'convite';
   const quem = conv.souAutor ? `Candidatura de ${conv.outro.nome}` : 'Sua candidatura';
   const ultimoNaoMsg = conv.eventos.filter(e => e.tipo !== 'mensagem').at(-1);
   const textoFaixa = conv.ativos.length
-    ? `${quem}: ${insts.length ? juntar(insts) : 'formação em aberto'}`
+    ? (convite
+      ? (conv.souAutor ? `Você convidou ${conv.outro.nome} para ${juntar(insts)}` : `A banda convidou você para tocar ${juntar(insts)}`)
+      : `${quem}: ${insts.length ? juntar(insts) : 'formação em aberto'}`)
     : ultimoNaoMsg?.tipo === 'retirada' ? `${quem} foi retirada. A conversa continua.`
     : 'Vaga preenchida ou fechada. A conversa continua.';
+  const podeRecusarConvite = convite && !conv.souAutor && !conv.encerrado && conv.decisao !== 'recusado' && !conv.bloqueio;
 
   const podeEscrever = conv.decisao !== 'recusado' && !conv.encerrado && !conv.bloqueio;
 
@@ -276,6 +281,21 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
         <p className="font-semibold text-forte">{textoFaixa}</p>
       </div>
 
+      {podeRecusarConvite && (
+        <div className="cartaz grid gap-2.5 rounded-lg p-3.5">
+          <p className="text-[0.86rem] text-texto">
+            {conv.anuncio.titulo} viu seu Estou disponível e já aprovou você para a Vaga. Responda aqui para combinar um ensaio, ou diga que não tem interesse.
+          </p>
+          <button
+            type="button"
+            onClick={() => setConfirmacao('sem-interesse')}
+            className="btn-tactil min-h-[44px] rounded-lg border-2 border-forte bg-transparent px-3 text-[0.88rem] font-bold text-forte"
+          >
+            Não tenho interesse
+          </button>
+        </div>
+      )}
+
       {conv.souAutor && !conv.bloqueio && (
         <div className="grid grid-cols-2 gap-2">
           {conv.decisao === 'aprovado' ? (
@@ -315,7 +335,7 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
         </div>
       )}
 
-      {!conv.souAutor && conv.ativos.length > 0 && !conv.encerrado && conv.decisao !== 'recusado' && (
+      {!conv.souAutor && !convite && conv.ativos.length > 0 && !conv.encerrado && conv.decisao !== 'recusado' && (
         <button
           type="button"
           onClick={() => setConfirmacao('retirar')}
@@ -381,6 +401,14 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
       <ol aria-label="Mensagens" aria-live="polite" className="mensagens my-1 grid gap-2">
         {conv.eventos.map((e, idx) => {
           if (e.tipo !== 'mensagem') {
+            if (e.tipo === 'convite') {
+              const q = e.de === eu ? `Você convidou ${conv.outro.nome}` : `${conv.outro.nome} convidou você`;
+              return (
+                <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-xl border border-borda bg-alta/70 px-3 py-1.5 text-center text-[0.8rem] text-suave">
+                  ♪ {q} para {juntar(e.instrumentos)} pelo Estou disponível · {tempoRelativo(e.em, Date.now())}
+                </li>
+              );
+            }
             if (e.tipo === 'interesse') {
               const q = e.de === eu ? 'Você se candidatou' : `${conv.outro.nome} se candidatou`;
               return (
@@ -482,6 +510,16 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
           textoConfirmar="Não selecionar"
           perigo
           aoConfirmar={() => decisaoMut.mutate({ decisao: 'recusado', msg: `${conv.outro.nome} foi avisado que a banda seguiu com outro perfil.` })}
+          aoCancelar={() => setConfirmacao(null)}
+        />
+      )}
+      {confirmacao === 'sem-interesse' && (
+        <FolhaConfirmar
+          titulo="Não tem interesse?"
+          mensagem={`A conversa com ${conv.anuncio.titulo} é encerrada e a banda não consegue mais escrever nem convidar você para este anúncio. Só você pode reabrir.`}
+          textoConfirmar="Não tenho interesse"
+          perigo
+          aoConfirmar={() => executar(() => api.post(`/api/conversas/${conv.id}/encerrar`), 'Pronto, a banda sabe que você não tem interesse.')}
           aoCancelar={() => setConfirmacao(null)}
         />
       )}

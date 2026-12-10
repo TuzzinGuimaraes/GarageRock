@@ -223,5 +223,19 @@ export const MIGRACOES: string[] = [
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS nivel TEXT CHECK (nivel IN ('Iniciante', 'Intermediário', 'Experiente'));
   ALTER TABLE anuncios ADD COLUMN IF NOT EXISTS regiao TEXT;
   ALTER TABLE vagas ADD COLUMN IF NOT EXISTS nivel TEXT NOT NULL DEFAULT 'Qualquer nível' CHECK (nivel IN ('Qualquer nível', 'Iniciante', 'Intermediário', 'Experiente'));
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS estou_disponivel (
+    id BIGSERIAL PRIMARY KEY,
+    usuario_id BIGINT NOT NULL UNIQUE REFERENCES usuarios(id) ON DELETE CASCADE,
+    instrumentos TEXT NOT NULL,
+    nivel TEXT NOT NULL CHECK (nivel IN ('Iniciante', 'Intermediário', 'Experiente')),
+    regiao TEXT NOT NULL,
+    frase TEXT NOT NULL DEFAULT '',
+    pausado SMALLINT NOT NULL DEFAULT 0,
+    confirmado_em BIGINT NOT NULL,
+    criado_em BIGINT NOT NULL
+  );
+  ALTER TABLE contatos ADD COLUMN IF NOT EXISTS origem TEXT NOT NULL DEFAULT 'candidatura' CHECK (origem IN ('candidatura', 'convite'));
   `
 ];
