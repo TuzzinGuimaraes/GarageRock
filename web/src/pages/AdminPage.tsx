@@ -6,7 +6,7 @@ import type { DenunciaAdmin } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
-import { tempo } from '../lib/formato.ts';
+import { tempoRelativo } from '@shared/tempo';
 import { FolhaConfirmar, FolhaPedirTexto } from '../components/Folha.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
@@ -85,7 +85,7 @@ export function AdminPage() {
           {fila.map(d => (
             <li key={d.id} className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-4">
               <p className="text-[0.74rem] font-bold uppercase tracking-wider text-erro">{d.alvoTipo} · {d.motivo}</p>
-              <p className="text-[0.82rem] text-suave">Por {d.denunciante} · {tempo(d.criadaEm)}</p>
+              <p className="text-[0.82rem] text-suave">Por {d.denunciante} · {tempoRelativo(d.criadaEm, Date.now())}</p>
               {d.detalhe && <p className="whitespace-pre-wrap break-words text-forte">“{d.detalhe}”</p>}
               <RegistroDenuncia d={d} />
               {d.alvoUsuario && (

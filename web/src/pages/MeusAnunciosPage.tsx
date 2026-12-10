@@ -6,7 +6,7 @@ import { ChevronRight, Plus } from 'lucide-react';
 import type { MeuAnuncio, SituacaoAnuncio, Vinculo } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
-import { dataCurta } from '../lib/formato.ts';
+import { formatarDataCurta } from '@shared/tempo';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
@@ -115,7 +115,7 @@ export function MeusAnunciosPage() {
                     <LinhaSituacao estado={a.estado} compacto />
                     {a.confirmar && !a.removido && (
                       <span className="text-[0.8rem] font-semibold text-aviso">
-                        {a.estado === 'expirado' ? 'Reative para voltar ao mural' : `Confirme até ${dataCurta(a.confirmarAte)}`}
+                        {a.estado === 'expirado' ? 'Reative para voltar ao mural' : `Confirme até ${formatarDataCurta(a.confirmarAte)}`}
                       </span>
                     )}
                   </div>

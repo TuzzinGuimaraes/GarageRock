@@ -72,6 +72,10 @@ jobs:
       - name: Lint (ESLint, sem avisos)
         run: npm run lint
 
+      # TZ=UTC, como nas funções da Vercel (ADR 0003): o fuso vem de parâmetro, não da máquina.
+      - name: Testes unitários (Vitest)
+        run: npm run test:unidade
+
       - name: Build da PWA (Vite)
         run: npm run build
 

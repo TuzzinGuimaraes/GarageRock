@@ -1,18 +1,5 @@
-// Formatação de datas, helpers de aparelho e compressão de foto no cliente.
+// Helpers de aparelho (datas e horas ficam em shared/tempo.ts) e compressão de foto no cliente.
 export const juntar = (xs: string[]) => xs.length < 2 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1);
-
-export function tempo(ms: number): string {
-  const d = (Date.now() - ms) / 60_000;
-  if (d < 1) return 'agora';
-  if (d < 60) return `há ${Math.floor(d)} min`;
-  if (d < 1440) return `há ${Math.floor(d / 60)} h`;
-  if (d < 2880) return 'ontem';
-  if (d < 43_200) return `há ${Math.floor(d / 1440)} dias`;
-  return new Date(ms).toLocaleDateString('pt-BR');
-}
-
-export const dataCurta = (ms: number) =>
-  new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
 export function ehAppInstalado(): boolean {
   if (typeof window === 'undefined') return false;

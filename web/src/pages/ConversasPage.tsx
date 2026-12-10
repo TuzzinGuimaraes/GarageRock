@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ConversaResumo } from '@shared/tipos';
 import { api, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
-import { tempo } from '../lib/formato.ts';
+import { tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
@@ -42,7 +42,7 @@ export function ConversasPage() {
                     <strong className="banda truncate text-[0.98rem] font-bold leading-snug text-forte">
                       {c.anuncio.titulo}
                     </strong>
-                    <span className="flex-none text-[0.74rem] text-suave">{tempo(c.em)}</span>
+                    <span className="flex-none text-[0.74rem] text-suave">{tempoRelativo(c.em, Date.now())}</span>
                   </span>
 
                   <span className="flex flex-wrap items-center gap-1.5 text-[0.82rem]">
