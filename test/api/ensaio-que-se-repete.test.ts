@@ -285,3 +285,42 @@ test('os itens não concluídos da Pauta do último Ensaio aparecem no próximo 
   assert.deepEqual(naSegunda.pendencias.itens.map((n: any) => n.texto), ['Fechar o arranjo de "Rua 7"', 'Ensaiar o solo']);
   assert.equal(naSegunda.pendencias.ensaio.id, proximo);
 });
+
+
+test('"Este e os próximos" não traz de volta a ocorrência cancelada com "Só este" (feriado)', async t => {
+  const { lia, bia, rotina, ensaiosDe, marcar } = await cenario(t);
+  await marcar(lia, SEXTA_19H, { repetir: true });
+  const lista = await ensaiosDe(bia);
+  const feriado = lista[3].dataInicio;
+  // A banda tira só a sexta de 25/12 e depois muda o local a partir da segunda sexta.
+  assert.equal((await lia.del(`/api/ensaios/${lista[3].id}`, { alcance: 'so-este' })).status, 200);
+  const r = await bia.patch(`/api/ensaios/${lista[1].id}`, { localTexto: 'Sala 2', alcance: 'este-e-proximos' });
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+
+  const depois = await ensaiosDe(bia);
+  assert.deepEqual(depois.map(e => e.dataInicio), semanas(SEXTA_19H, 9).filter(d => d !== feriado));
+  assert.deepEqual(depois.map(e => e.localTexto), ['Estúdio 44', ...Array(7).fill('Sala 2')]);
+  // A rotina também não recria a sexta tirada.
+  assert.equal((await rotina()).ocorrencias, 0);
+  assert.equal((await ensaiosDe(bia)).some(e => e.dataInicio === feriado), false);
+});
+
+test('o selo de Ensaios conta a próxima ocorrência de cada série, não as 8', async t => {
+  const { app, lia, bia, ensaiosDe, marcar } = await cenario(t);
+  const selo = async () => (await bia.get('/api/avisos/contagem')).dados.ensaiosPendentes as number;
+  await marcar(lia, SEXTA_19H, { repetir: true });
+  assert.equal(await selo(), 1);
+  // Ensaio avulso pendente continua contando à parte.
+  const extra = await marcar(lia, SEXTA_19H + DIA, { titulo: 'Ensaio extra' });
+  assert.equal(await selo(), 2);
+  assert.equal((await bia.post(`/api/ensaios/${extra}/presenca`, { status: 'recusado' })).status, 200);
+  assert.equal(await selo(), 1);
+
+  // Respondida a próxima sexta, a série sai do selo, mesmo com as seguintes sem resposta.
+  const lista = await ensaiosDe(bia);
+  assert.equal((await bia.post(`/api/ensaios/${lista[0].id}/presenca`, { status: 'confirmado' })).status, 200);
+  assert.equal(await selo(), 0);
+  // Passada a primeira sexta, a segunda vira a próxima e volta a contar.
+  app.avancar(4);
+  assert.equal(await selo(), 1);
+});

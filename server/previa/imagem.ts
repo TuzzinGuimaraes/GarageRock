@@ -1,5 +1,6 @@
 // Imagem da prévia no WhatsApp (ticket 14): PNG 1200 × 630 com a capa da Banda e, ao lado, o nome e a Região.
 // SVG montado aqui e convertido com resvg, com as fontes do próprio repositório (origem e licença em fontes/LEIAME.md).
+import fs from 'node:fs';
 import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import { CREME, GRAFITE, desenhoDaCapa, escaparXml, svgDeElementos } from '../../shared/capa.js';
@@ -8,6 +9,18 @@ export const LARGURA = 1200;
 export const ALTURA = 630;
 
 const FONTES = ['Fraunces.ttf', 'DMSans.ttf'].map(f => path.join(import.meta.dirname, 'fontes', f));
+let fontesConferidas = false;
+
+/**
+ * Sem os arquivos de fonte (fora do pacote da função, por exemplo), o resvg não reclama: desenha a imagem sem o nome,
+ * e ela ficaria um ano no cache. Falhar aqui faz a rota mandar a imagem padrão, com cache curto, e registrar o erro.
+ */
+function exigirFontes() {
+  if (fontesConferidas) return;
+  const faltam = FONTES.filter(f => !fs.existsSync(f));
+  if (faltam.length) throw new Error(`prévia: fonte não encontrada (${faltam.join(', ')})`);
+  fontesConferidas = true;
+}
 const MARCA = '#A8321F';
 const SUAVE = '#5F5A53';
 const DISCO = '#2B2A2E';
@@ -141,5 +154,6 @@ export function svgPadrao(): string {
 }
 
 export function pngDeSvg(svg: string): Buffer {
+  exigirFontes();
   return new Resvg(svg, { ...OPCOES, fitTo: { mode: 'original' } }).render().asPng();
 }

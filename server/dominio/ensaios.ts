@@ -1,7 +1,7 @@
 // Domínio de Ensaios & Tryouts: agendamento avulso ou toda semana (série), presença de integrantes/candidatos,
 // anotações (pauta + pós-ensaio, com as pendências do último Ensaio) e a rotina de hora em hora, que estende as séries
 // e manda o lembrete da véspera.
-import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import {
   anuncios,
   avisos,
@@ -164,7 +164,8 @@ export function criarEnsaios({
   /**
    * Editar "Este e os próximos": a série fecha a partir desta ocorrência e abre uma nova com os valores novos, com as
    * ocorrências das próximas 8 semanas. As ocorrências substituídas saem (as Presenças delas se perdem; a tela avisa) e
-   * a Pauta de cada uma passa para a ocorrência nova da mesma posição. As anteriores não mudam.
+   * a Pauta de cada uma passa para a ocorrência nova da mesma posição. A semana já tirada com "Só este" (um feriado)
+   * continua fora na série nova. As anteriores não mudam.
    */
   async function refazerSerie(e: LinhaEnsaio, d: z.infer<typeof editarEnsaioSchema>): Promise<{ id: number }> {
     const serie = await exigirSerieAtiva(e);
@@ -173,6 +174,8 @@ export function criarEnsaios({
     const t = agora();
     return db.transacao(async tx => {
       await tx.update(ensaioSeries).set({ ativa: 0 }).where(eq(ensaioSeries.id, serie.id));
+      const tiradas = await tx.select({ ordem: ensaios.serieOrdem }).from(ensaios)
+        .where(and(eq(ensaios.serieId, serie.id), gte(ensaios.serieOrdem, e.serieOrdem!), isNotNull(ensaios.canceladoEm), gt(ensaios.dataInicio, t)));
       const substituidas = await tx.update(ensaios).set({ canceladoEm: t })
         .where(and(eq(ensaios.serieId, serie.id), gte(ensaios.serieOrdem, e.serieOrdem!), isNull(ensaios.canceladoEm), gt(ensaios.dataInicio, t)))
         .returning({ id: ensaios.id, ordem: ensaios.serieOrdem });
@@ -194,6 +197,9 @@ export function criarEnsaios({
         const destino = novaNaPosicao.get(velha.ordem! - e.serieOrdem!);
         if (destino) await tx.update(ensaioNotas).set({ ensaioId: destino }).where(eq(ensaioNotas.ensaioId, velha.id));
       }
+      // A ocorrência nasce cancelada na mesma posição: o índice único por série e semana impede a rotina de recriá-la.
+      const foraDaNova = tiradas.map(x => novaNaPosicao.get(x.ordem! - e.serieOrdem!)).filter((id): id is number => id !== undefined);
+      if (foraDaNova.length) await tx.update(ensaios).set({ canceladoEm: t }).where(inArray(ensaios.id, foraDaNova));
       return { id: criadas[0].id };
     });
   }
@@ -733,36 +739,35 @@ export function criarEnsaios({
     },
 
     // Mesma regra de listar: candidato pela própria linha; integrante só enquanto estiver na banda,
-    // contando também ensaios marcados antes de entrar e ainda sem resposta.
+    // contando também ensaios marcados antes de entrar e ainda sem resposta. De um Ensaio que se repete, conta só a
+    // próxima ocorrência: a rotina mantém 8 semanas à frente, e o selo não pode ficar em 8 para sempre.
     async pendentesDe(usuarioId: number): Promise<number> {
       const desde = inicioDaJanelaDeResposta(agora());
       const bandaIds = (await servicoBanda.minhasBandas(usuarioId)).filter(m => !m.banda.removidoEm).map(m => m.banda.id);
       const souIntegrante = bandaIds.length ? inArray(ensaios.anuncioId, bandaIds) : sql`false`;
-      const [[comLinha], [semLinha]] = await Promise.all([
-        db.orm.select({ n: sql<number>`COUNT(*)` })
-          .from(ensaioParticipantes)
-          .innerJoin(ensaios, eq(ensaios.id, ensaioParticipantes.ensaioId))
-          .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
-          .where(and(
-            eq(ensaioParticipantes.usuarioId, usuarioId),
-            eq(ensaioParticipantes.status, 'pendente'),
-            isNull(ensaios.canceladoEm),
-            isNull(anuncios.removidoEm),
-            gt(ensaios.dataInicio, desde),
-            or(eq(ensaioParticipantes.tipo, 'candidato'), souIntegrante)
-          )),
-        db.orm.select({ n: sql<number>`COUNT(*)` })
-          .from(ensaios)
-          .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
-          .where(and(
-            isNull(ensaios.canceladoEm),
-            isNull(anuncios.removidoEm),
-            gt(ensaios.dataInicio, desde),
-            souIntegrante,
-            sql`NOT EXISTS (SELECT 1 FROM ensaio_participantes p WHERE p.ensaio_id = ${ensaios.id} AND p.usuario_id = ${usuarioId})`
-          ))
-      ]);
-      return Number(comLinha?.n || 0) + Number(semLinha?.n || 0);
+      const linhas = await db.orm.select({ serieId: ensaios.serieId, serieAtiva: ensaioSeries.ativa, status: ensaioParticipantes.status })
+        .from(ensaios)
+        .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
+        .leftJoin(ensaioSeries, eq(ensaioSeries.id, ensaios.serieId))
+        .leftJoin(ensaioParticipantes, and(eq(ensaioParticipantes.ensaioId, ensaios.id), eq(ensaioParticipantes.usuarioId, usuarioId)))
+        .where(and(
+          isNull(ensaios.canceladoEm),
+          isNull(anuncios.removidoEm),
+          gt(ensaios.dataInicio, desde),
+          // Sem linha de Presença, só conta para quem é Integrante agora (entrou depois de o Ensaio ser marcado).
+          or(eq(ensaioParticipantes.tipo, 'candidato'), souIntegrante)
+        ))
+        .orderBy(asc(ensaios.dataInicio), asc(ensaios.id));
+      const seriesVistas = new Set<number>();
+      let pendentes = 0;
+      for (const l of linhas) {
+        if (l.serieId !== null && l.serieAtiva === 1) {
+          if (seriesVistas.has(l.serieId)) continue;
+          seriesVistas.add(l.serieId);
+        }
+        if (l.status === null || l.status === 'pendente') pendentes++;
+      }
+      return pendentes;
     },
 
     async proximoPorContato(contatoId: number, usuarioId: number) {
