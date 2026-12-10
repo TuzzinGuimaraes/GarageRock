@@ -72,6 +72,15 @@ jobs:
           DATABASE_OWNER_URL: ${{ secrets.DATABASE_OWNER_URL }}
         run: npm run migrar
 
+      # O APK assinado não fica no Git (.gitignore): ele mora na release mais recente com o
+      # asset garage-rock.apk. Sem ele, /downloads/garage-rock.apk cairia no index.html.
+      - name: Baixar o APK da última release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern garage-rock.apk --dir web/public/downloads --clobber
+          test "$(head -c 2 web/public/downloads/garage-rock.apk)" = "PK"
+
       - name: Instalar a CLI da Vercel
         run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
 
@@ -84,16 +93,18 @@ jobs:
           vercel build --prod
           vercel deploy --prebuilt --prod
 
-      # /api/ping prova que a função responde; /api/anuncios, que ela alcança o banco.
+      # /api/ping prova que a função responde; /api/anuncios, que ela alcança o banco; o APK, que
+      # /downloads serve o binário (começa com "PK") e não o index.html.
       - name: Conferir a produção
         run: |
           for _ in 1 2 3 4 5; do
             if curl -fsS --max-time 15 "https://${APP_DOMAIN}/api/ping" | grep -q '"ok":true' \
-              && curl -fsS --max-time 15 "https://${APP_DOMAIN}/api/anuncios" | grep -q '^\['; then
-              echo "Produção respondeu: API e banco ok."
+              && curl -fsS --max-time 15 "https://${APP_DOMAIN}/api/anuncios" | grep -q '^\[' \
+              && [ "$(curl -fsS --max-time 30 "https://${APP_DOMAIN}/downloads/garage-rock.apk" | head -c 2)" = "PK" ]; then
+              echo "Produção respondeu: API, banco e APK ok."
               exit 0
             fi
             sleep 5
           done
-          echo "::error::A produção não respondeu em /api/ping e /api/anuncios depois do deploy."
+          echo "::error::A produção não respondeu em /api/ping, /api/anuncios ou /downloads/garage-rock.apk depois do deploy."
           exit 1
