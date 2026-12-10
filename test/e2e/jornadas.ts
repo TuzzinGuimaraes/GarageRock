@@ -304,6 +304,13 @@ export function registrarJornadas(desktop: boolean) {
     await nova.goto(base + '/mural');
     await nova.getByRole('link', { name: 'Entrar' }).waitFor();
     assert.equal(baixados.some(u => /AdminPage/.test(u)), false);
+    // identidade: fontes servidas pelo próprio app e carregadas, e capa gerada em cada Banda do Mural
+    await nova.waitForFunction(() => {
+      const carregadas = [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family);
+      return carregadas.some(f => /DM Sans/.test(f)) && carregadas.some(f => /Fraunces/.test(f));
+    });
+    assert.ok(baixados.some(u => /\.woff2/.test(u) && u.startsWith(base)));
+    await nova.locator('a[href^="/anuncio/"] svg').first().waitFor();
     const manifesto = await (await fetch(base + '/manifest.webmanifest')).json() as Record<string, unknown>;
     assert.equal('orientation' in manifesto, false);
     assert.deepEqual(erros, []);

@@ -8,6 +8,7 @@ import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { CalendarioMensal } from '../components/CalendarioMensal.tsx';
+import { EstadoErro } from '../components/Estados.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 import { chaveDoDia, formatarDataHora, formatarDiaDaSemana, formatarDuracao, formatarHora } from '@shared/tempo';
@@ -144,6 +145,8 @@ function InicioAutenticado() {
           </button>
         )}
       </div>
+
+      {ensaiosQuery.error && <EstadoErro mensagem={erroDe(ensaiosQuery.error)} aoTentar={() => { void ensaiosQuery.refetch(); }} />}
 
       {/* 1. CARTÃO COMPACTO PÓS-ENSAIO (acima do calendário, só para escrever e salvar) */}
       {ultimoPassado && (

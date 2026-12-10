@@ -8,6 +8,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { pushAtivoNesteAparelho, suportePush } from '../lib/push.ts';
 import { tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
+import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
 export function AvisosPage() {
@@ -84,6 +85,8 @@ export function AvisosPage() {
 
       {avisosQuery.isLoading ? (
         <SkeletonLista n={3} />
+      ) : avisosQuery.error ? (
+        <EstadoErro mensagem={erroDe(avisosQuery.error)} aoTentar={() => { void avisosQuery.refetch(); }} />
       ) : lista.length > 0 ? (
         <ul className="grid gap-2.5">
           {lista.map(n => {
@@ -256,10 +259,7 @@ export function AvisosPage() {
           })}
         </ul>
       ) : (
-        <div className="rounded-xl border border-borda bg-superficie p-6 text-center">
-          <p className="font-bold text-forte">Nenhum aviso ainda</p>
-          <p className="mt-1 text-[0.84rem] text-suave">Novas candidaturas, aprovações e convites aparecem aqui.</p>
-        </div>
+        <EstadoVazio titulo="Nenhum aviso ainda" texto="Novas candidaturas, aprovações e convites aparecem aqui." />
       )}
     </div>
   );

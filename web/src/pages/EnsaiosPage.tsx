@@ -10,6 +10,7 @@ import { Avatar } from '../components/Avatar.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { CalendarioMensal } from '../components/CalendarioMensal.tsx';
+import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 import { useDesktop } from '../lib/desktop.ts';
 import { chaveDoDia, formatarDataHora, formatarDuracao } from '@shared/tempo';
@@ -304,6 +305,8 @@ export function EnsaiosPage() {
 
       {ensaiosQuery.isLoading ? (
         <SkeletonLista n={2} />
+      ) : ensaiosQuery.error ? (
+        <EstadoErro mensagem={erroDe(ensaiosQuery.error)} aoTentar={() => { void ensaiosQuery.refetch(); }} />
       ) : exibidos.length > 0 || ensaioUrl ? (
         desktop ? (
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)]">
@@ -355,26 +358,23 @@ export function EnsaiosPage() {
           </ul>
         )
       ) : (
-        <div className="grid justify-items-center gap-2 rounded-2xl border border-borda bg-superficie p-6 text-center">
-          <p className="font-bold text-forte">
-            {aba === 'historico' ? 'Nenhum ensaio realizado ainda' : 'Nenhum ensaio programado'}
-          </p>
-          <p className="text-[0.84rem] text-suave">
-            {aba === 'historico'
-              ? 'Depois que um ensaio acontecer, ele aparece aqui com as anotações da banda.'
-              : 'Agende um ensaio da sua banda ou aguarde um convite de tryout.'}
-          </p>
+        <EstadoVazio
+          titulo={aba === 'historico' ? 'Nenhum ensaio realizado ainda' : 'Nenhum ensaio programado'}
+          texto={aba === 'historico'
+            ? 'Depois que um ensaio acontecer, ele aparece aqui com as anotações da banda.'
+            : 'Agende um ensaio da sua banda ou aguarde um convite de tryout.'}
+        >
           {aba === 'proximos' && temBanda && (
             <button
               type="button"
               onClick={() => setAbrirNovo(true)}
-              className="btn-tactil mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca"
+              className="btn-tactil mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca"
             >
               <Plus className="h-4 w-4" />
               <span>Agendar ensaio</span>
             </button>
           )}
-        </div>
+        </EstadoVazio>
       )}
 
       <FolhaAgendarEnsaio aberto={abrirNovo} aoFechar={() => setAbrirNovo(false)} />

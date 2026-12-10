@@ -1,4 +1,4 @@
-// Roteador React Router + TanStack QueryClient + Tema Violeta Palco + Provider de Toast/Push.
+// Roteador React Router + TanStack QueryClient + Tema identidade Disco & Capa + Provider de Toast/Push.
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

@@ -10,6 +10,9 @@ import { useSessao } from '../lib/sessao.ts';
 import { ehAppInstalado } from '../lib/formato.ts';
 import { tempoRelativo } from '@shared/tempo';
 import { Folha } from '../components/Folha.tsx';
+import { Capa } from '../components/Capa.tsx';
+import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
+import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
 export function MuralPage() {
@@ -18,7 +21,7 @@ export function MuralPage() {
   const [estilo, setEstilo] = useState('');
   const [filtrosAberto, setFiltrosAberto] = useState(false);
 
-  const { data: anuncios, isLoading, isFetching, error } = useQuery({
+  const { data: anuncios, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: qk.anuncios(instrumento, estilo),
     queryFn: () => {
       const q = new URLSearchParams();
@@ -113,9 +116,7 @@ export function MuralPage() {
       {isLoading ? (
         <SkeletonLista n={4} />
       ) : error ? (
-        <div className="rounded-xl border border-borda bg-superficie p-5 text-center">
-          <p className="text-suave">{erroDe(error)}</p>
-        </div>
+        <EstadoErro mensagem={erroDe(error)} aoTentar={() => { void refetch(); }} />
       ) : ordenados.length > 0 ? (
         <ul className="grid gap-2.5">
           {ordenados.map((a, idx) => {
@@ -140,25 +141,22 @@ export function MuralPage() {
           })}
         </ul>
       ) : (
-        <div className="grid justify-items-center gap-2 rounded-xl border border-borda bg-superficie p-6 text-center">
-          <p className="font-bold text-forte">
-            {qtdFiltros ? 'Nenhuma banda com esses filtros' : 'Nenhum anúncio publicado ainda'}
-          </p>
-          <p className="text-[0.88rem] text-suave">
-            {qtdFiltros
-              ? 'Tente remover algum filtro para ver mais bandas.'
-              : 'Seja o primeiro a montar ou completar uma banda por aqui.'}
-          </p>
+        <EstadoVazio
+          titulo={qtdFiltros ? 'Nenhuma banda com esses filtros' : 'Nenhum anúncio publicado ainda'}
+          texto={qtdFiltros
+            ? 'Tente remover algum filtro para ver mais bandas.'
+            : 'Seja o primeiro a montar ou completar uma banda por aqui.'}
+        >
           {qtdFiltros > 0 && (
             <button
               type="button"
               onClick={() => { setInstrumento(''); setEstilo(''); }}
-              className="btn-tactil mt-1 rounded-lg bg-marca-tint px-3.5 py-2 text-[0.85rem] font-bold text-marca-texto"
+              className="btn-tactil mt-1 min-h-11 rounded-lg bg-marca-tint px-4 text-[0.88rem] font-bold text-marca-texto"
             >
               Ver todas as bandas
             </button>
           )}
-        </div>
+        </EstadoVazio>
       )}
 
       {!ehAppInstalado() && (
@@ -270,48 +268,52 @@ function CartaoAnuncio({
   return (
     <Link
       to={`/anuncio/${a.id}`}
-      className={`btn-tactil grid gap-2 rounded-xl px-3.5 py-3 text-inherit no-underline ${
+      className={`btn-tactil flex items-start gap-3.5 rounded-xl px-3.5 py-3 text-inherit no-underline ${
         compativel ? 'card-compativel' : 'border border-borda bg-superficie'
       }`}
     >
-      {compativel && (
-        <span className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2 py-0.5 text-[0.72rem] font-bold text-marca-texto">
-            <Sparkles className="h-3 w-3" aria-hidden="true" />
-            Para seu perfil
+      <Capa nome={a.titulo} estilos={a.estilos} tamanho="media" />
+      <span className="grid min-w-0 flex-1 gap-1.5">
+        {compativel && (
+          <span className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2 py-0.5 text-[0.72rem] font-bold text-marca-texto">
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              Para seu perfil
+            </span>
+            <span className="text-[0.78rem] text-suave">{tempoRelativo(a.publicadoEm, Date.now())}</span>
           </span>
-          <span className="text-[0.75rem] text-suave">{tempoRelativo(a.publicadoEm, Date.now())}</span>
-        </span>
-      )}
+        )}
 
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[1.02rem] font-bold leading-snug text-forte">{a.titulo}</span>
-          {meu && (
-            <span className="flex-none rounded bg-alta px-1.5 py-0.5 text-[0.68rem] font-bold text-suave">Seu</span>
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-display text-[1.12rem] font-semibold leading-snug text-forte">{a.titulo}</span>
+            {meu && (
+              <span className="flex-none rounded bg-alta px-1.5 py-0.5 text-[0.68rem] font-bold text-suave">Seu</span>
+            )}
+          </span>
+          {!compativel && (
+            <span className="flex-none text-[0.78rem] text-suave">{tempoRelativo(a.publicadoEm, Date.now())}</span>
           )}
         </span>
-        {!compativel && (
-          <span className="flex-none text-[0.75rem] text-suave">{tempoRelativo(a.publicadoEm, Date.now())}</span>
-        )}
-      </span>
 
-      <span className="truncate text-[0.82rem] text-suave">{resumoMeta}</span>
+        <span className="truncate text-[0.84rem] text-suave">{resumoMeta}</span>
 
-      <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-        {vagas.map((inst, i) => {
-          const match = compativel && (a.formacaoAberta || meusInsts.includes(inst));
-          return (
-            <span
-              key={i}
-              className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-[0.8rem] font-semibold ${
-                match ? 'bg-marca text-sobre-marca' : 'bg-alta text-forte'
-              }`}
-            >
-              + {inst}
-            </span>
-          );
-        })}
+        <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {vagas.map((inst, i) => {
+            const match = compativel && (a.formacaoAberta || meusInsts.includes(inst));
+            return (
+              <span
+                key={i}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-[0.82rem] font-semibold ${
+                  match ? 'bg-marca text-sobre-marca' : 'bg-alta text-forte'
+                }`}
+              >
+                <IconeInstrumento nome={inst} className="h-3.5 w-3.5" />
+                {inst}
+              </span>
+            );
+          })}
+        </span>
       </span>
     </Link>
   );

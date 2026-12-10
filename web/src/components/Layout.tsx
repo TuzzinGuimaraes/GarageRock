@@ -1,4 +1,4 @@
-// Moldura principal Violeta Palco: cabeçalho com monograma GR + sino de Avisos + perfil, e 5 abas inferiores.
+// Moldura principal identidade Disco & Capa: cabeçalho com monograma GR + sino de Avisos + perfil, e 5 abas inferiores.
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';

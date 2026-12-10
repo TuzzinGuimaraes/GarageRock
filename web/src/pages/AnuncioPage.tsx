@@ -10,6 +10,8 @@ import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { juntar } from '../lib/formato.ts';
 import { tempoRelativo } from '@shared/tempo';
+import { Capa } from '../components/Capa.tsx';
+import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
@@ -119,7 +121,9 @@ export function AnuncioPage() {
 
       <article className="grid gap-5">
         {/* Hero da banda */}
-        <section className="hero-banda grid gap-2.5 rounded-2xl border border-borda p-4">
+        <section className="hero-banda flex items-start gap-4 rounded-2xl border border-borda p-4">
+          <Capa nome={a.titulo} estilos={a.estilos} tamanho="grande" />
+          <div className="grid min-w-0 flex-1 gap-2.5">
           <div className="flex flex-wrap gap-1.5">
             {a.estilos.map(est => (
               <span key={est} className="rounded-md bg-alta px-2 py-0.5 text-[0.76rem] font-semibold text-texto">
@@ -153,6 +157,7 @@ export function AnuncioPage() {
               </span>
             </div>
           )}
+          </div>
         </section>
 
         {/* 1. Vagas abertas (clicáveis!) */}
@@ -194,7 +199,10 @@ export function AnuncioPage() {
                       }`}
                     >
                       <span className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[0.94rem] font-bold text-forte">{v.instrumento}</span>
+                        <span className="flex min-w-0 items-center gap-1.5 text-[0.94rem] font-bold text-forte">
+                          <IconeInstrumento nome={v.instrumento} className="h-4 w-4 flex-none text-marca-texto" />
+                          <span className="truncate">{v.instrumento}</span>
+                        </span>
                         <span
                           aria-hidden="true"
                           className={`grid h-5 w-5 flex-none place-items-center rounded-full text-[0.72rem] font-bold ${

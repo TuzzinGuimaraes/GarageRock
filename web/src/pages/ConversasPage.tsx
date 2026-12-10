@@ -2,16 +2,17 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { ConversaResumo } from '@shared/tipos';
-import { api, qk } from '../lib/api.ts';
+import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
+import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
 export function ConversasPage() {
   const { usuario } = useSessao();
-  const { data: conversas, isLoading } = useQuery({
+  const { data: conversas, isLoading, error, refetch } = useQuery({
     queryKey: qk.conversas,
     queryFn: () => api.get<ConversaResumo[]>('/api/conversas'),
     staleTime: 10_000
@@ -26,6 +27,8 @@ export function ConversasPage() {
 
       {isLoading ? (
         <SkeletonLista n={3} />
+      ) : error ? (
+        <EstadoErro mensagem={erroDe(error)} aoTentar={() => { void refetch(); }} />
       ) : conversas && conversas.length > 0 ? (
         <ul className="grid gap-2.5">
           {conversas.map(c => (
@@ -74,10 +77,7 @@ export function ConversasPage() {
           ))}
         </ul>
       ) : (
-        <div className="rounded-xl border border-borda bg-superficie p-6 text-center">
-          <p className="font-bold text-forte">Nenhuma conversa ainda</p>
-          <p className="mt-1 text-[0.84rem] text-suave">Ela aparece automaticamente quando alguém se candidata.</p>
-        </div>
+        <EstadoVazio titulo="Nenhuma conversa ainda" texto="Ela aparece automaticamente quando alguém se candidata." />
       )}
     </div>
   );

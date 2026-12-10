@@ -10,6 +10,8 @@ import { useAppUi } from '../lib/toast.tsx';
 import { juntar } from '../lib/formato.ts';
 import { formatarDataCurta } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
+import { Capa } from '../components/Capa.tsx';
+import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
@@ -243,14 +245,15 @@ export function GerirAnuncioPage() {
       </div>
 
       {/* Cabeçalho compacto do anúncio */}
-      <section className="grid gap-2 rounded-2xl border border-borda bg-superficie p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 tabIndex={-1} data-foco="" className="text-[1.35rem] font-bold leading-tight text-forte">
+      <section className="cartaz flex items-center gap-3.5 rounded-lg p-4">
+        <Capa nome={a.titulo} estilos={a.estilos} tamanho="grande" />
+        <div className="grid min-w-0 flex-1 gap-2">
+          <h1 tabIndex={-1} data-foco="" className="text-[1.5rem] font-semibold leading-tight text-forte">
             {a.titulo}
           </h1>
+          <p className="text-[0.86rem] text-suave">{a.estilos.join(' · ')}</p>
           <LinhaSituacao estado={a.estado} compacto />
         </div>
-        <p className="text-[0.84rem] text-suave">{a.estilos.join(' · ')}</p>
       </section>
 
       {/* Alertas de status (moderação / 30 dias / expirado) */}
@@ -316,7 +319,7 @@ export function GerirAnuncioPage() {
                   <li
                     key={i.contatoId}
                     aria-current={desktop && i.contatoId === selecionadoId ? 'true' : undefined}
-                    className={`grid gap-3 rounded-xl border bg-superficie p-3.5 ${desktop && i.contatoId === selecionadoId ? 'border-marca' : 'border-borda'}`}
+                    className={`cartaz grid gap-3 rounded-lg p-3.5 ${desktop && i.contatoId === selecionadoId ? 'outline outline-2 outline-offset-2 outline-marca' : ''}`}
                   >
                     <Link to={`/perfil/${i.usuario.id}`} className="flex items-start justify-between gap-2.5 text-inherit no-underline">
                       <span className="flex min-w-0 items-center gap-2.5">
@@ -326,31 +329,34 @@ export function GerirAnuncioPage() {
                           <span className="truncate text-[0.82rem] font-semibold text-marca-texto">{sobre}</span>
                         </span>
                       </span>
-                      <SeloCandidatura estado={i.estadoCandidatura} />
+                      {i.decisao === 'pendente' && i.estadoCandidatura === 'pendente'
+                        ? <span className="selo-estado text-marca-texto">Aguardando você</span>
+                        : <SeloCandidatura estado={i.estadoCandidatura} />}
                     </Link>
 
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {i.decisao === 'aprovado' ? (
+                    {i.decisao !== 'aprovado' && (
+                      <button
+                        type="button"
+                        onClick={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'aprovado', msg: `${i.usuario.nome} aprovado! O candidato recebeu um aviso.` })}
+                        className="btn-tactil min-h-12 w-full rounded-lg bg-marca px-3 text-[1rem] font-bold text-sobre-marca"
+                      >
+                        Aprovar {i.usuario.nome}
+                      </button>
+                    )}
+                    <div className={`grid gap-1.5 ${i.decisao === 'aprovado' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                      {i.decisao === 'aprovado' && (
                         <button
                           type="button"
                           onClick={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'pendente', msg: `${i.usuario.nome} voltou para em análise.` })}
-                          className="btn-tactil min-h-9 rounded-lg bg-alta px-2 text-[0.8rem] font-bold text-texto"
+                          className="btn-tactil min-h-11 rounded-lg bg-alta px-2 text-[0.84rem] font-bold text-texto"
                         >
                           Desfazer
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'aprovado', msg: `${i.usuario.nome} aprovado! O candidato recebeu um aviso.` })}
-                          className="btn-tactil min-h-9 rounded-lg bg-ok-tint px-2 text-[0.8rem] font-bold text-ok"
-                        >
-                          Aprovar
                         </button>
                       )}
 
                       <Link
                         to={desktop ? `?candidato=${i.contatoId}` : `/conversa/${i.contatoId}`}
-                        className="btn-tactil flex min-h-9 items-center justify-center rounded-lg border border-borda px-2 text-[0.8rem] font-bold text-forte no-underline"
+                        className="btn-tactil flex min-h-11 items-center justify-center rounded-lg border-2 border-forte px-2 text-[0.84rem] font-bold text-forte no-underline"
                       >
                         Conversar
                       </Link>
@@ -359,7 +365,7 @@ export function GerirAnuncioPage() {
                         <button
                           type="button"
                           onClick={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'pendente', msg: `Candidatura de ${i.usuario.nome} reaberta.` })}
-                          className="btn-tactil min-h-9 rounded-lg bg-alta px-2 text-[0.8rem] font-bold text-texto"
+                          className="btn-tactil min-h-11 rounded-lg bg-alta px-2 text-[0.84rem] font-bold text-texto"
                         >
                           Reabrir
                         </button>
@@ -367,7 +373,7 @@ export function GerirAnuncioPage() {
                         <button
                           type="button"
                           onClick={() => setRecusarAlvo(i)}
-                          className="btn-tactil min-h-9 rounded-lg bg-erro-tint px-2 text-[0.8rem] font-bold text-erro"
+                          className="btn-tactil min-h-11 rounded-lg bg-erro-tint px-2 text-[0.84rem] font-bold text-erro"
                         >
                           Recusar
                         </button>
@@ -435,7 +441,8 @@ export function GerirAnuncioPage() {
                       className="flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie px-3.5 py-3"
                     >
                       <div className="min-w-0">
-                        <div className={`text-[0.95rem] font-bold text-forte ${v.aberta ? '' : 'line-through opacity-55'}`}>
+                        <div className={`flex items-center gap-1.5 text-[0.95rem] font-bold text-forte ${v.aberta ? '' : 'line-through opacity-55'}`}>
+                          <IconeInstrumento nome={v.instrumento} className="h-4 w-4 flex-none text-marca-texto" />
                           {v.instrumento}
                         </div>
                         <div className={`text-[0.8rem] ${v.aberta ? 'text-ok' : 'text-suave'}`}>

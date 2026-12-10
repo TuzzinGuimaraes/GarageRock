@@ -157,11 +157,14 @@ export function PublicarPage() {
           ))}
         </div>
 
-        <div className="pt-1">
-          <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold leading-tight text-forte">
-            {passo}. {titulosPasso[passo - 1]}
-          </h1>
-          <p className="mt-0.5 text-[0.86rem] text-suave">{subtitulosPasso[passo - 1]}</p>
+        <div className="flex items-end gap-3 pt-1">
+          <span aria-hidden="true" className="numero-passo">{passo}</span>
+          <div className="min-w-0">
+            <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold leading-tight text-forte">
+              {titulosPasso[passo - 1]}
+            </h1>
+            <p className="mt-0.5 text-[0.86rem] text-suave">{subtitulosPasso[passo - 1]}</p>
+          </div>
         </div>
       </div>
 
