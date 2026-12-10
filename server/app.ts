@@ -15,6 +15,7 @@ import { criarContatos } from './dominio/contatos.js';
 import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
+import type { RespostaSessao } from '../shared/tipos.js';
 import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
 
 const TIPOS: Record<string, string> = {
@@ -89,8 +90,15 @@ export function criarApp({
     });
   };
 
-  const exigirSessao = (c: Context<EnvHono>): ContextoSessao => {
+  // Sessão restrita (entrou com Senha temporária) só chega às rotas de senha nova, sessão e sair.
+  const sessaoOuNula = (c: Context<EnvHono>): ContextoSessao | null => {
     const s = c.get('sessao');
+    if (s?.sessao.restrita) throw new ErroHttp(403, 'Defina uma senha nova para continuar.', 'troca_de_senha_obrigatoria');
+    return s;
+  };
+
+  const exigirSessao = (c: Context<EnvHono>): ContextoSessao => {
+    const s = sessaoOuNula(c);
     if (!s) throw naoAutenticado();
     return s;
   };
@@ -156,7 +164,14 @@ export function criarApp({
   app.get('/api/catalogo', c => c.json({ instrumentos: INSTRUMENTOS, estilos: ESTILOS, motivos: MOTIVOS_DENUNCIA }));
   app.get('/api/sessao', c => {
     const s = c.get('sessao');
-    return c.json({ usuario: s ? usuarioPublico(s.usuario) : null });
+    const corpo: RespostaSessao = { usuario: s ? usuarioPublico(s.usuario) : null, trocaDeSenhaObrigatoria: Boolean(s?.sessao.restrita) };
+    return c.json(corpo);
+  });
+  app.get('/api/suporte', c => c.json({ email: config.emailSuporte }));
+  app.post('/api/senha-nova', async c => {
+    const s = c.get('sessao');
+    if (!s) throw naoAutenticado();
+    return c.json({ usuario: await contas.definirSenhaNova(s, c.get('corpo')) });
   });
 
   app.post('/api/cadastro', async c => {
@@ -170,7 +185,7 @@ export function criarApp({
     await limitar('entrar:' + c.get('ip') + ':' + String(corpo.email ?? '').toLowerCase(), maximos.entrar ?? 10);
     const r = await contas.entrar(corpo);
     definirCookie(c, r.token);
-    return c.json({ usuario: r.usuario });
+    return c.json({ usuario: r.usuario, trocaDeSenhaObrigatoria: r.trocaDeSenhaObrigatoria });
   });
   app.post('/api/sair', async c => {
     await contas.sair(c.get('token'));
@@ -210,7 +225,7 @@ export function criarApp({
   })));
   app.post('/api/anuncios', async c => c.json(await anuncios.publicar(exigirSessao(c), c.get('corpo'))));
   app.get('/api/anuncios/:id', async c => {
-    const s = c.get('sessao');
+    const s = sessaoOuNula(c);
     const id = c.req.param('id');
     const d = await anuncios.detalhe(s, id, { temContato: await contatos.temContatoCom(s, Number(id)) });
     return c.json({ ...d, meuContato: await contatos.meuContato(s, d.id), podeVerAutor: Boolean(s) });

@@ -20,6 +20,11 @@ export interface UsuarioPublico extends UsuarioCurto {
   papel: 'usuario' | 'admin';
 }
 
+export interface RespostaSessao {
+  usuario: UsuarioPublico | null;
+  trocaDeSenhaObrigatoria: boolean;
+}
+
 export interface PerfilPublico extends UsuarioCurto {
   descricao: string;
   experiencia: string;

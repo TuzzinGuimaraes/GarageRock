@@ -91,6 +91,15 @@ export const cadastroSchema = z.object({
   }
 });
 
+export const novaSenhaSchema = z.object({
+  senha: senhaSchema,
+  senha2: z.string().optional().default('')
+}).superRefine((d, ctx) => {
+  if (d.senha2 !== d.senha) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['senha2'], message: 'As duas senhas precisam ser iguais.' });
+  }
+});
+
 export const entrarSchema = z.object({
   email: z.string().optional().default('').transform(s => s.trim().toLowerCase()),
   senha: z.string().optional().default('')

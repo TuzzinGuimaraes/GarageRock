@@ -10,7 +10,7 @@ import { SkeletonPagina } from './Skeleton.tsx';
 import type { Contagens } from '@shared/tipos';
 
 export function Layout() {
-  const { usuario } = useSessao();
+  const { usuario, trocaDeSenhaObrigatoria } = useSessao();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -48,6 +48,8 @@ export function Layout() {
     return null;
   })();
 
+  if (trocaDeSenhaObrigatoria && location.pathname !== '/nova-senha') return <Navigate to="/nova-senha" replace />;
+
   const avisosBadge = contagens?.naoLidos || 0;
   const ensaiosBadge = contagens?.ensaiosPendentes || 0;
 
@@ -64,7 +66,7 @@ export function Layout() {
             <span className="text-[1.08rem] font-bold tracking-tight">Garage Rock</span>
           </Link>
 
-          {usuario ? (
+          {trocaDeSenhaObrigatoria ? null : usuario ? (
             <div className="flex items-center gap-2">
               <Link
                 to="/avisos"
@@ -110,7 +112,7 @@ export function Layout() {
         <Outlet />
       </main>
 
-      <nav
+      {!trocaDeSenhaObrigatoria && <nav
         aria-label="Navegação principal"
         className="fixed bottom-0 left-0 right-0 z-20 border-t border-borda bg-nav pb-[env(safe-area-inset-bottom)]"
       >
@@ -121,7 +123,7 @@ export function Layout() {
           <Aba to="/conversas" ativa={abaAtiva === 'conversas'} icone={<MessageSquare className="h-[19px] w-[19px]" />} rotulo="Conversas" badge={contagens?.conversasNaoLidas || 0} />
           <Aba to="/meus-anuncios" ativa={abaAtiva === 'bandas'} icone={<Music2 className="h-[19px] w-[19px]" />} rotulo="Bandas" />
         </div>
-      </nav>
+      </nav>}
     </>
   );
 }

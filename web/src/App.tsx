@@ -16,7 +16,7 @@ import { AvisosPage } from './pages/AvisosPage.tsx';
 import { ConversasPage } from './pages/ConversasPage.tsx';
 import { ConversaPage } from './pages/ConversaPage.tsx';
 import { EditarPerfilPage, MeuPerfilPage, VerPerfilPage } from './pages/PerfilPages.tsx';
-import { CadastroPage, ContaPage, EntrarPage } from './pages/ContaPages.tsx';
+import { CadastroPage, ContaPage, EntrarPage, NovaSenhaPage } from './pages/ContaPages.tsx';
 import { ConvitePage } from './pages/ConvitePage.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { InstalarPage } from './pages/InstalarPage.tsx';
@@ -66,6 +66,7 @@ export function App() {
                 <Route path="/perfil/:id" element={<RequireAuth><VerPerfilPage /></RequireAuth>} />
                 <Route path="/conta" element={<RequireAuth><ContaPage /></RequireAuth>} />
                 <Route path="/entrar" element={<EntrarPage />} />
+                <Route path="/nova-senha" element={<RequireAuth><NovaSenhaPage /></RequireAuth>} />
                 <Route path="/cadastro" element={<CadastroPage />} />
                 <Route path="/convite/:token" element={<RequireAuth><ConvitePage /></RequireAuth>} />
                 <Route path="/instalar" element={<InstalarPage />} />

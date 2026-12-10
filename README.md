@@ -14,6 +14,7 @@ npm install
 npm run dev               # API em :3000 + Vite com HMR em http://127.0.0.1:5173 (PGlite local)
 npm run build && npm start # versão compilada (dist/) em http://127.0.0.1:3000
 npm run admin -- promover voce@exemplo.com.br
+npm run admin -- senha-temporaria voce@exemplo.com.br   # gera a Senha temporária de quem perdeu o acesso
 ```
 
 ## Verificação e testes

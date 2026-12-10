@@ -1,16 +1,20 @@
 // Contas e sessões (e-mail + senha com confirmação no cadastro).
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
-import { eq, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, lt, sql } from 'drizzle-orm';
 import { usuarios, sessoes, tentativas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
-import { recusar, proibido, ErroHttp, validar } from '../erros.js';
-import { cadastroSchema, entrarSchema } from '../../shared/schemas.js';
+import { recusar, proibido, naoEncontrado, ErroHttp, validar } from '../erros.js';
+import { cadastroSchema, entrarSchema, novaSenhaSchema } from '../../shared/schemas.js';
 import type { UsuarioPublico } from '../../shared/tipos.js';
 
 const scrypt = promisify(crypto.scrypt);
 const DIA = 86_400_000;
 export const DURACAO_SESSAO = 60 * DIA;
+export const VALIDADE_SENHA_TEMPORARIA = 30 * 60_000;
+// Sem 0/O, 1/I/L: a Senha temporária é lida em voz alta ou digitada de um papel.
+const ALFABETO_TEMPORARIA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const normalizarTemporaria = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
 const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
 export interface UsuarioSessao {
@@ -78,17 +82,30 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
     return u;
   };
 
-  async function abrirSessao(usuarioId: number): Promise<string> {
+  async function abrirSessao(usuarioId: number, restrita = false): Promise<string> {
     const token = crypto.randomBytes(32).toString('base64url');
     const t = agora();
     await db.orm.insert(sessoes).values({
       tokenHash: sha256(token),
       usuarioId,
-      restrita: 0,
+      restrita: restrita ? 1 : 0,
       criadaEm: t,
       expiraEm: t + DURACAO_SESSAO
     });
     return token;
+  }
+
+  // Confere e consome numa só instrução: duas entradas simultâneas não usam a mesma senha duas vezes.
+  async function consumirTemporaria(usuarioId: number, informada: string): Promise<boolean> {
+    const [t] = await db.orm.select({ hash: usuarios.senhaTempHash, expira: usuarios.senhaTempExpira })
+      .from(usuarios).where(eq(usuarios.id, usuarioId)).limit(1);
+    if (!t?.hash || !t.expira || t.expira <= agora()) return false;
+    if (!await conferirSenha(normalizarTemporaria(informada), t.hash)) return false;
+    const usadas = await db.orm.update(usuarios)
+      .set({ senhaTempHash: null, senhaTempExpira: null })
+      .where(and(eq(usuarios.id, usuarioId), eq(usuarios.senhaTempHash, t.hash), isNotNull(usuarios.senhaTempExpira), gt(usuarios.senhaTempExpira, agora())))
+      .returning({ id: usuarios.id });
+    return usadas.length === 1;
   }
 
   return {
@@ -121,9 +138,43 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
       const u = await porEmail(d.email);
       const falha = recusar('E-mail ou senha não conferem.', 'credenciais');
       if (!u) { await hashSenha('x'); throw falha; }
-      if (!await conferirSenha(d.senha, u.senhaHash)) throw falha;
+      if (!await conferirSenha(d.senha, u.senhaHash)) {
+        if (u.suspensoEm || !await consumirTemporaria(u.id, d.senha)) throw falha;
+        return { usuario: usuarioPublico(u), token: await abrirSessao(u.id, true), trocaDeSenhaObrigatoria: true };
+      }
       if (u.suspensoEm) throw proibido('Esta conta está suspensa.');
-      return { usuario: usuarioPublico(u), token: await abrirSessao(u.id) };
+      return { usuario: usuarioPublico(u), token: await abrirSessao(u.id), trocaDeSenhaObrigatoria: false };
+    },
+
+    // Chamada pelo comando do Admin. Devolve a senha uma única vez; o banco guarda só o hash.
+    async gerarSenhaTemporaria(email: string): Promise<string> {
+      const u = await porEmail(email.trim().toLowerCase());
+      if (!u) throw naoEncontrado('Conta não encontrada.');
+      if (u.suspensoEm) throw proibido('Esta conta está suspensa.');
+      const grupos = Array.from({ length: 3 }, () =>
+        Array.from({ length: 4 }, () => ALFABETO_TEMPORARIA[crypto.randomInt(ALFABETO_TEMPORARIA.length)]).join(''));
+      const senha = grupos.join('-');
+      const hash = await hashSenha(normalizarTemporaria(senha));
+      await db.transacao(async tx => {
+        await tx.update(usuarios)
+          .set({ senhaTempHash: hash, senhaTempExpira: agora() + VALIDADE_SENHA_TEMPORARIA })
+          .where(eq(usuarios.id, u.id));
+        await tx.delete(sessoes).where(eq(sessoes.usuarioId, u.id)); // assinaturas de push saem em cascata
+      });
+      return senha;
+    },
+
+    async definirSenhaNova(ctx: ContextoSessao, dados: unknown): Promise<UsuarioPublico> {
+      const d = validar(novaSenhaSchema, dados);
+      if (!ctx.sessao.restrita) throw proibido('A senha nova só é definida depois de entrar com uma Senha temporária.');
+      const senhaHash = await hashSenha(d.senha);
+      await db.transacao(async tx => {
+        await tx.update(usuarios)
+          .set({ senhaHash, senhaTempHash: null, senhaTempExpira: null })
+          .where(eq(usuarios.id, ctx.usuario.id));
+        await tx.update(sessoes).set({ restrita: 0 }).where(eq(sessoes.id, ctx.sessao.id));
+      });
+      return usuarioPublico(ctx.usuario);
     },
 
     async sessao(token: string | null): Promise<ContextoSessao | null> {

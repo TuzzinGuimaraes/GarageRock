@@ -11,6 +11,7 @@ import { criarPush } from '../../server/push.js';
 import { lerConfig } from '../../server/config.js';
 
 let servidor: ReturnType<typeof criarApp>['servidor'];
+let contas: ReturnType<typeof criarApp>['servicos']['contas'];
 let base: string;
 let db: Banco;
 let navegador: Browser;
@@ -48,7 +49,7 @@ before(async () => {
   db = await abrirPglite();
   const push = criarPush({ db, agora: Date.now, chaves: { publicKey: 'BAAA', privateKey: 'x' }, assunto: 'mailto:t@t', enviar: async () => {} });
   const config = { ...lerConfig({}) };
-  ({ servidor } = criarApp({ db, config, push }));
+  ({ servidor, servicos: { contas } } = criarApp({ db, config, push }));
   await new Promise<void>(r => servidor.listen(0, '127.0.0.1', () => r()));
   base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
   navegador = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -213,5 +214,30 @@ test('Lia agenda ensaio com tryout para Rui, Rui confirma em Avisos e Lia vê ch
   await lia.getByRole('heading', { name: 'Início' }).waitFor();
   await lia.getByText('Tryout de sábado').first().waitFor();
   await lia.getByText('Levar baquetas reserva').click();
+  assert.deepEqual(erros, []);
+});
+
+test('Rui perde o acesso, entra com a Senha temporária, define a senha nova e chega ao Início', async () => {
+  const temp = await contas.gerarSenhaTemporaria('rui@exemplo.com');
+  const perdido = await pessoa();
+  await perdido.goto(base + '/entrar');
+  await perdido.getByRole('button', { name: 'Perdi o acesso' }).click();
+  await perdido.getByText(/Senha temporária/).first().waitFor();
+  await perdido.locator('input[name=email]').fill('rui@exemplo.com');
+  await perdido.locator('input[name=senha]').fill(temp);
+  await perdido.getByRole('button', { name: 'Entrar' }).click();
+  await perdido.getByRole('heading', { name: 'Defina uma senha nova' }).waitFor();
+
+  // não sai da tela: qualquer outro endereço volta para ela
+  await perdido.goto(base + '/mural');
+  await perdido.getByRole('heading', { name: 'Defina uma senha nova' }).waitFor();
+
+  await perdido.locator('input[name=senha]').fill('senha-nova-1');
+  await perdido.locator('input[name=senha2]').fill('senha-nova-2');
+  await perdido.getByRole('button', { name: 'Salvar senha nova' }).click();
+  await perdido.locator('[role=alert]', { hasText: /duas senhas/ }).waitFor();
+  await perdido.locator('input[name=senha2]').fill('senha-nova-1');
+  await perdido.getByRole('button', { name: 'Salvar senha nova' }).click();
+  await perdido.getByRole('heading', { name: 'Início' }).waitFor();
   assert.deepEqual(erros, []);
 });
