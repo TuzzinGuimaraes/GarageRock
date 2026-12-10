@@ -69,7 +69,7 @@ export function ConvitePage() {
         >
           Aceitar convite
         </button>
-        <Link to="/" className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-semibold text-forte no-underline">
+        <Link to="/" className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-semibold text-forte no-underline">
           Agora não
         </Link>
       </div>

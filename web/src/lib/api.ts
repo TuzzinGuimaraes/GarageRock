@@ -38,7 +38,7 @@ export const api = {
 export const qk = {
   sessao: ['sessao'] as const,
   contagens: ['contagens'] as const,
-  anuncios: (instrumento: string, estilo: string) => ['anuncios', instrumento, estilo] as const,
+  anuncios: (instrumento: string, estilo: string, regiao: string) => ['anuncios', instrumento, estilo, regiao] as const,
   anuncio: (id: string | number) => ['anuncio', String(id)] as const,
   meusAnuncios: ['meus-anuncios'] as const,
   vinculos: ['vinculos'] as const,

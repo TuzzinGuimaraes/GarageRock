@@ -24,6 +24,9 @@ export const usuarios = pgTable('usuarios', {
   suspensoEm: bigint('suspenso_em', { mode: 'number' }),
   senhaTempHash: text('senha_temp_hash'),
   senhaTempExpira: bigint('senha_temp_expira', { mode: 'number' }),
+  intencao: text('intencao'),
+  regiao: text('regiao'),
+  nivel: text('nivel'),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -44,6 +47,7 @@ export const anuncios = pgTable('anuncios', {
   cidade: text('cidade').notNull().default(''),
   cidadeNorm: text('cidade_norm').notNull().default(''),
   bairro: text('bairro').notNull().default(''),
+  regiao: text('regiao'),
   estilos: text('estilos').notNull(),
   descricao: text('descricao').notNull(),
   objetivo: text('objetivo').notNull(),
@@ -63,6 +67,7 @@ export const vagas = pgTable('vagas', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   anuncioId: bigint('anuncio_id', { mode: 'number' }).notNull().references(() => anuncios.id, { onDelete: 'cascade' }),
   instrumento: text('instrumento').notNull(),
+  nivel: text('nivel').notNull().default('Qualquer nível'),
   aberta: smallint('aberta').notNull().default(1),
   ordem: integer('ordem').notNull()
 });

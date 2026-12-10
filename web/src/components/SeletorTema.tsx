@@ -25,7 +25,7 @@ export function SeletorTema() {
               type="button"
               aria-pressed={ativo}
               onClick={() => definirPreferencia(id)}
-              className={`btn-tactil flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[0.82rem] font-bold ${
+              className={`btn-tactil flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 text-[0.82rem] font-bold ${
                 ativo ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
               }`}
             >

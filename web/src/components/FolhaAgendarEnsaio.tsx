@@ -123,6 +123,8 @@ export function FolhaAgendarEnsaio({
       qc.invalidateQueries({ queryKey: qk.ensaios });
       qc.invalidateQueries({ queryKey: qk.contagens });
       qc.invalidateQueries({ queryKey: qk.avisos });
+      // A triagem decide a ação principal pelo Tryout marcado (`comTryout`).
+      qc.invalidateQueries({ queryKey: qk.interessados(bandaId) });
       if (candidatoPreSelecionado) {
         qc.invalidateQueries({ queryKey: qk.conversa(candidatoPreSelecionado.contatoId) });
       }
@@ -138,7 +140,7 @@ export function FolhaAgendarEnsaio({
       {bandas.length === 0 ? (
         <div className="grid gap-3 py-2 text-center">
           <p className="text-[0.9rem] text-suave">Você precisa fazer parte de uma banda para agendar ensaios.</p>
-          <button type="button" onClick={aoFechar} className="btn-tactil min-h-10 rounded-xl bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca">
+          <button type="button" onClick={aoFechar} className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca">
             Entendi
           </button>
         </div>
@@ -156,7 +158,7 @@ export function FolhaAgendarEnsaio({
               <select
                 value={bandaId}
                 onChange={e => { setBandaId(Number(e.target.value)); setTryouts({}); }}
-                className="min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
+                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
               >
                 {bandas.map(b => <option key={b.id} value={b.id}>{b.titulo}</option>)}
               </select>
@@ -173,7 +175,7 @@ export function FolhaAgendarEnsaio({
               value={titulo}
               onChange={e => setTitulo(e.target.value)}
               placeholder="Ex.: Ensaio semanal, Tryout de baixo..."
-              className="min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
+              className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
             />
           </label>
 
@@ -186,7 +188,7 @@ export function FolhaAgendarEnsaio({
                 min={chaveDoDia(Date.now())}
                 value={data}
                 onChange={e => setData(e.target.value)}
-                className="min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
+                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
               />
             </label>
             <label className="grid gap-1">
@@ -196,7 +198,7 @@ export function FolhaAgendarEnsaio({
                 required
                 value={hora}
                 onChange={e => setHora(e.target.value)}
-                className="min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
+                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
               />
             </label>
           </div>
@@ -229,7 +231,7 @@ export function FolhaAgendarEnsaio({
               value={localTexto}
               onChange={e => setLocalTexto(e.target.value)}
               placeholder="Ex.: Estúdio 44 · Sala B"
-              className="min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
+              className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
             />
           </label>
 
@@ -302,14 +304,14 @@ export function FolhaAgendarEnsaio({
               value={pautaInicial}
               onChange={e => setPautaInicial(e.target.value)}
               placeholder="Ex.: Passar 2 autorais, levar cabo P10"
-              className="min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
+              className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
             />
           </label>
 
           <button
             type="submit"
             disabled={criarMut.isPending || !bandaId}
-            className="btn-tactil min-h-11 rounded-xl bg-marca px-4 text-[0.92rem] font-bold text-sobre-marca disabled:opacity-50"
+            className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 text-[0.92rem] font-bold text-sobre-marca disabled:opacity-50"
           >
             {criarMut.isPending ? 'Agendando...' : 'Confirmar agendamento'}
           </button>

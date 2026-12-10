@@ -8,6 +8,8 @@ import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { formatarDataCurta } from '@shared/tempo';
 import { FolhaConfirmar } from '../components/Folha.tsx';
+import { Capa } from '../components/Capa.tsx';
+import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
 export const SITUACAO_INFO: Record<SituacaoAnuncio, { rotulo: string; explica: string; pill: string; ponto: string }> = {
@@ -80,7 +82,7 @@ export function MeusAnunciosPage() {
         <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Bandas</h1>
         <Link
           to="/publicar"
-          className="btn-tactil inline-flex min-h-9 items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca no-underline"
+          className="btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca no-underline"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Nova banda</span>
@@ -89,6 +91,8 @@ export function MeusAnunciosPage() {
 
       {meusQuery.isLoading ? (
         <SkeletonLista n={2} />
+      ) : meusQuery.error ? (
+        <EstadoErro mensagem={erroDe(meusQuery.error)} aoTentar={() => { void meusQuery.refetch(); }} />
       ) : meusQuery.data && meusQuery.data.length > 0 ? (
         <ul className="grid gap-2.5">
           {meusQuery.data.map(a => {
@@ -97,11 +101,12 @@ export function MeusAnunciosPage() {
               <li key={a.id}>
                 <Link
                   to={`/meus-anuncios/${a.id}`}
-                  className="btn-tactil flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie p-3.5 text-inherit no-underline"
+                  className="cartaz btn-tactil flex items-center justify-between gap-3 rounded-lg p-3.5 text-inherit no-underline"
                 >
-                  <div className="grid min-w-0 gap-1.5">
+                  <Capa nome={a.titulo} estilos={a.estilos} tamanho="pequena" />
+                  <div className="grid min-w-0 flex-1 gap-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-[1.02rem] font-bold text-forte">{a.titulo}</span>
+                      <span className="truncate font-display text-[1.1rem] font-semibold text-forte">{a.titulo}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${
                         a.meuPapel === 'integrante' ? 'bg-alta text-suave' : 'bg-marca-tint text-marca-texto'
                       }`}>
@@ -126,17 +131,15 @@ export function MeusAnunciosPage() {
           })}
         </ul>
       ) : (
-        <div className="grid justify-items-center gap-2 rounded-xl border border-borda bg-superficie p-6 text-center">
-          <p className="font-bold text-forte">Você ainda não publicou nenhuma banda</p>
-          <p className="text-[0.86rem] text-suave">Crie um anúncio em 3 passos simples para encontrar músicos.</p>
+        <EstadoVazio titulo="Você ainda não publicou nenhuma banda" texto="Crie um anúncio em 3 passos simples para encontrar músicos.">
           <Link
             to="/publicar"
-            className="btn-tactil mt-1 inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline"
+            className="btn-tactil mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Criar meu primeiro anúncio</span>
           </Link>
-        </div>
+        </EstadoVazio>
       )}
 
       {vinculosQuery.data && vinculosQuery.data.length > 0 && (
@@ -151,7 +154,7 @@ export function MeusAnunciosPage() {
                     {v.estado === 'aceito' ? 'Aguardando confirmação de quem publicou' : 'Vínculo confirmado'}
                   </p>
                 </div>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-1.5 text-[0.88rem]">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-1.5 text-[0.88rem]">
                   <input
                     type="checkbox"
                     checked={v.aparecer}
@@ -163,7 +166,7 @@ export function MeusAnunciosPage() {
                 <button
                   type="button"
                   onClick={() => setRetirarAlvo(v)}
-                  className="btn-tactil min-h-10 rounded-xl border border-erro/40 bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
+                  className="btn-tactil min-h-[44px] rounded-xl border border-erro/40 bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
                 >
                   Retirar meu vínculo
                 </button>

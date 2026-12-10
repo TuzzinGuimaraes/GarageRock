@@ -20,6 +20,11 @@ type Confirmacao = null | 'recusar' | 'encerrar' | 'bloquear' | 'retirar';
 
 export function ConversaPage() {
   const { id = '' } = useParams();
+  return <Conversa id={id} />;
+}
+
+// `embutida`: Conversa ao lado da lista de Candidatos no desktop (sem "voltar" nem rodapé de abas).
+export function Conversa({ id, embutida = false }: { id: string; embutida?: boolean }) {
   const qc = useQueryClient();
   const { usuario } = useSessao();
   const { avisar } = useAppUi();
@@ -46,7 +51,7 @@ export function ConversaPage() {
     const total = msgs.length;
     if (total > 0 && total !== ultimoTotalMsgs.current) {
       ultimoTotalMsgs.current = total;
-      requestAnimationFrame(() => fimRef.current?.scrollIntoView({ behavior: 'instant' as ScrollBehavior }));
+      requestAnimationFrame(() => fimRef.current?.scrollIntoView({ behavior: 'instant' as ScrollBehavior, block: 'nearest' }));
     }
     api.post(`/api/conversas/${conv.id}/lida`, {})
       .then(() => {
@@ -70,7 +75,7 @@ export function ConversaPage() {
         });
       }
       setTexto('');
-      requestAnimationFrame(() => fimRef.current?.scrollIntoView({ behavior: 'smooth' }));
+      requestAnimationFrame(() => fimRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
       return { prev, corpo };
     },
     onSuccess: () => {
@@ -159,22 +164,28 @@ export function ConversaPage() {
 
   return (
     <div className="grid gap-2.5">
-      <div className="pt-2">
-        <Link to="/conversas" className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Conversas</span>
-        </Link>
-      </div>
+      {!embutida && (
+        <div className="pt-2">
+          <Link to="/conversas" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Conversas</span>
+          </Link>
+        </div>
+      )}
 
       <div className="flex items-center gap-2.5 rounded-xl border border-borda bg-superficie p-3">
         <Avatar pessoa={conv.outro} />
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <h1 tabIndex={-1} data-foco="" className="truncate text-[1.1rem] font-bold leading-tight text-forte">
-            <Link to={`/anuncio/${conv.anuncio.id}`} className="text-inherit no-underline">{conv.anuncio.titulo}</Link>
-          </h1>
+          {embutida ? (
+            <h2 className="truncate text-[1.1rem] font-bold leading-tight text-forte">Conversa com {conv.outro.nome}</h2>
+          ) : (
+            <h1 tabIndex={-1} data-foco="" className="truncate text-[1.1rem] font-bold leading-tight text-forte">
+              <Link to={`/anuncio/${conv.anuncio.id}`} className="text-inherit no-underline">{conv.anuncio.titulo}</Link>
+            </h1>
+          )}
           <p className="truncate text-[0.82rem] text-suave">{conv.souAutor ? 'Candidato: ' : 'Com '}{conv.outro.nome}</p>
         </div>
-        <Link to={`/perfil/${conv.outro.id}`} className="btn-tactil flex min-h-9 flex-none items-center rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline">
+        <Link to={`/perfil/${conv.outro.id}`} className="btn-tactil flex min-h-[44px] flex-none items-center rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline">
           Ver perfil
         </Link>
       </div>
@@ -213,7 +224,7 @@ export function ConversaPage() {
                     type="button"
                     disabled={presencaMut.isPending}
                     onClick={() => presencaMut.mutate({ ensaioId: conv.proximoEnsaio!.id, status: 'confirmado' })}
-                    className="btn-tactil min-h-9 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
+                    className="btn-tactil min-h-[44px] rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
                   >
                     Confirmar presença
                   </button>
@@ -221,7 +232,7 @@ export function ConversaPage() {
                     type="button"
                     disabled={presencaMut.isPending}
                     onClick={() => presencaMut.mutate({ ensaioId: conv.proximoEnsaio!.id, status: 'recusado' })}
-                    className="btn-tactil min-h-9 rounded-lg border border-borda bg-fundo px-3 text-[0.8rem] font-bold text-erro"
+                    className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.8rem] font-bold text-erro"
                   >
                     Não vou
                   </button>
@@ -231,11 +242,11 @@ export function ConversaPage() {
                   <button
                     type="button"
                     onClick={() => setAbrirTryout(true)}
-                    className="btn-tactil min-h-8 rounded-lg bg-marca px-3 text-[0.78rem] font-bold text-sobre-marca"
+                    className="btn-tactil min-h-[44px] rounded-lg bg-marca px-3 text-[0.78rem] font-bold text-sobre-marca"
                   >
                     + Novo tryout
                   </button>
-                  <Link to="/ensaios" className="btn-tactil flex min-h-8 items-center rounded-lg border border-borda bg-fundo px-3 text-[0.78rem] font-bold text-forte no-underline">
+                  <Link to="/ensaios" className="btn-tactil flex min-h-[44px] items-center rounded-lg border border-borda bg-fundo px-3 text-[0.78rem] font-bold text-forte no-underline">
                     Ver em Ensaios
                   </Link>
                 </div>
@@ -250,7 +261,7 @@ export function ConversaPage() {
               <button
                 type="button"
                 onClick={() => setAbrirTryout(true)}
-                className="btn-tactil inline-flex min-h-9 flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
+                className="btn-tactil inline-flex min-h-[44px] flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
               >
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                 Agendar tryout
@@ -271,7 +282,7 @@ export function ConversaPage() {
             <button
               type="button"
               onClick={() => decisaoMut.mutate({ decisao: 'pendente', msg: 'Candidato voltou para em análise.' })}
-              className="btn-tactil min-h-10 rounded-xl border border-borda bg-superficie px-3 text-[0.85rem] font-bold text-forte"
+              className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-superficie px-3 text-[0.85rem] font-bold text-forte"
             >
               Voltar p/ análise
             </button>
@@ -279,7 +290,7 @@ export function ConversaPage() {
             <button
               type="button"
               onClick={() => decisaoMut.mutate({ decisao: 'aprovado', msg: `${conv.outro.nome} aprovado! O candidato recebeu um aviso.` })}
-              className="btn-tactil min-h-10 rounded-xl bg-ok-tint px-3 text-[0.85rem] font-bold text-ok"
+              className="btn-tactil min-h-[44px] rounded-xl bg-ok-tint px-3 text-[0.85rem] font-bold text-ok"
             >
               Aprovar candidato
             </button>
@@ -288,7 +299,7 @@ export function ConversaPage() {
             <button
               type="button"
               onClick={() => decisaoMut.mutate({ decisao: 'pendente', msg: 'Candidatura reaberta.' })}
-              className="btn-tactil min-h-10 rounded-xl border border-borda bg-superficie px-3 text-[0.85rem] font-bold text-forte"
+              className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-superficie px-3 text-[0.85rem] font-bold text-forte"
             >
               Reconsiderar
             </button>
@@ -296,7 +307,7 @@ export function ConversaPage() {
             <button
               type="button"
               onClick={() => setConfirmacao('recusar')}
-              className="btn-tactil min-h-10 rounded-xl bg-erro-tint px-3 text-[0.85rem] font-bold text-erro"
+              className="btn-tactil min-h-[44px] rounded-xl bg-erro-tint px-3 text-[0.85rem] font-bold text-erro"
             >
               Não selecionar
             </button>
@@ -308,7 +319,7 @@ export function ConversaPage() {
         <button
           type="button"
           onClick={() => setConfirmacao('retirar')}
-          className="inline-flex min-h-9 w-fit items-center text-[0.84rem] font-semibold text-erro underline"
+          className="inline-flex min-h-[44px] w-fit items-center text-[0.84rem] font-semibold text-erro underline"
         >
           Retirar minha candidatura
         </button>
@@ -335,24 +346,24 @@ export function ConversaPage() {
       )}
 
       <details className="text-[0.86rem]">
-        <summary className="flex min-h-9 cursor-pointer items-center font-semibold text-suave">⋯ Mais ações</summary>
+        <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold text-suave">⋯ Mais ações</summary>
         <div className="flex flex-wrap items-center gap-2 pb-1 pt-2">
           {conv.encerrado === 'eu' ? (
-            <button type="button" onClick={() => executar(() => api.post(`/api/conversas/${conv.id}/reabrir`), 'Contato reaberto.')} className="btn-tactil min-h-9 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
+            <button type="button" onClick={() => executar(() => api.post(`/api/conversas/${conv.id}/reabrir`), 'Contato reaberto.')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
               Reabrir contato
             </button>
           ) : !conv.encerrado && conv.decisao !== 'recusado' ? (
-            <button type="button" onClick={() => setConfirmacao('encerrar')} className="btn-tactil min-h-9 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
+            <button type="button" onClick={() => setConfirmacao('encerrar')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
               Encerrar contato
             </button>
           ) : null}
 
           {conv.bloqueio === 'eu' ? (
-            <button type="button" onClick={() => executar(() => api.del(`/api/bloqueios/${conv.outro.id}`), 'Desbloqueado.')} className="btn-tactil min-h-9 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
+            <button type="button" onClick={() => executar(() => api.del(`/api/bloqueios/${conv.outro.id}`), 'Desbloqueado.')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
               Desbloquear
             </button>
           ) : (
-            <button type="button" onClick={() => setConfirmacao('bloquear')} className="btn-tactil min-h-9 rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
+            <button type="button" onClick={() => setConfirmacao('bloquear')} className="btn-tactil min-h-[44px] rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
               Bloquear
             </button>
           )}
@@ -360,7 +371,7 @@ export function ConversaPage() {
           <button
             type="button"
             onClick={() => setAlvoDenuncia({ alvoTipo: 'perfil', alvoId: conv.outro.id, rotulo: `Perfil de ${conv.outro.nome}` })}
-            className="min-h-9 px-2 text-[0.82rem] font-semibold text-suave underline"
+            className="min-h-[44px] px-2 text-[0.82rem] font-semibold text-suave underline"
           >
             Denunciar perfil
           </button>
@@ -434,7 +445,9 @@ export function ConversaPage() {
 
       {podeEscrever && (
         <form
-          className="sticky bottom-[calc(var(--abas)+env(safe-area-inset-bottom))] -mx-4 flex items-end gap-2 border-t border-borda bg-nav/95 px-4 py-2.5 backdrop-blur"
+          className={`sticky flex items-end gap-2 border-t border-borda bg-nav/95 py-2.5 backdrop-blur ${
+            embutida ? 'bottom-0 px-1' : '-mx-4 bottom-[calc(var(--abas)+env(safe-area-inset-bottom))] px-4'
+          }`}
           onSubmit={e => {
             e.preventDefault();
             if (!texto.trim() || enviarMut.isPending) return;
@@ -449,12 +462,12 @@ export function ConversaPage() {
             aria-label={`Mensagem para ${conv.outro.nome}`}
             value={texto}
             onChange={e => setTexto(e.target.value)}
-            className="h-11 min-h-11 flex-1 resize-none rounded-xl border border-borda bg-superficie px-3 py-2.5 text-forte"
+            className="h-11 min-h-[44px] flex-1 resize-none rounded-xl border border-borda bg-superficie px-3 py-2.5 text-forte"
           />
           <button
             type="submit"
             disabled={!texto.trim() || enviarMut.isPending}
-            className="btn-tactil inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-45"
+            className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-45"
           >
             <Send className="h-4 w-4" aria-hidden="true" />
             <span>Enviar</span>

@@ -1,19 +1,25 @@
 // Gestão de anúncio em 3 abas limpas (Candidatos · Vagas · Banda) com updates otimistas e switches táteis.
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ExternalLink, Link2, Pause, Pencil, Play, Plus, UserPlus } from 'lucide-react';
-import { INSTRUMENTOS } from '@shared/catalogo';
+import { INSTRUMENTOS, NIVEL_QUALQUER, type NivelVaga } from '@shared/catalogo';
 import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { juntar } from '../lib/formato.ts';
 import { formatarDataCurta } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
+import { Capa } from '../components/Capa.tsx';
+import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
+import { SeletorNivel } from '../components/SeletorNivel.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
+import { MenuAcoes, type ItemMenu } from '../components/MenuAcoes.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
+import { useDesktop } from '../lib/desktop.ts';
+import { Conversa } from './ConversaPage.tsx';
 import { LinhaSituacao } from './MeusAnunciosPage.tsx';
 
 type AbaGestao = 'candidatos' | 'vagas' | 'banda';
@@ -23,8 +29,14 @@ export function GerirAnuncioPage() {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
 
-  const [aba, setAba] = useState<AbaGestao>('candidatos');
+  const [params, setParams] = useSearchParams();
+  const desktop = useDesktop();
+  const abaUrl = params.get('aba');
+  const aba: AbaGestao = abaUrl === 'vagas' || abaUrl === 'banda' ? abaUrl : 'candidatos';
+  const candidatoUrl = params.get('candidato') || '';
+  const setAba = (nova: AbaGestao) => setParams(nova === 'candidatos' ? {} : { aba: nova });
   const [abrirNovaVaga, setAbrirNovaVaga] = useState(false);
+  const [nivelNovaVaga, setNivelNovaVaga] = useState<NivelVaga>(NIVEL_QUALQUER);
   const [abrirNovoInt, setAbrirNovoInt] = useState(false);
   const [novoIntInst, setNovoIntInst] = useState('');
   const [novoIntNome, setNovoIntNome] = useState('');
@@ -156,7 +168,7 @@ export function GerirAnuncioPage() {
     return (
       <div className="grid gap-4 pb-6">
         <div className="pt-2">
-          <Link to="/meus-anuncios" className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+          <Link to="/meus-anuncios" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             <span>Bandas</span>
           </Link>
@@ -172,14 +184,14 @@ export function GerirAnuncioPage() {
             <button
               type="button"
               onClick={() => setAbrirEnsaioBanda(true)}
-              className="btn-tactil inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-marca px-3 text-[0.86rem] font-bold text-sobre-marca"
+              className="btn-tactil inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-marca px-3 text-[0.86rem] font-bold text-sobre-marca"
             >
               <CalendarDays className="h-4 w-4" />
               <span>Agendar ensaio</span>
             </button>
             <Link
               to="/ensaios"
-              className="btn-tactil inline-flex min-h-10 items-center justify-center rounded-xl border border-borda bg-fundo px-3.5 text-[0.86rem] font-bold text-forte no-underline"
+              className="btn-tactil inline-flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-fundo px-3.5 text-[0.86rem] font-bold text-forte no-underline"
             >
               Ver ensaios
             </Link>
@@ -214,6 +226,10 @@ export function GerirAnuncioPage() {
   }
 
   const interessados = candsQuery.data || [];
+  // No desktop a Conversa do Candidato escolhido (ou do primeiro) abre ao lado da lista.
+  const selecionadoId = desktop
+    ? (interessados.find(i => String(i.contatoId) === candidatoUrl) || interessados[0])?.contatoId
+    : undefined;
   const porVaga = !a.formacaoAberta;
   const abertasCount = a.vagas.filter(x => x.aberta).length;
   const candidatosNa = (vagaId: number) => interessados.filter(i => i.decisao !== 'recusado' && i.ativos.some(x => x.vagaId === vagaId));
@@ -225,21 +241,22 @@ export function GerirAnuncioPage() {
   return (
     <div className="grid gap-4 pb-6">
       <div className="pt-2">
-        <Link to="/meus-anuncios" className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+        <Link to="/meus-anuncios" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span>Minha banda</span>
         </Link>
       </div>
 
       {/* Cabeçalho compacto do anúncio */}
-      <section className="grid gap-2 rounded-2xl border border-borda bg-superficie p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 tabIndex={-1} data-foco="" className="text-[1.35rem] font-bold leading-tight text-forte">
+      <section className="cartaz flex items-center gap-3.5 rounded-lg p-4">
+        <Capa nome={a.titulo} estilos={a.estilos} tamanho="grande" />
+        <div className="grid min-w-0 flex-1 gap-2">
+          <h1 tabIndex={-1} data-foco="" className="text-[1.5rem] font-semibold leading-tight text-forte">
             {a.titulo}
           </h1>
+          <p className="text-[0.86rem] text-suave">{a.estilos.join(' · ')}</p>
           <LinhaSituacao estado={a.estado} compacto />
         </div>
-        <p className="text-[0.84rem] text-suave">{a.estilos.join(' · ')}</p>
       </section>
 
       {/* Alertas de status (moderação / 30 dias / expirado) */}
@@ -250,14 +267,14 @@ export function GerirAnuncioPage() {
       ) : a.estado === 'expirado' ? (
         <div className="grid gap-2.5 rounded-xl border border-aviso/40 bg-aviso-tint p-3.5">
           <p className="text-[0.88rem] text-forte">Saiu do mural porque passou o prazo de confirmação. As conversas continuam.</p>
-          <button type="button" onClick={() => executar(() => api.post(`/api/anuncios/${a.id}/confirmar`), 'Anúncio reativado.')} className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca">
+          <button type="button" onClick={() => executar(() => api.post(`/api/anuncios/${a.id}/confirmar`), 'Anúncio reativado.')} className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca">
             Reativar anúncio
           </button>
         </div>
       ) : a.confirmar ? (
         <div className="grid gap-2.5 rounded-xl border border-aviso/40 bg-aviso-tint p-3.5">
           <p className="text-[0.88rem] text-forte">Faz 30 dias desde a última atualização. Confirme até {formatarDataCurta(a.confirmarAte)} para continuar no mural.</p>
-          <button type="button" onClick={() => executar(() => api.post(`/api/anuncios/${a.id}/confirmar`), 'Obrigado! O anúncio continua no mural.')} className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca">
+          <button type="button" onClick={() => executar(() => api.post(`/api/anuncios/${a.id}/confirmar`), 'Obrigado! O anúncio continua no mural.')} className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca">
             Ainda procuro
           </button>
         </div>
@@ -278,7 +295,7 @@ export function GerirAnuncioPage() {
               role="tab"
               aria-selected={ativa}
               onClick={() => setAba(idAba)}
-              className={`btn-tactil min-h-9 rounded-lg px-2 text-[0.82rem] font-bold ${
+              className={`btn-tactil min-h-[44px] rounded-lg px-2 text-[0.82rem] font-bold ${
                 ativa ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
               }`}
             >
@@ -290,7 +307,8 @@ export function GerirAnuncioPage() {
 
       {/* ABA 1: CANDIDATOS */}
       {aba === 'candidatos' && (
-        <section className="grid gap-3">
+        <section className={`grid gap-3 ${desktop ? 'items-start lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] lg:gap-5' : ''}`}>
+         <div className="grid gap-3">
           <p className="text-[0.82rem] text-suave">
             Aprovar marca o candidato para avançar sem fechar a vaga — dá para aprovar mais de um.
           </p>
@@ -301,8 +319,12 @@ export function GerirAnuncioPage() {
                 const insts = porVaga ? i.ativos.map(x => x.instrumento).filter((x): x is string => Boolean(x)) : i.instrumentosOferecidos;
                 const sobre = insts.length ? juntar(insts) : (porVaga ? 'Sem vaga ativa' : 'Formação em aberto');
                 return (
-                  <li key={i.contatoId} className="grid gap-3 rounded-xl border border-borda bg-superficie p-3.5">
-                    <Link to={`/perfil/${i.usuario.id}`} className="flex items-start justify-between gap-2.5 text-inherit no-underline">
+                  <li
+                    key={i.contatoId}
+                    aria-current={desktop && i.contatoId === selecionadoId ? 'true' : undefined}
+                    className={`cartaz grid gap-3 rounded-lg p-3.5 ${desktop && i.contatoId === selecionadoId ? 'outline outline-2 outline-offset-2 outline-marca' : ''}`}
+                  >
+                    <Link to={`/perfil/${i.usuario.id}`} className="flex min-h-[44px] items-start justify-between gap-2.5 text-inherit no-underline">
                       <span className="flex min-w-0 items-center gap-2.5">
                         <Avatar pessoa={i.usuario} />
                         <span className="grid min-w-0">
@@ -310,79 +332,27 @@ export function GerirAnuncioPage() {
                           <span className="truncate text-[0.82rem] font-semibold text-marca-texto">{sobre}</span>
                         </span>
                       </span>
-                      <SeloCandidatura estado={i.estadoCandidatura} />
+                      {i.decisao === 'pendente' && i.estadoCandidatura === 'pendente'
+                        ? <span className="selo-estado text-marca-texto">Aguardando você</span>
+                        : <SeloCandidatura estado={i.estadoCandidatura} />}
                     </Link>
 
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {i.decisao === 'aprovado' ? (
-                        <button
-                          type="button"
-                          onClick={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'pendente', msg: `${i.usuario.nome} voltou para em análise.` })}
-                          className="btn-tactil min-h-9 rounded-lg bg-alta px-2 text-[0.8rem] font-bold text-texto"
-                        >
-                          Desfazer
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'aprovado', msg: `${i.usuario.nome} aprovado! O candidato recebeu um aviso.` })}
-                          className="btn-tactil min-h-9 rounded-lg bg-ok-tint px-2 text-[0.8rem] font-bold text-ok"
-                        >
-                          Aprovar
-                        </button>
+                    <AcoesCandidato
+                      candidato={i}
+                      desktop={desktop}
+                      aprovar={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'aprovado', msg: `${i.usuario.nome} aprovado! O candidato recebeu um aviso.` })}
+                      desfazer={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'pendente', msg: `${i.usuario.nome} voltou para em análise.` })}
+                      reabrir={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'pendente', msg: `Candidatura de ${i.usuario.nome} reaberta.` })}
+                      recusar={() => setRecusarAlvo(i)}
+                      agendarTryout={() => setTryoutAlvo({
+                        contatoId: i.contatoId,
+                        instrumentos: insts.length ? insts : (i.usuario.instrumentos.slice(0, 1).length ? i.usuario.instrumentos.slice(0, 1) : ['Outro'])
+                      })}
+                      efetivar={() => executar(
+                        () => api.post(`/api/anuncios/${a.id}/efetivar/${i.contatoId}`),
+                        `${i.usuario.nome} entrou como integrante da banda!`
                       )}
-
-                      <Link
-                        to={`/conversa/${i.contatoId}`}
-                        className="btn-tactil flex min-h-9 items-center justify-center rounded-lg border border-borda px-2 text-[0.8rem] font-bold text-forte no-underline"
-                      >
-                        Conversar
-                      </Link>
-
-                      {i.decisao === 'recusado' ? (
-                        <button
-                          type="button"
-                          onClick={() => decisaoMut.mutate({ contatoId: i.contatoId, decisao: 'pendente', msg: `Candidatura de ${i.usuario.nome} reaberta.` })}
-                          className="btn-tactil min-h-9 rounded-lg bg-alta px-2 text-[0.8rem] font-bold text-texto"
-                        >
-                          Reabrir
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setRecusarAlvo(i)}
-                          className="btn-tactil min-h-9 rounded-lg bg-erro-tint px-2 text-[0.8rem] font-bold text-erro"
-                        >
-                          Recusar
-                        </button>
-                      )}
-                    </div>
-                    {i.decisao === 'aprovado' && (
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setTryoutAlvo({
-                            contatoId: i.contatoId,
-                            instrumentos: insts.length ? insts : (i.usuario.instrumentos.slice(0, 1).length ? i.usuario.instrumentos.slice(0, 1) : ['Outro'])
-                          })}
-                          className="btn-tactil inline-flex min-h-9 items-center justify-center gap-1 rounded-lg bg-marca px-2.5 text-[0.78rem] font-bold text-sobre-marca"
-                        >
-                          <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Agendar tryout</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => executar(
-                            () => api.post(`/api/anuncios/${a.id}/efetivar/${i.contatoId}`),
-                            `${i.usuario.nome} entrou como integrante da banda!`
-                          )}
-                          className="btn-tactil inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-ok bg-ok-tint px-2.5 text-[0.78rem] font-bold text-ok"
-                        >
-                          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Entrar na banda</span>
-                        </button>
-                      </div>
-                    )}
+                    />
                   </li>
                 );
               })}
@@ -393,6 +363,12 @@ export function GerirAnuncioPage() {
               <p className="mt-1 text-[0.84rem] text-suave">Quando alguém se candidatar pelo mural, vai aparecer aqui.</p>
             </div>
           )}
+         </div>
+         {desktop && selecionadoId !== undefined && (
+           <div className="max-h-[calc(100dvh-48px)] overflow-y-auto rounded-2xl border border-borda bg-fundo p-3 lg:sticky lg:top-4">
+             <Conversa key={selecionadoId} id={String(selecionadoId)} embutida />
+           </div>
+         )}
         </section>
       )}
 
@@ -413,9 +389,11 @@ export function GerirAnuncioPage() {
                       className="flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie px-3.5 py-3"
                     >
                       <div className="min-w-0">
-                        <div className={`text-[0.95rem] font-bold text-forte ${v.aberta ? '' : 'line-through opacity-55'}`}>
+                        <div className={`flex items-center gap-1.5 text-[0.95rem] font-bold text-forte ${v.aberta ? '' : 'line-through opacity-55'}`}>
+                          <IconeInstrumento nome={v.instrumento} className="h-4 w-4 flex-none text-marca-texto" />
                           {v.instrumento}
                         </div>
+                        <div className="text-[0.8rem] text-suave">{v.nivel}</div>
                         <div className={`text-[0.8rem] ${v.aberta ? 'text-ok' : 'text-suave'}`}>
                           {v.aberta
                             ? (cands.length ? `Aberta · ${cands.length} candidato${cands.length > 1 ? 's' : ''}` : 'Aberta no mural')
@@ -430,11 +408,13 @@ export function GerirAnuncioPage() {
                           aria-checked={v.aberta}
                           aria-label={`${v.aberta ? 'Fechar' : 'Reabrir'} vaga de ${v.instrumento}`}
                           onClick={() => vagaMut.mutate({ vagaId: v.id, aberta: !v.aberta, instrumento: v.instrumento, eraUltima: abertasCount === 1 })}
-                          className={`btn-tactil flex h-7 w-12 flex-none items-center rounded-full p-1 transition-colors ${
-                            v.aberta ? 'justify-end bg-marca' : 'justify-start bg-alta'
-                          }`}
+                          className="btn-tactil grid h-[44px] w-[56px] flex-none place-items-center"
                         >
-                          <span className="h-5 w-5 rounded-full bg-white shadow" />
+                          <span className={`flex h-7 w-12 items-center rounded-full p-1 transition-colors ${
+                            v.aberta ? 'justify-end bg-marca' : 'justify-start bg-alta'
+                          }`}>
+                            <span className="h-5 w-5 rounded-full bg-white shadow" />
+                          </span>
                         </button>
                       )}
                     </li>
@@ -445,7 +425,7 @@ export function GerirAnuncioPage() {
                 <button
                   type="button"
                   onClick={() => setAbrirNovaVaga(true)}
-                  className="btn-tactil flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-borda text-[0.88rem] font-bold text-marca-texto"
+                  className="btn-tactil flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-dashed border-borda text-[0.88rem] font-bold text-marca-texto"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   <span>Adicionar outra vaga</span>
@@ -471,17 +451,17 @@ export function GerirAnuncioPage() {
               <button
                 type="button"
                 onClick={() => pausaMut.mutate(!a.pausado)}
-                className="btn-tactil flex min-h-11 items-center justify-center gap-2 rounded-xl border border-borda bg-superficie px-4 text-[0.88rem] font-bold text-forte"
+                className="btn-tactil flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-borda bg-superficie px-4 text-[0.88rem] font-bold text-forte"
               >
                 {a.pausado ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
                 <span>{a.pausado ? 'Retomar anúncio no mural' : 'Pausar anúncio inteiro'}</span>
               </button>
               <div className="grid grid-cols-2 gap-2">
-                <Link to={`/anuncio/${a.id}/editar`} className="btn-tactil flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-borda bg-superficie px-3 text-[0.86rem] font-bold text-forte no-underline">
+                <Link to={`/anuncio/${a.id}/editar`} className="btn-tactil flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-borda bg-superficie px-3 text-[0.86rem] font-bold text-forte no-underline">
                   <Pencil className="h-3.5 w-3.5" />
                   <span>Editar textos</span>
                 </Link>
-                <Link to={`/anuncio/${a.id}`} className="btn-tactil flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-borda bg-superficie px-3 text-[0.86rem] font-bold text-forte no-underline">
+                <Link to={`/anuncio/${a.id}`} className="btn-tactil flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-borda bg-superficie px-3 text-[0.86rem] font-bold text-forte no-underline">
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Ver no mural</span>
                 </Link>
@@ -505,7 +485,7 @@ export function GerirAnuncioPage() {
                       setConviteModal({ nome: a.titulo, link });
                     } catch (ex) { avisar(erroDe(ex), true); }
                   }}
-                  className="btn-tactil inline-flex min-h-9 flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
+                  className="btn-tactil inline-flex min-h-[44px] flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
                 >
                   <Link2 className="h-3.5 w-3.5" />
                   <span>Gerar link</span>
@@ -519,7 +499,7 @@ export function GerirAnuncioPage() {
                 <button
                   type="button"
                   onClick={() => setAbrirNovoInt(true)}
-                  className="text-[0.82rem] font-bold text-marca-texto"
+                  className="inline-flex min-h-[44px] items-center px-2 text-[0.82rem] font-bold text-marca-texto"
                 >
                   + Adicionar
                 </button>
@@ -553,7 +533,7 @@ export function GerirAnuncioPage() {
                                   recarregarTudo();
                                 } catch (ex) { avisar(erroDe(ex), true); }
                               }}
-                              className="btn-tactil inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte"
+                              className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte"
                             >
                               <Link2 className="h-3.5 w-3.5" />
                               <span>{i.estado === 'convidado' ? 'Novo link' : 'Convidar por link'}</span>
@@ -563,7 +543,7 @@ export function GerirAnuncioPage() {
                             <button
                               type="button"
                               onClick={() => executar(() => api.post(`/api/anuncios/${a.id}/integrantes/${i.id}/confirmar`), 'Vínculo confirmado.')}
-                              className="btn-tactil min-h-9 rounded-lg bg-marca px-3.5 text-[0.82rem] font-bold text-sobre-marca"
+                              className="btn-tactil min-h-[44px] rounded-lg bg-marca px-3.5 text-[0.82rem] font-bold text-sobre-marca"
                             >
                               Confirmar vínculo
                             </button>
@@ -572,7 +552,7 @@ export function GerirAnuncioPage() {
                             <button
                               type="button"
                               onClick={() => executar(() => api.del(`/api/vinculos/${i.id}`), 'Vínculo desfeito.')}
-                              className="min-h-9 px-2 text-[0.82rem] font-semibold text-suave underline"
+                              className="min-h-[44px] px-2 text-[0.82rem] font-semibold text-suave underline"
                             >
                               {i.estado === 'aceito' ? 'Recusar' : 'Desfazer vínculo'}
                             </button>
@@ -580,7 +560,7 @@ export function GerirAnuncioPage() {
                           <button
                             type="button"
                             onClick={() => executar(() => api.del(`/api/anuncios/${a.id}/integrantes/${i.id}`), 'Integrante removido.')}
-                            className="min-h-9 px-2 text-[0.82rem] font-semibold text-erro"
+                            className="min-h-[44px] px-2 text-[0.82rem] font-semibold text-erro"
                           >
                             Remover
                           </button>
@@ -602,6 +582,9 @@ export function GerirAnuncioPage() {
       {/* Folha: Adicionar nova vaga por toque */}
       {abrirNovaVaga && (
         <Folha titulo="Adicionar vaga" compacta aoFechar={() => setAbrirNovaVaga(false)}>
+          <div className="mb-3">
+            <SeletorNivel rotulo="Nível da vaga" daVaga valor={nivelNovaVaga} aoMudar={n => setNivelNovaVaga(n as NivelVaga)} />
+          </div>
           <div className="grid grid-cols-2 gap-2">
             {INSTRUMENTOS.map(inst => (
               <button
@@ -609,9 +592,9 @@ export function GerirAnuncioPage() {
                 type="button"
                 onClick={() => {
                   setAbrirNovaVaga(false);
-                  executar(() => api.post(`/api/anuncios/${a.id}/vagas`, { instrumento: inst }), `Vaga de ${inst} adicionada.`);
+                  executar(() => api.post(`/api/anuncios/${a.id}/vagas`, { instrumento: inst, nivel: nivelNovaVaga }), `Vaga de ${inst} adicionada.`);
                 }}
-                className="btn-tactil min-h-11 rounded-xl border border-borda bg-alta px-3 text-[0.88rem] font-semibold text-forte"
+                className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-alta px-3 text-[0.88rem] font-semibold text-forte"
               >
                 + {inst}
               </button>
@@ -640,7 +623,7 @@ export function GerirAnuncioPage() {
               <select
                 value={novoIntInst}
                 onChange={e => setNovoIntInst(e.target.value)}
-                className="min-h-11 rounded-xl border border-borda bg-fundo px-3 text-forte"
+                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-forte"
               >
                 <option value="">Escolha</option>
                 {INSTRUMENTOS.map(i => <option key={i} value={i}>{i}</option>)}
@@ -654,10 +637,10 @@ export function GerirAnuncioPage() {
                 maxLength={40}
                 value={novoIntNome}
                 onChange={e => setNovoIntNome(e.target.value)}
-                className="min-h-11 rounded-xl border border-borda bg-fundo px-3 text-forte"
+                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-forte"
               />
             </label>
-            <button type="submit" className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca">
+            <button type="submit" className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca">
               Adicionar à formação
             </button>
           </form>
@@ -675,13 +658,13 @@ export function GerirAnuncioPage() {
               value={conviteModal.link}
               aria-label="Link do convite"
               onFocus={e => e.currentTarget.select()}
-              className="min-h-11 w-full rounded-xl border border-borda bg-fundo px-3 text-[0.85rem] text-forte"
+              className="min-h-[44px] w-full rounded-xl border border-borda bg-fundo px-3 text-[0.85rem] text-forte"
             />
             {typeof navigator.share === 'function' && (
               <button
                 type="button"
                 onClick={() => navigator.share({ title: 'Convite', url: conviteModal.link }).catch(() => {})}
-                className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca"
+                className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca"
               >
                 Compartilhar
               </button>
@@ -692,7 +675,7 @@ export function GerirAnuncioPage() {
                 try { await navigator.clipboard.writeText(conviteModal.link); avisar('Link copiado.'); }
                 catch { avisar('Selecione e copie o link.'); }
               }}
-              className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
+              className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
             >
               Copiar link
             </button>
@@ -722,6 +705,65 @@ export function GerirAnuncioPage() {
         bandaIdInicial={a.id}
         candidatoPreSelecionado={tryoutAlvo || undefined}
       />
+    </div>
+  );
+}
+
+// Triagem: uma ação principal por estado da Candidatura (Aprovar → Agendar tryout → Efetivar); o resto vai para o menu.
+function AcoesCandidato({ candidato: i, desktop, aprovar, desfazer, reabrir, recusar, agendarTryout, efetivar }: {
+  candidato: CandidatoResumo;
+  desktop: boolean;
+  aprovar: () => void;
+  desfazer: () => void;
+  reabrir: () => void;
+  recusar: () => void;
+  agendarTryout: () => void;
+  efetivar: () => void;
+}) {
+  const nome = i.usuario.nome;
+  const principal = 'btn-tactil inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-lg bg-marca px-3 text-[1rem] font-bold text-sobre-marca';
+  const conversar = { rotulo: 'Conversar', para: desktop ? `?candidato=${i.contatoId}` : `/conversa/${i.contatoId}` };
+
+  let botao: ReactNode;
+  let itens: ItemMenu[];
+  if (i.decisao === 'recusado') {
+    botao = <button type="button" onClick={reabrir} className={principal}>Reabrir candidatura</button>;
+    itens = [conversar];
+  } else if (i.decisao === 'pendente') {
+    botao = <button type="button" onClick={aprovar} className={principal}>Aprovar {nome}</button>;
+    itens = [conversar, { rotulo: 'Recusar', aoEscolher: recusar, perigo: true }];
+  } else if (!i.comTryout) {
+    botao = (
+      <button type="button" onClick={agendarTryout} className={principal}>
+        <CalendarDays className="h-4 w-4" aria-hidden="true" />
+        <span>Agendar tryout</span>
+      </button>
+    );
+    itens = [
+      conversar,
+      { rotulo: `Efetivar ${nome} sem tryout`, aoEscolher: efetivar },
+      { rotulo: 'Desfazer aprovação', aoEscolher: desfazer },
+      { rotulo: 'Recusar', aoEscolher: recusar, perigo: true }
+    ];
+  } else {
+    botao = (
+      <button type="button" onClick={efetivar} className={principal}>
+        <UserPlus className="h-4 w-4" aria-hidden="true" />
+        <span>Efetivar {nome}</span>
+      </button>
+    );
+    itens = [
+      conversar,
+      { rotulo: 'Agendar outro tryout', aoEscolher: agendarTryout },
+      { rotulo: 'Desfazer aprovação', aoEscolher: desfazer },
+      { rotulo: 'Recusar', aoEscolher: recusar, perigo: true }
+    ];
+  }
+
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-start gap-2">
+      {botao}
+      <MenuAcoes rotulo={`Mais ações de ${nome}`} itens={itens} />
     </div>
   );
 }

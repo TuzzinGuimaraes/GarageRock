@@ -5,7 +5,12 @@ import {
   ESTILOS,
   TIPOS_REFERENCIA,
   MOTIVOS_DENUNCIA,
-  DECISOES_CANDIDATURA
+  DECISOES_CANDIDATURA,
+  INTENCOES,
+  REGIOES,
+  NIVEIS,
+  NIVEIS_VAGA,
+  NIVEL_QUALQUER
 } from './catalogo.js';
 
 const limpar = (s: string) => s.trim().replace(/\r\n/g, '\n');
@@ -113,6 +118,31 @@ export const editarPerfilSchema = z.object({
   referencias: referenciasSchema
 });
 
+export const intencaoSchema = z.object({
+  intencao: z.enum(INTENCOES, { errorMap: () => ({ message: 'Escolha o que você veio fazer.' }) })
+});
+
+export const regiaoSchema = z.enum(REGIOES, { errorMap: () => ({ message: 'Região: escolha uma opção da lista.' }) });
+export const nivelSchema = z.enum(NIVEIS, { errorMap: () => ({ message: 'Nível: escolha uma opção da lista.' }) });
+export const nivelVagaSchema = z.enum(NIVEIS_VAGA, { errorMap: () => ({ message: 'Nível da vaga: escolha uma opção da lista.' }) });
+
+// Região e Nível da pessoa; vazio (null) apaga, e o que não vier fica como está.
+export const localizacaoSchema = z.object({
+  regiao: regiaoSchema.nullish(),
+  nivel: nivelSchema.nullish()
+});
+
+// Vaga: só o instrumento (Qualquer nível) ou instrumento com Nível.
+export const vagaNovaSchema = z.union([
+  instrumentoSchema.transform(instrumento => ({ instrumento, nivel: NIVEL_QUALQUER as (typeof NIVEIS_VAGA)[number] })),
+  z.object({ instrumento: instrumentoSchema, nivel: nivelVagaSchema.optional().default(NIVEL_QUALQUER) })
+]);
+
+export const adicionarVagaSchema = z.object({
+  instrumento: instrumentoSchema,
+  nivel: nivelVagaSchema.optional().default(NIVEL_QUALQUER)
+});
+
 export const integranteSchema = z.object({
   instrumento: instrumentoSchema,
   nome: campoTexto('Nome do integrante', { min: 1, max: 40 })
@@ -124,6 +154,7 @@ const camposAnuncio = {
   descricao: campoTexto('O que querem tocar', { min: 10, max: 1000 }),
   objetivo: campoTexto('Objetivo', { min: 2, max: 120 }),
   frequencia: campoTexto('Frequência pretendida', { min: 2, max: 60 }),
+  regiao: regiaoSchema.nullish(),
   horarios: campoTexto('Horários', { max: 120 }).optional().default('').transform(v => v || 'A combinar'),
   referencias: referenciasSchema
 };
@@ -132,7 +163,7 @@ export const publicarAnuncioSchema = z.object({
   ...camposAnuncio,
   fechada: z.boolean().optional().default(false),
   formacaoAberta: z.boolean().optional().default(false),
-  vagas: z.array(instrumentoSchema, { invalid_type_error: 'Vagas: valor inválido.' }).max(10, 'No máximo 10 vagas.').optional(),
+  vagas: z.array(vagaNovaSchema, { invalid_type_error: 'Vagas: valor inválido.' }).max(10, 'No máximo 10 vagas.').optional(),
   formacao: z.array(integranteSchema, { invalid_type_error: 'Formação: valor inválido.' }).max(15, 'Formação: no máximo 15 integrantes.').optional().default([])
 }).superRefine((d, ctx) => {
   if (!d.fechada && !d.formacaoAberta) {

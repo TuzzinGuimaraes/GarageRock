@@ -43,7 +43,7 @@ export function Folha({ titulo, compacta = false, aoFechar, children }: FolhaPro
               type="button"
               aria-label="Fechar"
               onClick={aoFechar}
-              className="btn-tactil grid h-9 w-9 flex-none place-items-center rounded-full bg-alta text-texto"
+              className="btn-tactil grid h-[44px] w-[44px] flex-none place-items-center rounded-full bg-alta text-texto"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -76,7 +76,7 @@ export function FolhaConfirmar({
           type="button"
           disabled={carregando}
           onClick={aoConfirmar}
-          className={`btn-tactil min-h-11 rounded-xl px-4 font-bold disabled:opacity-50 ${
+          className={`btn-tactil min-h-[44px] rounded-xl px-4 font-bold disabled:opacity-50 ${
             perigo ? 'bg-erro-tint text-erro border border-erro/40' : 'bg-marca text-sobre-marca'
           }`}
         >
@@ -85,7 +85,7 @@ export function FolhaConfirmar({
         <button
           type="button"
           onClick={aoCancelar}
-          className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
+          className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
         >
           Cancelar
         </button>
@@ -127,16 +127,16 @@ export function FolhaPedirTexto({
             maxLength={max}
             required
             autoFocus
-            className="min-h-11 w-full rounded-xl border border-borda bg-fundo px-3 py-2 text-forte"
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-fundo px-3 py-2 text-forte"
           />
         </label>
-        <button type="submit" className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca">
+        <button type="submit" className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca">
           {textoConfirmar}
         </button>
         <button
           type="button"
           onClick={aoCancelar}
-          className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
+          className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
         >
           Cancelar
         </button>

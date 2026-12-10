@@ -117,6 +117,8 @@ test('tryout com candidato aprovado aparece em Avisos e Conversa, confirma prese
 
   // Aprova candidato e agenda tryout testando 2 instrumentos
   await bandaDono.post(`/api/conversas/${contatoId}/decisao`, { decisao: 'aprovado' });
+  const semTryout = (await bandaDono.get(`/api/anuncios/${anuncioId}/interessados`)).dados.find((i: any) => i.contatoId === contatoId);
+  assert.equal(semTryout.comTryout, false);
   const tryout = await bandaDono.post('/api/ensaios', {
     anuncioId,
     titulo: 'Tryout de Baixo e Teclado',
@@ -127,6 +129,8 @@ test('tryout com candidato aprovado aparece em Avisos e Conversa, confirma prese
   });
   assert.equal(tryout.status, 201);
   const ensaioId = tryout.dados.id;
+  const comTryout = (await bandaDono.get(`/api/anuncios/${anuncioId}/interessados`)).dados.find((i: any) => i.contatoId === contatoId);
+  assert.equal(comTryout.comTryout, true);
 
   // Candidato vê convite em Avisos (com objeto ensaio) e cartão na Conversa
   const avisosCand = await cand.get('/api/avisos');
@@ -155,6 +159,8 @@ test('tryout com candidato aprovado aparece em Avisos e Conversa, confirma prese
   // Cancelamento remove da lista ativa
   const canc = await bandaDono.del(`/api/ensaios/${ensaioId}`);
   assert.equal(canc.status, 200);
+  const aposCancelar = (await bandaDono.get(`/api/anuncios/${anuncioId}/interessados`)).dados.find((i: any) => i.contatoId === contatoId);
+  assert.equal(aposCancelar?.comTryout ?? false, false);
   const listaAposCanc = await bandaDono.get('/api/ensaios');
   assert.equal(listaAposCanc.dados.some((e: any) => e.id === ensaioId), false);
 });

@@ -23,7 +23,7 @@ function aplicarNoDom(efetivo: TemaEfetivo) {
   root.classList.toggle('escuro', efetivo === 'escuro');
   root.classList.toggle('claro', efetivo === 'claro');
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', efetivo === 'escuro' ? '#0A0A0E' : '#FFFFFF');
+  if (meta) meta.setAttribute('content', efetivo === 'escuro' ? '#121115' : '#FAF6EF');
 }
 
 interface TemaContextValue {

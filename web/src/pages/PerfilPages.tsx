@@ -12,6 +12,8 @@ import { useAppUi } from '../lib/toast.tsx';
 import { prepararFoto } from '../lib/formato.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
+import { SeletorIntencao } from '../components/SeletorIntencao.tsx';
+import { SeletorLocalizacao } from '../components/SeletorLocalizacao.tsx';
 import { SeletorTema } from '../components/SeletorTema.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia } from '../components/FolhaDenuncia.tsx';
@@ -66,6 +68,10 @@ export function MeuPerfilPage() {
   return (
     <div className="grid gap-4 pt-4">
       <CorpoPerfil p={p} />
+
+      <SeletorIntencao />
+
+      <SeletorLocalizacao />
 
       <SeletorTema />
 
@@ -134,7 +140,7 @@ export function VerPerfilPage() {
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte"
+          className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span>Voltar</span>
@@ -149,7 +155,7 @@ export function VerPerfilPage() {
             <strong className="text-forte">{c.anuncio.titulo}</strong>
             <SeloCandidatura estado={c.estadoCandidatura} />
           </div>
-          <Link to={`/conversa/${c.id}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl bg-marca px-4 font-bold text-sobre-marca no-underline">
+          <Link to={`/conversa/${c.id}`} className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl bg-marca px-4 font-bold text-sobre-marca no-underline">
             Abrir conversa
           </Link>
         </div>
@@ -167,7 +173,7 @@ export function VerPerfilPage() {
                 qc.invalidateQueries({ queryKey: qk.bloqueios });
               } catch (ex) { avisar(erroDe(ex), true); }
             }}
-            className="btn-tactil min-h-10 rounded-xl border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte"
+            className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte"
           >
             Desbloquear
           </button>
@@ -175,7 +181,7 @@ export function VerPerfilPage() {
           <button
             type="button"
             onClick={() => setConfirmarBloq(true)}
-            className="btn-tactil min-h-10 rounded-xl bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
+            className="btn-tactil min-h-[44px] rounded-xl bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
           >
             Bloquear
           </button>
@@ -183,7 +189,7 @@ export function VerPerfilPage() {
         <button
           type="button"
           onClick={() => setDenunciarAberto(true)}
-          className="min-h-10 px-2 text-[0.84rem] font-semibold text-suave underline"
+          className="min-h-[44px] px-2 text-[0.84rem] font-semibold text-suave underline"
         >
           Denunciar perfil
         </button>
@@ -253,7 +259,7 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
   return (
     <div className="grid gap-4 pb-6">
       <div className="pt-2">
-        <Link to="/perfil" className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+        <Link to="/perfil" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span>Meu perfil</span>
         </Link>
@@ -292,7 +298,7 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
           <div className="flex items-center gap-3.5">
             <Avatar pessoa={{ ...p, temFoto }} tamanho="grande" srcOverride={previaSrc} />
             <div className="grid gap-2">
-              <label className="btn-tactil inline-flex min-h-9 cursor-pointer items-center justify-center rounded-lg border border-borda bg-fundo px-3 text-[0.84rem] font-bold text-forte">
+              <label className="btn-tactil inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg border border-borda bg-fundo px-3 text-[0.84rem] font-bold text-forte">
                 <span>Escolher foto</span>
                 <input
                   type="file"
@@ -344,7 +350,7 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
             required
             value={nome}
             onChange={e => setNome(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte"
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte"
           />
         </label>
 
@@ -356,7 +362,7 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
               return (
                 <label key={i} className="marcador relative cursor-pointer">
                   <input type="checkbox" checked={marcado} onChange={() => toggleInst(i)} className="sr-only" />
-                  <span className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-[0.86rem] font-semibold ${
+                  <span className={`inline-flex min-h-[44px] items-center rounded-lg border px-3 text-[0.86rem] font-semibold ${
                     marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                   }`}>
                     {marcado ? '✓ ' : ''}{i}
@@ -399,27 +405,27 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
                     aria-label="Tipo do link"
                     value={r.tipo}
                     onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, tipo: e.target.value as 'referencia' | 'gravacao' } : x))}
-                    className="min-h-10 flex-1 rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte"
+                    className="min-h-[44px] flex-1 rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte"
                   >
                     <option value="referencia">Referência musical</option>
                     <option value="gravacao">Gravação própria</option>
                   </select>
-                  <button type="button" aria-label="Remover link" onClick={() => setReferencias(prev => prev.filter((_, i) => i !== idx))} className="grid h-9 w-9 place-items-center text-erro">
+                  <button type="button" aria-label="Remover link" onClick={() => setReferencias(prev => prev.filter((_, i) => i !== idx))} className="grid h-[44px] w-[44px] place-items-center text-erro">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
                 <input type="url" placeholder="https://…" aria-label="Link" value={r.url}
                   onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, url: e.target.value } : x))}
-                  className="min-h-10 rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte" />
+                  className="min-h-[44px] rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte" />
                 <input type="text" placeholder="Descrição (opcional)" maxLength={80} aria-label="Descrição do link" value={r.titulo}
                   onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, titulo: e.target.value } : x))}
-                  className="min-h-10 rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte" />
+                  className="min-h-[44px] rounded-lg border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte" />
               </li>
             ))}
           </ul>
           {referencias.length < 5 && (
             <button type="button" onClick={() => setReferencias(prev => [...prev, { tipo: 'gravacao', url: '', titulo: '' }])}
-              className="btn-tactil min-h-10 rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto">
+              className="btn-tactil min-h-[44px] rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto">
               + Adicionar link
             </button>
           )}
@@ -430,7 +436,7 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
         <button type="submit" disabled={salvando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
           Salvar perfil
         </button>
-        <Link to="/perfil" className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte no-underline">
+        <Link to="/perfil" className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte no-underline">
           Cancelar
         </Link>
       </form>

@@ -202,6 +202,8 @@ export function criarApp({
     await perfis.editar(s, c.get('corpo'));
     return c.json(await perfis.meu(s));
   });
+  app.put('/api/perfil/intencao', async c => c.json(await perfis.definirIntencao(exigirSessao(c), c.get('corpo'))));
+  app.put('/api/perfil/localizacao', async c => c.json(await perfis.definirLocalizacao(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/foto', async c => {
     await perfis.definirFoto(exigirSessao(c), c.get('corpo').foto);
     return c.json({ ok: true });
@@ -223,7 +225,9 @@ export function criarApp({
   // ---------------- anúncios, vagas e formação ----------------
   app.get('/api/anuncios', async c => c.json(await anuncios.buscar({
     instrumento: c.req.query('instrumento'),
-    estilo: c.req.query('estilo')
+    estilo: c.req.query('estilo'),
+    regiao: c.req.query('regiao'),
+    regiaoDeQuemVe: sessaoOuNula(c)?.usuario.regiao
   })));
   app.post('/api/anuncios', async c => c.json(await anuncios.publicar(exigirSessao(c), c.get('corpo'))));
   app.get('/api/anuncios/:id', async c => {
@@ -238,7 +242,7 @@ export function criarApp({
   });
   app.get('/api/meus-anuncios', async c => c.json(await anuncios.meus(exigirSessao(c))));
   app.post('/api/anuncios/:id/vagas', async c => {
-    await anuncios.adicionarVaga(exigirSessao(c), c.req.param('id'), c.get('corpo').instrumento);
+    await anuncios.adicionarVaga(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
   });
   app.patch('/api/anuncios/:id/vagas/:vaga', async c => {

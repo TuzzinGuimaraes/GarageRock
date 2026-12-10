@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calendar, Check, ChevronLeft, Clock, ExternalLink, Flag, Plus, Target } from 'lucide-react';
+import { Calendar, Check, ChevronLeft, Clock, ExternalLink, Flag, MapPin, Plus, Target } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
 import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -10,6 +10,8 @@ import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { juntar } from '../lib/formato.ts';
 import { tempoRelativo } from '@shared/tempo';
+import { Capa } from '../components/Capa.tsx';
+import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
@@ -110,7 +112,7 @@ export function AnuncioPage() {
   return (
     <div className="grid gap-4 pb-4">
       <div className="flex items-center justify-between pt-2">
-        <Link to="/" className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+        <Link to="/" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span>Mural</span>
         </Link>
@@ -119,7 +121,9 @@ export function AnuncioPage() {
 
       <article className="grid gap-5">
         {/* Hero da banda */}
-        <section className="hero-banda grid gap-2.5 rounded-2xl border border-borda p-4">
+        <section className="hero-banda flex items-start gap-4 rounded-2xl border border-borda p-4">
+          <Capa nome={a.titulo} estilos={a.estilos} tamanho="grande" />
+          <div className="grid min-w-0 flex-1 gap-2.5">
           <div className="flex flex-wrap gap-1.5">
             {a.estilos.map(est => (
               <span key={est} className="rounded-md bg-alta px-2 py-0.5 text-[0.76rem] font-semibold text-texto">
@@ -135,7 +139,7 @@ export function AnuncioPage() {
           {usuario ? (
             <Link
               to={`/perfil/${a.autor.id}`}
-              className="btn-tactil flex w-fit items-center gap-2 pt-0.5 text-[0.84rem] text-suave no-underline"
+              className="btn-tactil flex min-h-[44px] w-fit items-center gap-2 text-[0.84rem] text-suave no-underline"
             >
               <Avatar pessoa={a.autor} tamanho="mini" />
               <span>
@@ -153,7 +157,15 @@ export function AnuncioPage() {
               </span>
             </div>
           )}
+          </div>
         </section>
+
+        {a.regiao && (
+          <p className="flex items-center gap-1.5 text-[0.9rem] font-semibold text-forte">
+            <MapPin className="h-4 w-4 flex-none text-marca-texto" aria-hidden="true" />
+            <span>Região: {a.regiao}</span>
+          </p>
+        )}
 
         {/* 1. Vagas abertas (clicáveis!) */}
         <section className="grid gap-2">
@@ -194,7 +206,10 @@ export function AnuncioPage() {
                       }`}
                     >
                       <span className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[0.94rem] font-bold text-forte">{v.instrumento}</span>
+                        <span className="flex min-w-0 items-center gap-1.5 text-[0.94rem] font-bold text-forte">
+                          <IconeInstrumento nome={v.instrumento} className="h-4 w-4 flex-none text-marca-texto" />
+                          <span className="truncate">{v.instrumento}</span>
+                        </span>
                         <span
                           aria-hidden="true"
                           className={`grid h-5 w-5 flex-none place-items-center rounded-full text-[0.72rem] font-bold ${
@@ -208,6 +223,7 @@ export function AnuncioPage() {
                           {enviada || marcada ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
                         </span>
                       </span>
+                      <span className="text-[0.8rem] font-semibold text-texto">{v.nivel}</span>
                       <span className={`text-[0.76rem] font-medium ${
                         enviada ? 'text-ok' : marcada ? 'text-marca-texto' : 'text-suave'
                       }`}>
@@ -303,7 +319,7 @@ export function AnuncioPage() {
           <button
             type="button"
             onClick={() => setDenunciarAberto(true)}
-            className="inline-flex min-h-10 w-fit items-center gap-1.5 text-[0.84rem] font-semibold text-suave hover:text-erro"
+            className="inline-flex min-h-[44px] w-fit items-center gap-1.5 text-[0.84rem] font-semibold text-suave hover:text-erro"
           >
             <Flag className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Denunciar anúncio</span>
@@ -316,7 +332,7 @@ export function AnuncioPage() {
         {a.souAutor ? (
           <Link
             to={`/meus-anuncios/${a.id}`}
-            className="btn-tactil flex min-h-11 items-center justify-center rounded-xl bg-marca px-4 font-bold text-sobre-marca no-underline"
+            className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl bg-marca px-4 font-bold text-sobre-marca no-underline"
           >
             Gerenciar meu anúncio
           </Link>
@@ -327,7 +343,7 @@ export function AnuncioPage() {
               {contato && <SeloCandidatura estado={contato.estadoCandidatura} />}
             </div>
             {contato && (
-              <Link to={`/conversa/${contato.id}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
+              <Link to={`/conversa/${contato.id}`} className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
                 Abrir conversa
               </Link>
             )}
@@ -338,7 +354,7 @@ export function AnuncioPage() {
               <SeloCandidatura estado="recusado" />
               <span className="text-[0.84rem] text-suave">A banda seguiu com outro perfil desta vez.</span>
             </div>
-            <Link to={`/conversa/${contato.id}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
+            <Link to={`/conversa/${contato.id}`} className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
               Ver conversa
             </Link>
           </>
@@ -348,7 +364,7 @@ export function AnuncioPage() {
               <SeloCandidatura estado="encerrado" />
               <span className="text-[0.84rem] text-suave">Este contato foi encerrado.</span>
             </div>
-            <Link to={`/conversa/${contato.id}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
+            <Link to={`/conversa/${contato.id}`} className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
               Abrir conversa
             </Link>
           </>
@@ -376,7 +392,7 @@ export function AnuncioPage() {
               <button
                 type="button"
                 onClick={abrirCandidatura}
-                className="btn-tactil flex min-h-11 flex-col items-center justify-center rounded-xl bg-marca px-4 py-2 font-bold text-sobre-marca"
+                className="btn-tactil flex min-h-[44px] flex-col items-center justify-center rounded-xl bg-marca px-4 py-2 font-bold text-sobre-marca"
               >
                 <span>
                   {ativos.length
@@ -394,14 +410,14 @@ export function AnuncioPage() {
 
             {contato && (
               <div className="flex items-center gap-2">
-                <Link to={`/conversa/${contato.id}`} className="btn-tactil flex min-h-11 flex-1 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
+                <Link to={`/conversa/${contato.id}`} className="btn-tactil flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
                   {ativos.length ? 'Abrir conversa' : 'Ver conversa'}
                 </Link>
                 {ativos.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setConfirmarRetirar(true)}
-                    className="btn-tactil min-h-11 rounded-xl px-3 text-[0.84rem] font-semibold text-erro"
+                    className="btn-tactil min-h-[44px] rounded-xl px-3 text-[0.84rem] font-semibold text-erro"
                   >
                     Retirar
                   </button>
@@ -527,7 +543,7 @@ function FolhaCandidatura({
                     onChange={() => toggleVaga(v.id)}
                     className="h-5 w-5 flex-none accent-marca"
                   />
-                  <span>{v.instrumento}{ja ? ' · já enviada' : ''}</span>
+                  <span>{v.instrumento} · {v.nivel}{ja ? ' · já enviada' : ''}</span>
                 </label>
               );
             })}
@@ -548,7 +564,7 @@ function FolhaCandidatura({
                       onChange={() => toggleInst(inst)}
                       className="sr-only"
                     />
-                    <span className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-[0.85rem] font-semibold ${
+                    <span className={`inline-flex min-h-[44px] items-center rounded-lg border px-3 text-[0.85rem] font-semibold ${
                       marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-alta text-forte'
                     }`}>
                       {marcado ? '✓ ' : ''}{inst}
@@ -578,14 +594,14 @@ function FolhaCandidatura({
         <button
           type="submit"
           disabled={!podeEnviar || enviando}
-          className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-45"
+          className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-45"
         >
           Enviar candidatura
         </button>
         <button
           type="button"
           onClick={aoFechar}
-          className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
+          className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
         >
           Cancelar
         </button>

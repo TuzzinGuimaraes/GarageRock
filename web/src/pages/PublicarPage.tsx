@@ -1,20 +1,29 @@
 // Publicar anúncio em Wizard guiado de 3 passos (Fluxo A) e Editar anúncio enxuto, com Zod compartilhado.
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, ChevronLeft, Plus, Trash2 } from 'lucide-react';
-import { ESTILOS, INSTRUMENTOS } from '@shared/catalogo';
+import { ESTILOS, INSTRUMENTOS, NIVEIS_VAGA, NIVEL_QUALQUER, type NivelVaga, type Regiao } from '@shared/catalogo';
 import { editarAnuncioSchema, publicarAnuncioSchema } from '@shared/schemas';
 import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
+import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
+import { CriarBandaFechada } from './CriarBandaFechadaPage.tsx';
 
 const FREQUENCIAS_RAPIDAS = ['Semanal', 'Quinzenal', 'Fins de semana', 'A combinar'];
 const OBJETIVOS_RAPIDOS = ['Tocar por diversão', 'Shows em bares', 'Projeto autoral', 'Cover / Tributo'];
 
+// `?modo=fechada` é o caminho de quem veio "organizar a minha" (ticket 10); sem ele, o wizard completo com Vagas.
 export function PublicarPage() {
+  const [params] = useSearchParams();
+  return params.get('modo') === 'fechada' ? <CriarBandaFechada /> : <PublicarVagas />;
+}
+
+function PublicarVagas() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { usuario } = useSessao();
@@ -26,7 +35,8 @@ export function PublicarPage() {
   const [estilos, setEstilos] = useState<string[]>([]);
   const [fechada, setFechada] = useState(false);
   const [formacaoAberta, setFormacaoAberta] = useState(false);
-  const [vagas, setVagas] = useState<string[]>([]);
+  const [regiao, setRegiao] = useState<Regiao | ''>(usuario?.regiao ?? '');
+  const [vagas, setVagas] = useState<{ instrumento: string; nivel: NivelVaga }[]>([]);
   const [mostrarFormacao, setMostrarFormacao] = useState(false);
   const [formacao, setFormacao] = useState<{ instrumento: string; nome: string }[]>([]);
   const [frequencia, setFrequencia] = useState('Semanal');
@@ -48,10 +58,14 @@ export function PublicarPage() {
 
   const toggleVaga = (inst: string) => {
     setVagas(prev => {
-      if (prev.includes(inst)) return prev.filter(x => x !== inst);
+      if (prev.some(v => v.instrumento === inst)) return prev.filter(x => x.instrumento !== inst);
       if (prev.length >= 10) { avisar('Máximo de 10 vagas.'); return prev; }
-      return [...prev, inst];
+      return [...prev, { instrumento: inst, nivel: NIVEL_QUALQUER }];
     });
+  };
+
+  const mudarNivelDaVaga = (inst: string, nivel: NivelVaga) => {
+    setVagas(prev => prev.map(v => v.instrumento === inst ? { ...v, nivel } : v));
   };
 
   const avancar = () => {
@@ -64,6 +78,11 @@ export function PublicarPage() {
       }
       if (estilos.length === 0) {
         setErro('Escolha ao menos um estilo musical.');
+        requestAnimationFrame(() => erroRef.current?.focus());
+        return;
+      }
+      if (!regiao) {
+        setErro('Escolha a Região onde a banda ensaia.');
         requestAnimationFrame(() => erroRef.current?.focus());
         return;
       }
@@ -90,6 +109,7 @@ export function PublicarPage() {
     const corpo = {
       titulo,
       estilos,
+      regiao: regiao || null,
       fechada,
       formacaoAberta: fechada ? false : formacaoAberta,
       vagas: (fechada || formacaoAberta) ? [] : vagas,
@@ -137,13 +157,13 @@ export function PublicarPage() {
             <button
               type="button"
               onClick={() => { setErro(''); setPasso(p => (p === 3 ? 2 : 1)); }}
-              className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte"
+              className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               <span>Voltar</span>
             </button>
           ) : (
-            <Link to="/meus-anuncios" className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+            <Link to="/meus-anuncios" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               <span>Cancelar</span>
             </Link>
@@ -157,11 +177,14 @@ export function PublicarPage() {
           ))}
         </div>
 
-        <div className="pt-1">
-          <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold leading-tight text-forte">
-            {passo}. {titulosPasso[passo - 1]}
-          </h1>
-          <p className="mt-0.5 text-[0.86rem] text-suave">{subtitulosPasso[passo - 1]}</p>
+        <div className="flex items-end gap-3 pt-1">
+          <span aria-hidden="true" className="numero-passo">{passo}</span>
+          <div className="min-w-0">
+            <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold leading-tight text-forte">
+              {titulosPasso[passo - 1]}
+            </h1>
+            <p className="mt-0.5 text-[0.86rem] text-suave">{subtitulosPasso[passo - 1]}</p>
+          </div>
         </div>
       </div>
 
@@ -183,7 +206,7 @@ export function PublicarPage() {
             <button
               type="button"
               onClick={() => setTitulo('Ainda sem nome')}
-              className="btn-tactil w-fit rounded-lg border border-borda bg-alta px-3 py-1.5 text-[0.82rem] font-semibold text-texto"
+              className="btn-tactil inline-flex min-h-[44px] w-fit items-center rounded-lg border border-borda bg-alta px-3 text-[0.82rem] font-semibold text-texto"
             >
               Usar “Ainda sem nome”
             </button>
@@ -200,7 +223,7 @@ export function PublicarPage() {
                 return (
                   <label key={est} className="marcador relative cursor-pointer">
                     <input type="checkbox" checked={marcado} onChange={() => toggleEstilo(est)} className="sr-only" />
-                    <span className={`btn-tactil inline-flex min-h-10 items-center rounded-xl border px-3.5 text-[0.88rem] font-semibold ${
+                    <span className={`btn-tactil inline-flex min-h-[44px] items-center rounded-xl border px-3.5 text-[0.88rem] font-semibold ${
                       marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                     }`}>
                       {marcado ? '✓ ' : ''}{est}
@@ -210,6 +233,8 @@ export function PublicarPage() {
               })}
             </div>
           </fieldset>
+
+          <SeletorRegiao rotulo="Região da banda" valor={regiao} aoMudar={setRegiao} vazio="Escolha a Região" ajuda="Onde vocês ensaiam. Aparece no anúncio e ajuda quem é da mesma Região a achar vocês." />
         </div>
       )}
 
@@ -265,14 +290,14 @@ export function PublicarPage() {
               </legend>
               <div className="grid grid-cols-2 gap-2">
                 {INSTRUMENTOS.map(inst => {
-                  const marcado = vagas.includes(inst);
+                  const marcado = vagas.some(v => v.instrumento === inst);
                   return (
                     <button
                       key={inst}
                       type="button"
                       aria-pressed={marcado}
                       onClick={() => toggleVaga(inst)}
-                      className={`btn-tactil flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[0.88rem] font-semibold ${
+                      className={`btn-tactil flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[0.88rem] font-semibold ${
                         marcado ? 'border-marca bg-marca-tint text-forte' : 'border-borda bg-superficie text-texto'
                       }`}
                     >
@@ -286,6 +311,23 @@ export function PublicarPage() {
                   );
                 })}
               </div>
+              {vagas.length > 0 && (
+                <ul aria-label="Nível de cada vaga" className="grid gap-2 pt-2">
+                  {vagas.map(v => (
+                    <li key={v.instrumento} className="flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie px-3 py-1.5">
+                      <span className="text-[0.88rem] font-semibold text-forte">{v.instrumento}</span>
+                      <select
+                        aria-label={`Nível da vaga de ${v.instrumento}`}
+                        value={v.nivel}
+                        onChange={e => mudarNivelDaVaga(v.instrumento, e.target.value as NivelVaga)}
+                        className="min-h-[44px] rounded-xl border border-borda bg-fundo px-2.5 text-[0.88rem] text-forte"
+                      >
+                        {NIVEIS_VAGA.map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </fieldset>
           ) : (
             <p className="rounded-xl border border-borda bg-superficie p-3.5 text-[0.88rem] text-suave">
@@ -317,7 +359,7 @@ export function PublicarPage() {
                           aria-label="Instrumento do integrante"
                           value={f.instrumento}
                           onChange={e => setFormacao(prev => prev.map((x, i) => i === idx ? { ...x, instrumento: e.target.value } : x))}
-                          className="min-h-11 rounded-xl border border-borda bg-fundo px-2.5 text-[0.88rem] text-forte"
+                          className="min-h-[44px] rounded-xl border border-borda bg-fundo px-2.5 text-[0.88rem] text-forte"
                         >
                           <option value="">Instrumento</option>
                           {INSTRUMENTOS.map(inst => <option key={inst} value={inst}>{inst}</option>)}
@@ -329,14 +371,14 @@ export function PublicarPage() {
                           aria-label="Nome do integrante"
                           value={f.nome}
                           onChange={e => setFormacao(prev => prev.map((x, i) => i === idx ? { ...x, nome: e.target.value } : x))}
-                          className="min-h-11 rounded-xl border border-borda bg-fundo px-2.5 text-[0.88rem] text-forte"
+                          className="min-h-[44px] rounded-xl border border-borda bg-fundo px-2.5 text-[0.88rem] text-forte"
                         />
                       </div>
                       <button
                         type="button"
                         aria-label="Remover integrante"
                         onClick={() => setFormacao(prev => prev.filter((_, i) => i !== idx))}
-                        className="grid h-10 w-10 flex-none place-items-center rounded-lg text-erro"
+                        className="grid h-[44px] w-[44px] flex-none place-items-center rounded-lg text-erro"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -347,7 +389,7 @@ export function PublicarPage() {
                   <button
                     type="button"
                     onClick={() => setFormacao(prev => [...prev, { instrumento: usuario?.instrumentos[0] || '', nome: formacao.length === 0 ? (usuario?.nome || '') : '' }])}
-                    className="btn-tactil min-h-10 rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto"
+                    className="btn-tactil min-h-[44px] rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto"
                   >
                     + Adicionar integrante
                   </button>
@@ -371,7 +413,7 @@ export function PublicarPage() {
                     key={f}
                     type="button"
                     onClick={() => setFrequencia(f)}
-                    className={`btn-tactil min-h-9 rounded-lg border px-3 text-[0.84rem] font-semibold ${
+                    className={`btn-tactil min-h-[44px] rounded-lg border px-3 text-[0.84rem] font-semibold ${
                       ativo ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                     }`}
                   >
@@ -387,7 +429,7 @@ export function PublicarPage() {
               placeholder="Ou digite outra frequência"
               value={frequencia}
               onChange={e => setFrequencia(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
+              className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
             />
           </div>
 
@@ -401,7 +443,7 @@ export function PublicarPage() {
                     key={o}
                     type="button"
                     onClick={() => setObjetivo(o)}
-                    className={`btn-tactil min-h-9 rounded-lg border px-3 text-[0.84rem] font-semibold ${
+                    className={`btn-tactil min-h-[44px] rounded-lg border px-3 text-[0.84rem] font-semibold ${
                       ativo ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                     }`}
                   >
@@ -417,7 +459,7 @@ export function PublicarPage() {
               placeholder="Ex.: repertório autoral e shows em bares"
               value={objetivo}
               onChange={e => setObjetivo(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
+              className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
             />
           </div>
 
@@ -429,7 +471,7 @@ export function PublicarPage() {
               placeholder="A combinar (ex.: sábados à tarde)"
               value={horarios}
               onChange={e => setHorarios(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
+              className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-[0.9rem] text-forte"
             />
           </label>
 
@@ -451,7 +493,7 @@ export function PublicarPage() {
               type="button"
               aria-expanded={mostrarLinks}
               onClick={() => setMostrarLinks(v => !v)}
-              className="flex min-h-11 w-full items-center justify-between px-3.5 text-[0.86rem] font-semibold text-forte"
+              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-[0.86rem] font-semibold text-forte"
             >
               <span>Links e referências (opcional){referencias.length > 0 ? ` · ${referencias.length}` : ''}</span>
               <ChevronDown className={`h-4 w-4 text-suave transition-transform ${mostrarLinks ? 'rotate-180' : ''}`} />
@@ -472,12 +514,13 @@ export function PublicarPage() {
                 {[estilos.join(', '), frequencia, objetivo || 'Objetivo'].filter(Boolean).join(' · ')}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {(formacaoAberta ? ['Qualquer instrumento'] : vagas).map((v, i) => (
+                {(formacaoAberta ? ['Qualquer instrumento'] : vagas.map(v => v.nivel === NIVEL_QUALQUER ? v.instrumento : `${v.instrumento} · ${v.nivel}`)).map((v, i) => (
                   <span key={i} className="rounded-md bg-marca-tint px-2 py-0.5 text-[0.78rem] font-semibold text-marca-texto">
                     + {v}
                   </span>
                 ))}
               </div>
+              {regiao && <div className="text-[0.8rem] text-suave">{regiao}</div>}
             </div>
           </div>
         </div>
@@ -489,7 +532,7 @@ export function PublicarPage() {
         </p>
       )}
 
-      <div className="pt-1">
+      <RodapeAcao>
         {passo < 3 ? (
           <button
             type="button"
@@ -508,7 +551,7 @@ export function PublicarPage() {
             {enviando ? 'Publicando…' : 'Publicar anúncio'}
           </button>
         )}
-      </div>
+      </RodapeAcao>
     </div>
   );
 }
@@ -564,6 +607,7 @@ function FormularioEditar({
   const [estilos, setEstilos] = useState<string[]>(a.estilos);
   const [descricao, setDescricao] = useState(a.descricao);
   const [referencias, setReferencias] = useState<Referencia[]>(a.referencias);
+  const [regiao, setRegiao] = useState<Regiao | ''>(a.regiao ?? '');
   const [objetivo, setObjetivo] = useState(a.objetivo);
   const [frequencia, setFrequencia] = useState(a.frequencia);
   const [horarios, setHorarios] = useState(a.horarios === 'A combinar' ? '' : a.horarios);
@@ -581,7 +625,7 @@ function FormularioEditar({
   return (
     <div className="grid gap-4 pb-6">
       <div className="pt-2">
-        <Link to={`/meus-anuncios/${a.id}`} className="inline-flex min-h-10 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+        <Link to={`/meus-anuncios/${a.id}`} className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span>Meu anúncio</span>
         </Link>
@@ -596,7 +640,7 @@ function FormularioEditar({
           e.preventDefault();
           setErro('');
           const refsLimpas = referencias.map(r => ({ tipo: r.tipo, url: r.url.trim(), titulo: r.titulo.trim() })).filter(r => r.url);
-          const corpo = { titulo, estilos, descricao, objetivo, frequencia, horarios, referencias: refsLimpas };
+          const corpo = { titulo, estilos, regiao: regiao || null, descricao, objetivo, frequencia, horarios, referencias: refsLimpas };
           const valid = editarAnuncioSchema.safeParse(corpo);
           if (!valid.success) {
             setErro(valid.error.issues[0]?.message || 'Confira os campos.');
@@ -614,7 +658,7 @@ function FormularioEditar({
         <label className="grid gap-1.5">
           <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Nome da banda ou título</span>
           <input type="text" maxLength={80} required value={titulo} onChange={e => setTitulo(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
         <fieldset className="grid gap-2">
@@ -625,7 +669,7 @@ function FormularioEditar({
               return (
                 <label key={est} className="marcador relative cursor-pointer">
                   <input type="checkbox" checked={marcado} onChange={() => toggleEstilo(est)} className="sr-only" />
-                  <span className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-[0.85rem] font-semibold ${
+                  <span className={`inline-flex min-h-[44px] items-center rounded-lg border px-3 text-[0.85rem] font-semibold ${
                     marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                   }`}>
                     {marcado ? '✓ ' : ''}{est}
@@ -636,6 +680,8 @@ function FormularioEditar({
           </div>
         </fieldset>
 
+        <SeletorRegiao rotulo="Região da banda" valor={regiao} aoMudar={setRegiao} vazio="Sem Região" />
+
         <label className="grid gap-1.5">
           <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">O que querem tocar</span>
           <textarea rows={4} maxLength={1000} required value={descricao} onChange={e => setDescricao(e.target.value)}
@@ -645,19 +691,19 @@ function FormularioEditar({
         <label className="grid gap-1.5">
           <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Objetivo</span>
           <input type="text" maxLength={120} required value={objetivo} onChange={e => setObjetivo(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
         <div className="grid grid-cols-2 gap-2.5">
           <label className="grid gap-1.5">
             <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Frequência</span>
             <input type="text" maxLength={60} required value={frequencia} onChange={e => setFrequencia(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+              className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
           </label>
           <label className="grid gap-1.5">
             <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Horários</span>
             <input type="text" maxLength={120} placeholder="A combinar" value={horarios} onChange={e => setHorarios(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+              className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
           </label>
         </div>
 
@@ -671,7 +717,7 @@ function FormularioEditar({
         <button type="submit" disabled={salvando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
           Salvar alterações
         </button>
-        <Link to={`/meus-anuncios/${a.id}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte no-underline">
+        <Link to={`/meus-anuncios/${a.id}`} className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte no-underline">
           Cancelar
         </Link>
       </form>
@@ -695,7 +741,7 @@ function EditorReferencias({
                 aria-label="Tipo do link"
                 value={r.tipo}
                 onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, tipo: e.target.value as 'referencia' | 'gravacao' } : x))}
-                className="min-h-10 flex-1 rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
+                className="min-h-[44px] flex-1 rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
               >
                 <option value="referencia">Referência musical</option>
                 <option value="gravacao">Gravação própria</option>
@@ -704,7 +750,7 @@ function EditorReferencias({
                 type="button"
                 aria-label="Remover link"
                 onClick={() => setReferencias(prev => prev.filter((_, i) => i !== idx))}
-                className="grid h-9 w-9 place-items-center rounded-lg text-erro"
+                className="grid h-[44px] w-[44px] place-items-center rounded-lg text-erro"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -716,7 +762,7 @@ function EditorReferencias({
               aria-label="Link"
               value={r.url}
               onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, url: e.target.value } : x))}
-              className="min-h-10 rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
+              className="min-h-[44px] rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
             />
             <input
               type="text"
@@ -725,7 +771,7 @@ function EditorReferencias({
               aria-label="Descrição do link"
               value={r.titulo}
               onChange={e => setReferencias(prev => prev.map((x, i) => i === idx ? { ...x, titulo: e.target.value } : x))}
-              className="min-h-10 rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
+              className="min-h-[44px] rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] text-forte"
             />
           </li>
         ))}
@@ -734,7 +780,7 @@ function EditorReferencias({
         <button
           type="button"
           onClick={() => setReferencias(prev => [...prev, { tipo: 'referencia', url: '', titulo: '' }])}
-          className="btn-tactil min-h-10 rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto"
+          className="btn-tactil min-h-[44px] rounded-xl border border-dashed border-borda px-3 text-[0.85rem] font-bold text-marca-texto"
         >
           + Adicionar link
         </button>

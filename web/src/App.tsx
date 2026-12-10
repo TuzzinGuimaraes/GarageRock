@@ -1,4 +1,5 @@
-// Roteador React Router + TanStack QueryClient + Tema Violeta Palco + Provider de Toast/Push.
+// Roteador React Router + TanStack QueryClient + Tema identidade Disco & Capa + Provider de Toast/Push.
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TemaProvider } from './lib/tema.tsx';
@@ -17,9 +18,13 @@ import { ConversasPage } from './pages/ConversasPage.tsx';
 import { ConversaPage } from './pages/ConversaPage.tsx';
 import { EditarPerfilPage, MeuPerfilPage, VerPerfilPage } from './pages/PerfilPages.tsx';
 import { CadastroPage, ContaPage, EntrarPage, NovaSenhaPage } from './pages/ContaPages.tsx';
+import { IntencaoPage } from './pages/IntencaoPage.tsx';
 import { ConvitePage } from './pages/ConvitePage.tsx';
-import { AdminPage } from './pages/AdminPage.tsx';
 import { InstalarPage } from './pages/InstalarPage.tsx';
+import { SkeletonPagina } from './components/Skeleton.tsx';
+
+// O painel de Admin é carregado à parte e não pesa no carregamento inicial do app (ADR 0004).
+const AdminPage = lazy(() => import('./pages/AdminPage.tsx').then(m => ({ default: m.AdminPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -68,9 +73,10 @@ export function App() {
                 <Route path="/entrar" element={<EntrarPage />} />
                 <Route path="/nova-senha" element={<RequireAuth><NovaSenhaPage /></RequireAuth>} />
                 <Route path="/cadastro" element={<CadastroPage />} />
+                <Route path="/bem-vindo" element={<IntencaoPage />} />
                 <Route path="/convite/:token" element={<RequireAuth><ConvitePage /></RequireAuth>} />
                 <Route path="/instalar" element={<InstalarPage />} />
-                <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
+                <Route path="/admin" element={<RequireAuth><Suspense fallback={<SkeletonPagina />}><AdminPage /></Suspense></RequireAuth>} />
                 <Route path="*" element={<NaoEncontrada />} />
               </Route>
             </Routes>

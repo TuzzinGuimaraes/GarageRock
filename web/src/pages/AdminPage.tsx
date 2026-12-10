@@ -54,7 +54,7 @@ export function AdminPage() {
         <Link
           to="/admin"
           aria-current={estado === 'aberta' ? 'page' : undefined}
-          className={`flex min-h-9 items-center justify-center rounded-lg text-[0.84rem] font-bold no-underline ${
+          className={`flex min-h-[44px] items-center justify-center rounded-lg text-[0.84rem] font-bold no-underline ${
             estado === 'aberta' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
           }`}
         >
@@ -63,7 +63,7 @@ export function AdminPage() {
         <Link
           to="/admin?estado=resolvida"
           aria-current={estado === 'resolvida' ? 'page' : undefined}
-          className={`flex min-h-9 items-center justify-center rounded-lg text-[0.84rem] font-bold no-underline ${
+          className={`flex min-h-[44px] items-center justify-center rounded-lg text-[0.84rem] font-bold no-underline ${
             estado === 'resolvida' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
           }`}
         >
@@ -96,21 +96,21 @@ export function AdminPage() {
               {estado === 'aberta' ? (
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {d.alvoTipo === 'anuncio' && !d.anuncioRemovido && (
-                    <button type="button" onClick={() => setRemoverAlvo(d.alvoId)} className="btn-tactil min-h-9 rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
+                    <button type="button" onClick={() => setRemoverAlvo(d.alvoId)} className="btn-tactil min-h-[44px] rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
                       Remover anúncio
                     </button>
                   )}
                   {d.alvoUsuario && !d.alvoUsuario.suspenso && (
-                    <button type="button" onClick={() => setSuspenderAlvo(d.alvoUsuario)} className="btn-tactil min-h-9 rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
+                    <button type="button" onClick={() => setSuspenderAlvo(d.alvoUsuario)} className="btn-tactil min-h-[44px] rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
                       Suspender conta
                     </button>
                   )}
                   {d.alvoUsuario?.suspenso && (
-                    <button type="button" onClick={() => executar(() => api.post(`/api/admin/usuarios/${d.alvoUsuario!.id}/reativar`), 'Conta reativada.')} className="btn-tactil min-h-9 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte">
+                    <button type="button" onClick={() => executar(() => api.post(`/api/admin/usuarios/${d.alvoUsuario!.id}/reativar`), 'Conta reativada.')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte">
                       Reativar conta
                     </button>
                   )}
-                  <button type="button" onClick={() => setResolverAlvo(d.id)} className="btn-tactil min-h-9 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte">
+                  <button type="button" onClick={() => setResolverAlvo(d.id)} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte">
                     Resolver
                   </button>
                 </div>
