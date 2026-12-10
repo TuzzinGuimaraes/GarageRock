@@ -1,4 +1,4 @@
-// Decide o que o Início mostra no topo: um único próximo passo para Líder, Integrante e Candidato aprovado (ticket 10).
+// Decide o que o Início mostra no topo: um único próximo passo para Líder, Integrante e Candidato (ticket 10).
 import type { ConversaResumo, Ensaio, MeuAnuncio } from '@shared/tipos';
 
 export type Passo =
@@ -7,6 +7,8 @@ export type Passo =
   | { tipo: 'triar'; quantidade: number; anuncioId: number | null }
   | { tipo: 'proximo-ensaio'; ensaio: Ensaio }
   | { tipo: 'marcar-ensaio'; banda: MeuAnuncio }
+  /** Candidaturas que esperam a decisão da Banda; `conversa` é a mais recente. */
+  | { tipo: 'aguardando'; conversa: ConversaResumo; quantidade: number }
   | { tipo: 'comecar' };
 
 interface Entrada {
@@ -45,6 +47,9 @@ export function escolherProximoPasso({ ensaios, conversas, bandas, agora }: Entr
   if (proximo && proximo.meuStatus !== 'pendente') passos.push({ tipo: 'proximo-ensaio', ensaio: proximo });
 
   if (!proximo && minhasBandas.length > 0) passos.push({ tipo: 'marcar-ensaio', banda: minhasBandas[0] });
+
+  const esperando = conversas.filter(c => !c.souAutor && c.estadoCandidatura === 'pendente' && !c.encerrado && !idsIntegrante.has(c.anuncio.id));
+  if (esperando.length > 0) passos.push({ tipo: 'aguardando', conversa: esperando[0], quantidade: esperando.length });
 
   if (passos.length === 0) return { principal: { tipo: 'comecar' }, outros: [] };
   return { principal: passos[0], outros: passos.slice(1).filter(p => p.tipo === 'aprovado' || p.tipo === 'triar') };

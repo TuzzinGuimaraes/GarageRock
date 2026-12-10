@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { escaparXml } from '../../shared/capa.js';
+import { juntar } from '../dominio/comum.js';
 import type { BandaNaPrevia } from '../dominio/previa.js';
 
 export interface Metas {
@@ -13,8 +14,6 @@ export interface Metas {
 }
 
 const DESCRICAO_DO_APP = 'Ache ou forme uma banda para tocar junto, ao vivo, em Brasília.';
-
-const emLista = (itens: string[]) => itens.length <= 1 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`;
 
 /** Metatags do app, para Banda removida, Líder suspenso, link inválido ou Anúncio fora do Mural. */
 export function metasDoApp(origem: string, url: string): Metas {
@@ -28,7 +27,7 @@ export function metasDoApp(origem: string, url: string): Metas {
 }
 
 export function metasDaBanda(b: BandaNaPrevia, pagina: 'anuncio' | 'link-da-banda', origem: string, url: string): Metas {
-  const procura = b.formacaoAberta ? 'Formação em aberto' : b.vagas.length ? `Procura ${emLista(b.vagas)}` : '';
+  const procura = b.formacaoAberta ? 'Formação em aberto' : b.vagas.length ? `Procura ${juntar(b.vagas)}` : '';
   return {
     titulo: pagina === 'link-da-banda' ? `Convite para entrar na banda ${b.titulo}` : b.titulo,
     descricao: [b.estilos.join(', '), b.regiao, procura].filter(Boolean).join(' · '),
@@ -74,15 +73,21 @@ const MODELO_MINIMO = '<!doctype html>\n<html lang="pt-BR">\n<head>\n  <meta cha
   '<body>\n  <div id="root"></div>\n  <p><a href="/">Abrir o Garage Rock</a></p>\n</body>\n</html>\n';
 
 let modeloDaCdn: string | undefined;
+const modelosDoDisco = new Map<string, string>();
 
 /**
  * O index.html do build do app. Localmente (e nos testes) ele está em `dist/`. Na Vercel, a função é empacotada antes do
  * build da PWA, então o `dist/` não existe no pacote: o modelo vem do próprio deploy, onde `/index.html` é arquivo estático
- * (servido antes dos rewrites), e fica na memória da instância. O deploy é imutável, então os nomes dos assets batem.
+ * (servido antes dos rewrites). Os dois ficam na memória da instância: o build não muda com o servidor no ar (um build
+ * novo pede reiniciar o servidor local), e o deploy é imutável, então os nomes dos assets batem.
  */
 export async function lerModeloDoApp(pasta: string, origem: string): Promise<string> {
+  const doDisco = modelosDoDisco.get(pasta);
+  if (doDisco) return doDisco;
   try {
-    return fs.readFileSync(path.join(pasta, 'index.html'), 'utf8');
+    const html = fs.readFileSync(path.join(pasta, 'index.html'), 'utf8');
+    modelosDoDisco.set(pasta, html);
+    return html;
   } catch { /* segue para a CDN */ }
   if (modeloDaCdn) return modeloDaCdn;
   try {

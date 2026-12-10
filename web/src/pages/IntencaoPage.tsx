@@ -1,5 +1,5 @@
 // Etapa logo depois do cadastro: uma pergunta (achar banda, completar a minha, organizar a minha) leva ao caminho certo.
-// Também atende contas antigas sem intenção, uma vez por aparelho.
+// Também atende contas antigas sem intenção, uma vez por conta em cada aparelho.
 import { useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { INTENCOES, ROTULOS_INTENCAO, type Intencao, type Nivel, type Regiao } from '@shared/catalogo';
@@ -70,7 +70,7 @@ export function IntencaoPage() {
   };
 
   const agoraNao = () => {
-    adiarIntencao();
+    adiarIntencao(usuario.id);
     navigate(volta ?? '/', { replace: true });
   };
 
@@ -115,7 +115,7 @@ export function IntencaoPage() {
           <p className="text-[0.84rem] text-suave">Opcional. O Mural mostra primeiro as bandas da sua Região, sem esconder as outras.</p>
         </div>
         <SeletorRegiao valor={regiaoAtual} aoMudar={setRegiao} />
-        <SeletorNivel valor={nivelAtual} aoMudar={n => setNivel(n as Nivel)} />
+        <SeletorNivel valor={nivelAtual} vazio="Sem preferência" aoMudar={n => setNivel(n as Nivel | '')} />
         {marcada === 'achar' && (
           <div className="border-t border-borda pt-4">
             <InterruptorAlerta

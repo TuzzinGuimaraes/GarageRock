@@ -122,7 +122,7 @@ Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite 
 _Avoid_: notificação
 
 **Alerta de vaga**:
-Aviso de Vaga nova para quem ligou "Avise-me de vagas" no perfil: chega quando abre uma Vaga no instrumento da pessoa, na Região dela e que aceita o Nível dela (ou Qualquer nível). Os Avisos saem sempre; o push de vagas sai no máximo uma vez a cada 24 horas.
+Aviso de Vaga nova para quem ligou "Avise-me de vagas" no perfil: chega quando abre uma Vaga no instrumento da pessoa, na Região dela e que aceita o Nível dela (ou Qualquer nível). Sai um Aviso por Vaga, que não se repete para a mesma pessoa em 24 horas (fechar e reabrir a Vaga); o push de vagas sai no máximo uma vez a cada 24 horas.
 _Avoid_: match, recomendação
 
 **Admin**:

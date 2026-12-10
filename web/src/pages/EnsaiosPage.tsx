@@ -1,9 +1,10 @@
 // Central de Ensaios: marcar, editar e cancelar ensaios avulsos ou toda semana (banda e tryouts), confirmar presença,
-// trazer as pendências do último Ensaio para a Pauta e consultar o Histórico com feedbacks pós-ensaio.
+// trazer as pendências do último Ensaio para a Pauta e consultar o Histórico com feedbacks pós-ensaio. Nos Próximos, as
+// ocorrências de uma série vêm juntas: a próxima completa e "e mais N semanas", que abre as outras.
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, MapPin, Plus } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ChevronLeft, MapPin, Plus, X } from 'lucide-react';
 import type { Ensaio, MeuAnuncio, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -11,6 +12,7 @@ import { Avatar } from '../components/Avatar.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { FolhaCancelarEnsaio, FolhaEditarEnsaio } from '../components/FolhaEditarEnsaio.tsx';
 import { PendenciasDaPauta } from '../components/PendenciasDaPauta.tsx';
+import { SeloPresenca } from '../components/SeloPresenca.tsx';
 import { SeloSerie } from '../components/SeloSerie.tsx';
 import { CalendarioMensal } from '../components/CalendarioMensal.tsx';
 import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
@@ -18,14 +20,35 @@ import { SkeletonLista } from '../components/Skeleton.tsx';
 import { useDesktop } from '../lib/desktop.ts';
 import { chaveDoDia, formatarDataHora, formatarDuracao } from '@shared/tempo';
 
-function SeloPresenca({ status }: { status: StatusPresenca }) {
-  if (status === 'confirmado') {
-    return <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-ok">✓ Vou</span>;
+/** Um item da lista: o Ensaio e, se ele é a próxima ocorrência de uma série, as ocorrências seguintes. */
+interface ItemDaLista { ensaio: Ensaio; seguintes: Ensaio[] }
+
+/** Junta as ocorrências de cada série (em ordem de data) na primeira delas; Ensaio avulso fica sozinho. */
+function agruparSeries(ensaios: Ensaio[]): ItemDaLista[] {
+  const itens: ItemDaLista[] = [];
+  const daSerie = new Map<number, ItemDaLista>();
+  for (const e of ensaios) {
+    const grupo = e.serieId === null ? undefined : daSerie.get(e.serieId);
+    if (grupo) { grupo.seguintes.push(e); continue; }
+    const item = { ensaio: e, seguintes: [] };
+    itens.push(item);
+    if (e.serieId !== null) daSerie.set(e.serieId, item);
   }
-  if (status === 'recusado') {
-    return <span className="rounded-full bg-erro-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-erro">✕ Não vou</span>;
-  }
-  return <span className="rounded-full bg-aviso-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-aviso">● Aguardando</span>;
+  return itens;
+}
+
+function BotaoMaisSemanas({ quantas, aberto, aoAlternar }: { quantas: number; aberto: boolean; aoAlternar: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={aberto}
+      onClick={aoAlternar}
+      className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 justify-self-start rounded-lg px-2 text-[0.84rem] font-bold text-marca-texto"
+    >
+      <span>e mais {quantas === 1 ? '1 semana' : `${quantas} semanas`}</span>
+      <ChevronDown className={`h-4 w-4 transition-transform ${aberto ? 'rotate-180' : ''}`} aria-hidden="true" />
+    </button>
+  );
 }
 
 export function EnsaiosPage() {
@@ -40,6 +63,7 @@ export function EnsaiosPage() {
   const [cancelarAlvo, setCancelarAlvo] = useState<Ensaio | null>(null);
   const [editarAlvo, setEditarAlvo] = useState<Ensaio | null>(null);
   const [textoNota, setTextoNota] = useState<Record<number, string>>({});
+  const [seriesAbertas, setSeriesAbertas] = useState<Set<number>>(() => new Set());
 
   const ensaiosQuery = useQuery({
     queryKey: qk.ensaios,
@@ -85,7 +109,17 @@ export function EnsaiosPage() {
   // Sem `aba` na URL, um Ensaio já realizado escolhido por link abre no Histórico.
   const aba = params.get('aba') === 'historico' || (!params.get('aba') && ensaioUrl && terminou(ensaioUrl)) ? 'historico' : 'proximos';
   const exibidos = aba === 'historico' ? historico : proximos;
+  // O Histórico guarda as anotações de cada ocorrência: lá, um Ensaio por item.
+  const itens = aba === 'historico' ? historico.map(e => ({ ensaio: e, seguintes: [] })) : agruparSeries(proximos);
   const selecionado = ensaioUrl || (desktop ? exibidos[0] || null : null);
+  // A série abre ao tocar em "e mais N semanas", ou sozinha quando a ocorrência escolhida está entre as seguintes.
+  const serieAberta = ({ ensaio: e, seguintes }: ItemDaLista) =>
+    e.serieId !== null && (seriesAbertas.has(e.serieId) || seguintes.some(o => o.id === selecionado?.id));
+  const alternarSerie = (serieId: number) => setSeriesAbertas(antes => {
+    const depois = new Set(antes);
+    if (!depois.delete(serieId)) depois.add(serieId);
+    return depois;
+  });
   const urlDoEnsaio = (e: Ensaio | null, historicoAba: boolean) =>
     `/ensaios?${new URLSearchParams({ ...(historicoAba ? { aba: 'historico' } : {}), ...(e ? { ensaio: String(e.id) } : {}) })}`;
   const voltarParaLista = () => {
@@ -97,6 +131,26 @@ export function EnsaiosPage() {
     if (doDia) navigate(urlDoEnsaio(doDia, terminou(doDia)));
   };
   const temBanda = (bandasQuery.data || []).some(b => !b.removido);
+
+  // Linha da lista ao lado do detalhe (desktop).
+  const linhaDaLista = (e: Ensaio) => (
+    <Link
+      to={urlDoEnsaio(e, aba === 'historico')}
+      aria-current={selecionado?.id === e.id ? 'true' : undefined}
+      className={`btn-tactil grid gap-0.5 rounded-xl border px-3.5 py-2.5 no-underline ${
+        selecionado?.id === e.id ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie hover:bg-alta'
+      }`}
+    >
+      <span className="flex items-center justify-between gap-2">
+        <strong className="truncate text-[0.92rem] text-forte">{e.titulo}</strong>
+        <span className="flex flex-none items-center gap-1.5">
+          {e.repete && <SeloSerie />}
+          {aba === 'historico' ? null : <SeloPresenca status={e.meuStatus} />}
+        </span>
+      </span>
+      <span className="truncate text-[0.78rem] text-suave">{e.banda.titulo} · {formatarDataHora(e.dataInicio)}</span>
+    </Link>
+  );
 
   const cartao = (e: Ensaio, linkNoTitulo: boolean) => {
     const passado = terminou(e);
@@ -181,20 +235,22 @@ export function EnsaiosPage() {
               <button
                 type="button"
                 onClick={() => presencaMut.mutate({ id: e.id, status: 'confirmado' })}
-                className={`btn-tactil min-h-[44px] rounded-xl border px-3 text-[0.8rem] font-bold ${
+                className={`btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl border px-3 text-[0.8rem] font-bold ${
                   e.meuStatus === 'confirmado' ? 'border-ok bg-ok-tint text-ok' : 'border-borda bg-fundo text-forte'
                 }`}
               >
-                ✓ Vou
+                <Check className="h-4 w-4" aria-hidden="true" />
+                Vou
               </button>
               <button
                 type="button"
                 onClick={() => presencaMut.mutate({ id: e.id, status: 'recusado' })}
-                className={`btn-tactil min-h-[44px] rounded-xl border px-3 text-[0.8rem] font-bold ${
+                className={`btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl border px-3 text-[0.8rem] font-bold ${
                   e.meuStatus === 'recusado' ? 'border-erro bg-erro-tint text-erro' : 'border-borda bg-fundo text-suave'
                 }`}
               >
-                ✕ Não vou
+                <X className="h-4 w-4" aria-hidden="true" />
+                Não vou
               </button>
               {e.podeGerir && (
                 <button
@@ -323,24 +379,19 @@ export function EnsaiosPage() {
                 grande
               />
               <ul className="grid gap-2" aria-label={aba === 'historico' ? 'Ensaios realizados' : 'Próximos ensaios'}>
-                {exibidos.map(e => (
-                  <li key={e.id}>
-                    <Link
-                      to={urlDoEnsaio(e, aba === 'historico')}
-                      aria-current={selecionado?.id === e.id ? 'true' : undefined}
-                      className={`btn-tactil grid gap-0.5 rounded-xl border px-3.5 py-2.5 no-underline ${
-                        selecionado?.id === e.id ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie hover:bg-alta'
-                      }`}
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <strong className="truncate text-[0.92rem] text-forte">{e.titulo}</strong>
-                        <span className="flex flex-none items-center gap-1.5">
-                          {e.repete && <SeloSerie />}
-                          {aba === 'historico' ? null : <SeloPresenca status={e.meuStatus} />}
-                        </span>
-                      </span>
-                      <span className="truncate text-[0.78rem] text-suave">{e.banda.titulo} · {formatarDataHora(e.dataInicio)}</span>
-                    </Link>
+                {itens.map(item => (
+                  <li key={item.ensaio.id} className="grid gap-2">
+                    {linhaDaLista(item.ensaio)}
+                    {item.seguintes.length > 0 && (
+                      <>
+                        <BotaoMaisSemanas quantas={item.seguintes.length} aberto={serieAberta(item)} aoAlternar={() => alternarSerie(item.ensaio.serieId!)} />
+                        {serieAberta(item) && (
+                          <ul className="grid gap-2 border-l-2 border-borda pl-3" aria-label={`Próximas semanas de ${item.ensaio.titulo}`}>
+                            {item.seguintes.map(o => <li key={o.id}>{linhaDaLista(o)}</li>)}
+                          </ul>
+                        )}
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -361,7 +412,33 @@ export function EnsaiosPage() {
           </div>
         ) : (
           <ul className="grid gap-3">
-            {exibidos.map(e => <li key={e.id}>{cartao(e, true)}</li>)}
+            {itens.map(item => (
+              <li key={item.ensaio.id} className="grid gap-1.5">
+                {cartao(item.ensaio, true)}
+                {item.seguintes.length > 0 && (
+                  <>
+                    <BotaoMaisSemanas quantas={item.seguintes.length} aberto={serieAberta(item)} aoAlternar={() => alternarSerie(item.ensaio.serieId!)} />
+                    {serieAberta(item) && (
+                      <ul className="grid gap-2" aria-label={`Próximas semanas de ${item.ensaio.titulo}`}>
+                        {item.seguintes.map(o => (
+                          <li key={o.id}>
+                            <Link
+                              to={urlDoEnsaio(o, false)}
+                              className="btn-tactil flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-borda bg-superficie px-3.5 py-2 no-underline"
+                            >
+                              <span className="min-w-0 truncate text-[0.86rem] text-forte">
+                                <strong>{o.titulo}</strong> · {formatarDataHora(o.dataInicio)}
+                              </span>
+                              <SeloPresenca status={o.meuStatus} />
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </li>
+            ))}
           </ul>
         )
       ) : (

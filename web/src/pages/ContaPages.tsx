@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft } from 'lucide-react';
+import { Check, ChevronLeft } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
 import { cadastroSchema, novaSenhaSchema } from '@shared/schemas';
 import type { Bloqueado, RespostaSessao, UsuarioPublico } from '@shared/tipos';
@@ -323,7 +323,7 @@ export function CadastroPage() {
                   <span className={`inline-flex min-h-[44px] items-center rounded-lg border px-3 text-[0.86rem] font-semibold ${
                     marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                   }`}>
-                    {marcado ? '✓ ' : ''}{i}
+                    {marcado && <Check className="mr-1 h-3.5 w-3.5 flex-none" aria-hidden="true" />}{i}
                   </span>
                 </label>
               );

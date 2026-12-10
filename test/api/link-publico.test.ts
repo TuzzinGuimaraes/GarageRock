@@ -198,6 +198,25 @@ test('imagem da prévia: PNG 1200×630 com cache público e longo, versionada pe
   assert.notEqual(metas((await visitante.get(`/anuncio/${banda.id}`)).dados)['og:image'], url);
 });
 
+test('imagem da prévia de Banda no Mural com a versão errada ou sem versão redireciona para a versão certa, sem gerar o PNG', async () => {
+  const { banda } = await bandaComLink(lia, { titulo: 'Capa Redirecionada' });
+  const certa = metas((await visitante.get(`/anuncio/${banda.id}`)).dados)['og:image'];
+  const caminhoCerto = new URL(certa).pathname + new URL(certa).search;
+  for (const url of [`/api/anuncios/${banda.id}/imagem.png?v=chute`, `/api/anuncios/${banda.id}/imagem.png`]) {
+    const r = await fetch(app.base + url, { redirect: 'manual' });
+    assert.equal(r.status, 302, url);
+    assert.equal(r.headers.get('location'), caminhoCerto, url);
+    assert.doesNotMatch(r.headers.get('content-type') ?? '', /image/);
+    assert.equal((await r.arrayBuffer()).byteLength, 0, 'sem imagem no corpo');
+    assert.doesNotMatch(r.headers.get('cache-control')!, /immutable/);
+  }
+  // Seguindo o redirecionamento, chega a imagem da Banda com o cache longo.
+  const { r, bytes } = await baixar(`/api/anuncios/${banda.id}/imagem.png?v=chute`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(tamanhoDoPng(bytes), { largura: 1200, altura: 630 });
+  assert.match(r.headers.get('cache-control')!, /immutable/);
+});
+
 test('imagem da prévia: Banda removida, fora do Mural sem a versão certa ou inexistente recebe a imagem padrão', async () => {
   const padrao = (await baixar('/previa-padrao.png')).bytes;
   assert.deepEqual(tamanhoDoPng(padrao), { largura: 1200, altura: 630 });

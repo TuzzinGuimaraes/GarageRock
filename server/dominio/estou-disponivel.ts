@@ -2,6 +2,7 @@
 // aberta naquele instrumento vê. Não é diretório: não há busca por nome, ranking nem lista pública.
 import { and, eq, gt, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { anuncios, bloqueios, contatos, estouDisponivel, usuarios, vagas } from '../db/schema.js';
+import { json } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
@@ -18,7 +19,6 @@ export const DIAS_PARA_PEDIR_CONFIRMACAO = 23;
 
 type LinhaOferta = typeof estouDisponivel.$inferSelect;
 
-const json = <T>(s: string, padrao: T): T => { try { return JSON.parse(s) as T; } catch { return padrao; } };
 
 export function criarEstouDisponivel({ db, agora, banda: servicoBanda }: { db: Banco; agora: () => number; banda: ServicoBanda }) {
   const daPessoa = async (usuarioId: number) =>

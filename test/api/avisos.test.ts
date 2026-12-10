@@ -3,6 +3,8 @@
 process.env.TZ = 'UTC';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { desc, eq } from 'drizzle-orm';
+import { avisos } from '../../server/db/schema.js';
 import { iniciar, novaConta, publicar, anuncioMusico, type AppTeste, type ClienteTeste } from './apoio.js';
 
 let app: AppTeste;
@@ -143,4 +145,20 @@ test('Aviso gravado antes do módulo, só com o resumo, continua mostrando o tex
     ['ensaio', 'marcou "Ensaio novo" em 05/12 às 19:00', 'Banda Antiga']
   ]);
   assert.equal(avisos[1].ensaio.id, ensaio);
+});
+
+test('Aviso novo grava também o texto em `resumo`, para o código anterior não mostrar Avisos vazios', async () => {
+  const lia = await novaConta(app, { nome: 'Lia', instrumentos: ['Guitarra'] });
+  const rui = await novaConta(app, { nome: 'Rui', instrumentos: ['Voz'] });
+  const trio = await publicar(lia, anuncioMusico({ titulo: 'Trio do Resumo' }));
+  const voz = trio.vagasAbertas.find((v: any) => v.instrumento === 'Voz').id;
+  const { contatoId } = (await rui.post(`/api/anuncios/${trio.id}/interesse`, { vagas: [voz] })).dados;
+  assert.equal((await lia.post(`/api/conversas/${contatoId}/decisao`, { decisao: 'aprovado' })).status, 200);
+
+  // O código anterior lê só o `resumo` gravado, pelo tipo; a leitura de agora continua montando o texto pelo evento.
+  const gravados = async (c: ClienteTeste) => (await app.db.orm.select({ tipo: avisos.tipo, resumo: avisos.resumo }).from(avisos)
+    .where(eq(avisos.usuarioId, c.id!)).orderBy(desc(avisos.id))).map(a => [a.tipo, a.resumo]);
+  assert.deepEqual(await gravados(lia), [['interesse', 'em Voz']]);
+  assert.deepEqual(await gravados(rui), [['decisao', 'aprovado']]);
+  assert.deepEqual(await avisosDe(lia), await gravados(lia));
 });

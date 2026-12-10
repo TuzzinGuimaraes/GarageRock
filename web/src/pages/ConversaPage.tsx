@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, MapPin, Send } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, Clock, MapPin, Music, Send, Star, X } from 'lucide-react';
 import type { ConversaDetalhe, DecisaoCandidatura, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
@@ -205,12 +205,16 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
                   <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                   Tryout agendado
                 </span>
-                <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${
                   conv.proximoEnsaio.status === 'confirmado' ? 'bg-ok-tint text-ok'
                     : conv.proximoEnsaio.status === 'recusado' ? 'bg-erro-tint text-erro'
                     : 'bg-aviso-tint text-aviso'
                 }`}>
-                  {conv.proximoEnsaio.status === 'confirmado' ? '✓ Confirmado' : conv.proximoEnsaio.status === 'recusado' ? '✕ Não vai' : '● Aguardando'}
+                  {conv.proximoEnsaio.status === 'confirmado'
+                    ? <><Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Confirmado</>
+                    : conv.proximoEnsaio.status === 'recusado'
+                      ? <><X className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Não vai</>
+                      : <><Clock className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Aguardando</>}
                 </span>
               </div>
               <p className="text-[0.88rem] font-bold text-forte">
@@ -405,7 +409,8 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
               const q = e.de === eu ? `Você convidou ${conv.outro.nome}` : `${conv.outro.nome} convidou você`;
               return (
                 <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-xl border border-borda bg-alta/70 px-3 py-1.5 text-center text-[0.8rem] text-suave">
-                  ♪ {q} para {juntar(e.instrumentos)} pelo Estou disponível · {tempoRelativo(e.em, Date.now())}
+                  <Music className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
+                  {q} para {juntar(e.instrumentos)} pelo Estou disponível · {tempoRelativo(e.em, Date.now())}
                 </li>
               );
             }
@@ -413,7 +418,8 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
               const q = e.de === eu ? 'Você se candidatou' : `${conv.outro.nome} se candidatou`;
               return (
                 <li key={`ev-${idx}`} className="max-w-[95%] justify-self-center rounded-xl border border-borda bg-alta/70 px-3 py-1.5 text-center text-[0.8rem] text-suave">
-                  ★ {q} {e.instrumentos.length ? 'para ' + juntar(e.instrumentos) : 'na formação em aberto'}, sem mensagem · {tempoRelativo(e.em, Date.now())}
+                  <Star className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
+                  {q} {e.instrumentos.length ? 'para ' + juntar(e.instrumentos) : 'na formação em aberto'}, sem mensagem · {tempoRelativo(e.em, Date.now())}
                 </li>
               );
             }

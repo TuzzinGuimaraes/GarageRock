@@ -38,6 +38,7 @@ export function GerirAnuncioPage() {
   const setAba = (nova: AbaGestao) => setParams(nova === 'candidatos' ? {} : { aba: nova });
   const [abrirNovaVaga, setAbrirNovaVaga] = useState(false);
   const [nivelNovaVaga, setNivelNovaVaga] = useState<NivelVaga>(NIVEL_QUALQUER);
+  const [nivelDaVaga, setNivelDaVaga] = useState<VagaGestao | null>(null);
   const [abrirNovoInt, setAbrirNovoInt] = useState(false);
   const [novoIntInst, setNovoIntInst] = useState('');
   const [novoIntNome, setNovoIntNome] = useState('');
@@ -401,7 +402,19 @@ export function GerirAnuncioPage() {
                           <IconeInstrumento nome={v.instrumento} className="h-4 w-4 flex-none text-marca-texto" />
                           {v.instrumento}
                         </div>
-                        <div className="text-[0.8rem] text-suave">{v.nivel}</div>
+                        {a.removido ? (
+                          <div className="text-[0.8rem] text-suave">{v.nivel}</div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setNivelDaVaga(v)}
+                            aria-label={`Mudar o Nível da vaga de ${v.instrumento}: ${v.nivel}`}
+                            className="btn-tactil -my-2 inline-flex min-h-[44px] items-center gap-1 text-[0.8rem] text-suave underline decoration-dotted underline-offset-2"
+                          >
+                            {v.nivel}
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        )}
                         <div className={`text-[0.8rem] ${v.aberta ? 'text-ok' : 'text-suave'}`}>
                           {v.aberta
                             ? (cands.length ? `Aberta · ${cands.length} candidato${cands.length > 1 ? 's' : ''}` : 'Aberta no mural')
@@ -634,6 +647,22 @@ export function GerirAnuncioPage() {
               </button>
             ))}
           </div>
+        </Folha>
+      )}
+
+      {/* Folha: Nível de uma Vaga que já existe */}
+      {nivelDaVaga && (
+        <Folha titulo={`Nível da vaga de ${nivelDaVaga.instrumento}`} compacta aoFechar={() => setNivelDaVaga(null)}>
+          <SeletorNivel
+            rotulo="Nível da vaga"
+            daVaga
+            valor={nivelDaVaga.nivel}
+            aoMudar={n => {
+              const v = nivelDaVaga;
+              setNivelDaVaga(null);
+              void executar(() => api.patch(`/api/anuncios/${a.id}/vagas/${v.id}`, { nivel: n }), `Vaga de ${v.instrumento}: ${n}.`);
+            }}
+          />
         </Folha>
       )}
 

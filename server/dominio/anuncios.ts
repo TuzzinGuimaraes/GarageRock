@@ -2,13 +2,14 @@
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { anuncios, bloqueios, contatos, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
+import { agruparPor, json } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
 import type { ServicoAlertaDeVagas } from './alerta-de-vagas.js';
 import type { ServicoAvisos } from './avisos.js';
 import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.js';
-import { adicionarVagaSchema, editarAnuncioSchema, entrarBandaSchema, regiaoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
+import { adicionarVagaSchema, alterarVagaSchema, editarAnuncioSchema, entrarBandaSchema, regiaoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
 import { CIDADE_PILOTO, REGIOES } from '../../shared/catalogo.js';
 import type { AnuncioDetalhe, AnuncioResumo, ConviteBandaDetalhe, ConviteDetalhe, EstadoIntegrante, MeuAnuncio, NivelVaga, PapelIntegrante, SituacaoAnuncio, Vinculo } from '../../shared/tipos.js';
 
@@ -16,17 +17,6 @@ const DIA = 86_400_000;
 export const DIAS_PARA_CONFIRMAR = 30;
 export const DIAS_DE_PRAZO = 7;
 const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
-const json = <T>(s: string): T => JSON.parse(s) as T;
-
-function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]> {
-  const mapa = new Map<T[K], T[]>();
-  for (const x of linhas) {
-    let lista = mapa.get(x[chave]);
-    if (!lista) { lista = []; mapa.set(x[chave], lista); }
-    lista.push(x);
-  }
-  return mapa;
-}
 
 type LinhaAnuncio = typeof anuncios.$inferSelect;
 type LinhaVaga = typeof vagas.$inferSelect;
@@ -123,7 +113,7 @@ export function criarAnuncios({
     return {
       id: a.id,
       titulo: a.titulo,
-      estilos: json<string[]>(a.estilos),
+      estilos: json<string[]>(a.estilos, []),
       objetivo: a.objetivo,
       frequencia: a.frequencia,
       regiao: REGIOES.find(r => r === a.regiao) ?? null,
@@ -236,7 +226,7 @@ export function criarAnuncios({
 
       const inst = filtros.instrumento || '';
       const estilo = filtros.estilo || '';
-      const porEstilo = estilo ? linhas.filter(x => json<string[]>(x.anuncio.estilos).includes(estilo)) : linhas;
+      const porEstilo = estilo ? linhas.filter(x => json<string[]>(x.anuncio.estilos, []).includes(estilo)) : linhas;
       // Sort estável: a mesma Região primeiro, sem mexer na ordem por recência dentro de cada grupo.
       const candidatas = regiaoDeReferencia
         ? [...porEstilo.filter(x => x.anuncio.regiao === regiaoDeReferencia), ...porEstilo.filter(x => x.anuncio.regiao !== regiaoDeReferencia)]
@@ -281,13 +271,13 @@ export function criarAnuncios({
         objetivo: a.objetivo,
         frequencia: a.frequencia,
         horarios: a.horarios,
-        referencias: json(a.referencias),
+        referencias: json<AnuncioDetalhe['referencias']>(a.referencias, []),
         situacao: sit.estado,
         souAutor,
         autor: {
           id: autor.id,
           nome: autor.nome,
-          instrumentos: eu ? json<string[]>(autor.instrumentos) : undefined,
+          instrumentos: eu ? json<string[]>(autor.instrumentos, []) : undefined,
           temFoto: eu ? Boolean(autor.temFoto) : undefined,
           fotoVersao: eu ? (autor.fotoAtualizadaEm || 0) : undefined
         },
@@ -350,16 +340,20 @@ export function criarAnuncios({
       });
     },
 
-    async alterarVaga(ctx: ContextoSessao, id: unknown, vagaId: unknown, aberta: unknown) {
+    /** Abre ou fecha a Vaga e muda o Nível dela. Como editar o Anúncio, confirma o Anúncio. */
+    async alterarVaga(ctx: ContextoSessao, id: unknown, vagaId: unknown, entrada: unknown) {
       const a = await doAutor(ctx, id);
-      exigir(typeof aberta === 'boolean', 'Indique se a vaga fica aberta.');
+      const { aberta, nivel } = validar(alterarVagaSchema, entrada);
       const vid = validarId(vagaId, 'Vaga');
       const [vaga] = await db.orm.select().from(vagas).where(and(eq(vagas.id, vid), eq(vagas.anuncioId, a.id))).limit(1);
       if (!vaga) throw naoEncontrado('Vaga não encontrada.');
       const t = agora();
       await comAlerta(a.id, async () => {
-        await db.orm.update(vagas).set({ aberta: aberta ? 1 : 0 }).where(eq(vagas.id, vaga.id));
-        if (!aberta) {
+        await db.orm.update(vagas).set({
+          ...(aberta !== undefined ? { aberta: aberta ? 1 : 0 } : {}),
+          ...(nivel !== undefined ? { nivel } : {})
+        }).where(eq(vagas.id, vaga.id));
+        if (aberta === false) {
           await db.orm.update(interesses)
             .set({ ativo: 0, encerradoEm: t, motivoFim: 'vaga-fechada' })
             .where(and(eq(interesses.vagaId, vaga.id), eq(interesses.ativo, 1)));
@@ -514,7 +508,7 @@ export function criarAnuncios({
       const lista = await integrantesDe(a.id);
       const eu = ctx?.usuario.id;
       return {
-        anuncio: { id: a.id, titulo: a.titulo, estilos: json<string[]>(a.estilos), regiao: REGIOES.find(r => r === a.regiao) ?? null },
+        anuncio: { id: a.id, titulo: a.titulo, estilos: json<string[]>(a.estilos, []), regiao: REGIOES.find(r => r === a.regiao) ?? null },
         autor: autor.nome,
         formacao: lista.map(i => ({ instrumento: i.instrumento, nome: i.nome })),
         souAutor: eu === a.autorId,
@@ -566,8 +560,8 @@ export function criarAnuncios({
       const instsVaga = await db.orm.select({ instrumento: vagas.instrumento })
         .from(interesses).innerJoin(vagas, eq(vagas.id, interesses.vagaId))
         .where(and(eq(interesses.contatoId, c.id), eq(interesses.ativo, 1))).limit(1);
-      const oferecidos = json<string[]>(c.instrumentosOferecidos);
-      const perfilInsts = json<string[]>(cand.instrumentos);
+      const oferecidos = json<string[]>(c.instrumentosOferecidos, []);
+      const perfilInsts = json<string[]>(cand.instrumentos, []);
       const instrumento = instsVaga[0]?.instrumento || oferecidos[0] || perfilInsts[0] || 'Outro';
 
       await db.transacao(async tx => {

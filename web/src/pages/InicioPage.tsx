@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Check, ChevronDown, ChevronRight, Compass, MapPin, Plus } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ChevronRight, Compass, MapPin, Plus, X } from 'lucide-react';
 import type { Intencao } from '@shared/catalogo';
 import type { ConversaResumo, Ensaio, MeuAnuncio, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -16,6 +16,7 @@ import { CartaoEstouDisponivel, useEstouDisponivel } from '../components/CartaoE
 import { EstadoErro } from '../components/Estados.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { PendenciasDaPauta } from '../components/PendenciasDaPauta.tsx';
+import { SeloPresenca } from '../components/SeloPresenca.tsx';
 import { SeloSerie } from '../components/SeloSerie.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 import { chaveDoDia, formatarDataHora, formatarDiaDaSemana, formatarDuracao, formatarHora } from '@shared/tempo';
@@ -31,8 +32,8 @@ export function InicioPage() {
   const { usuario, carregando } = useSessao();
   if (carregando) return <SkeletonPagina />;
   if (!usuario) return <MuralPage />;
-  // Conta antiga, sem intenção: a pergunta aparece uma vez por aparelho (ticket 10).
-  if (!usuario.intencao && !intencaoAdiada()) return <Navigate to="/bem-vindo" replace />;
+  // Conta antiga, sem intenção: a pergunta aparece uma vez por conta neste aparelho (ticket 10).
+  if (!usuario.intencao && !intencaoAdiada(usuario.id)) return <Navigate to="/bem-vindo" replace />;
   return <InicioAutenticado intencao={usuario.intencao} />;
 }
 
@@ -95,6 +96,12 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
     bandas: bandasQuery.data || [],
     agora: agoraMs
   }), [lista, dadosConversas, bandasQuery.data, agoraMs]);
+  // O cartão do próximo passo já mostra este Ensaio: abaixo, só a Pauta (sem repetir título, data e Presença).
+  const ensaioJaNoPasso = passos.principal.tipo === 'proximo-ensaio' && passos.principal.ensaio.id === proximoEnsaio?.id;
+
+  const consultasDoPasso = [ensaiosQuery, bandasQuery, conversasQuery];
+  const erroDoPasso = consultasDoPasso.find(q => q.error)?.error ?? null;
+  const tentarDeNovo = () => { for (const q of consultasDoPasso) if (q.error) void q.refetch(); };
 
   const dispensarPos = (id: number) => {
     const novos = [...new Set([...dispensados, id])];
@@ -172,17 +179,20 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
         )}
       </div>
 
-      {ensaiosQuery.error && <EstadoErro mensagem={erroDe(ensaiosQuery.error)} aoTentar={() => { void ensaiosQuery.refetch(); }} />}
-
-      <ProximoPasso
-        passo={passos.principal}
-        carregando={ensaiosQuery.isLoading || conversasQuery.isLoading || bandasQuery.isLoading}
-        intencao={intencao}
-        enviando={presencaMut.isPending}
-        aoResponder={(ensaioId, status) => presencaMut.mutate({ ensaioId, status })}
-        aoAgendar={() => setAbrirAgendar(true)}
-      />
-      <OutrosPassos passos={passos.outros} />
+      {/* Sem Ensaios, Bandas ou Conversas, o próximo passo seria inventado: o erro aparece no lugar dele. */}
+      {erroDoPasso ? (
+        <EstadoErro mensagem={erroDe(erroDoPasso)} aoTentar={tentarDeNovo} />
+      ) : (<>
+        <ProximoPasso
+          passo={passos.principal}
+          carregando={ensaiosQuery.isLoading || conversasQuery.isLoading || bandasQuery.isLoading}
+          intencao={intencao}
+          enviando={presencaMut.isPending}
+          aoResponder={(ensaioId, status) => presencaMut.mutate({ ensaioId, status })}
+          aoAgendar={() => setAbrirAgendar(true)}
+        />
+        <OutrosPassos passos={passos.outros} />
+      </>)}
       {mostrarDisponivel && <CartaoEstouDisponivel oferta={ofertaQuery.data ?? null} />}
       <ConviteLocalizacao />
 
@@ -231,20 +241,16 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
         </article>
       )}
 
-      {/* 3. CHECKLIST / PAUTA DO PRÓXIMO ENSAIO */}
+      {/* 3. CHECKLIST / PAUTA DO PRÓXIMO ENSAIO. Quando o próximo passo já é este Ensaio, fica só a Pauta: título,
+          data, local e Presença já estão no cartão de cima. */}
       {proximoEnsaio ? (
         <article className="card-compativel grid gap-3 rounded-2xl p-3.5">
+          {!ensaioJaNoPasso && (<>
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-marca-texto">
               Próximo ensaio · {proximoEnsaio.banda.titulo}
             </span>
-            <span className={`rounded-full px-2.5 py-0.5 text-[0.72rem] font-bold ${
-              proximoEnsaio.meuStatus === 'confirmado' ? 'bg-ok-tint text-ok'
-                : proximoEnsaio.meuStatus === 'recusado' ? 'bg-erro-tint text-erro'
-                : 'bg-aviso-tint text-aviso'
-            }`}>
-              {proximoEnsaio.meuStatus === 'confirmado' ? '✓ Vou' : proximoEnsaio.meuStatus === 'recusado' ? '✕ Não vou' : '● Aguardando'}
-            </span>
+            <SeloPresenca status={proximoEnsaio.meuStatus} />
           </div>
 
           <div>
@@ -265,10 +271,11 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
               )}
             </div>
           </div>
+          </>)}
 
           <div className="grid gap-2 rounded-xl border border-borda bg-fundo p-2.5">
             <div className="flex items-center justify-between text-[0.7rem] font-bold uppercase tracking-wider text-suave">
-              <span>Checklist / Pauta do ensaio</span>
+              <span>{ensaioJaNoPasso ? `Checklist / Pauta · ${proximoEnsaio.titulo}` : 'Checklist / Pauta do ensaio'}</span>
               <span>{pautaProximo.filter(n => n.concluido).length}/{pautaProximo.length}</span>
             </div>
             {pautaProximo.length > 0 ? (
@@ -325,28 +332,30 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {passos.principal.tipo !== 'responder-presenca' && (<>
+            {passos.principal.tipo !== 'responder-presenca' && !ensaioJaNoPasso && (<>
             <button
               type="button"
               onClick={() => presencaMut.mutate({ ensaioId: proximoEnsaio.id, status: 'confirmado' })}
-              className={`btn-tactil min-h-[44px] rounded-lg border px-3 text-[0.78rem] font-bold ${
+              className={`btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-lg border px-3 text-[0.78rem] font-bold ${
                 proximoEnsaio.meuStatus === 'confirmado'
                   ? 'border-ok bg-ok-tint text-ok'
                   : 'border-borda bg-fundo text-forte'
               }`}
             >
-              ✓ Vou
+              <Check className="h-4 w-4" aria-hidden="true" />
+              Vou
             </button>
             <button
               type="button"
               onClick={() => presencaMut.mutate({ ensaioId: proximoEnsaio.id, status: 'recusado' })}
-              className={`btn-tactil min-h-[44px] rounded-lg border px-3 text-[0.78rem] font-bold ${
+              className={`btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-lg border px-3 text-[0.78rem] font-bold ${
                 proximoEnsaio.meuStatus === 'recusado'
                   ? 'border-erro bg-erro-tint text-erro'
                   : 'border-borda bg-fundo text-suave'
               }`}
             >
-              ✕ Não vou
+              <X className="h-4 w-4" aria-hidden="true" />
+              Não vou
             </button>
             </>)}
             <Link
@@ -456,8 +465,12 @@ function ProximoPasso({ passo, carregando, intencao, enviando, aoResponder, aoAg
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={enviando} onClick={() => aoResponder(e.id, 'confirmado')} className={botaoPrimario}>✓ Vou</button>
-            <button type="button" disabled={enviando} onClick={() => aoResponder(e.id, 'recusado')} className={botaoSecundario}>✕ Não vou</button>
+            <button type="button" disabled={enviando} onClick={() => aoResponder(e.id, 'confirmado')} className={botaoPrimario}>
+              <Check className="h-4 w-4" aria-hidden="true" /><span>Vou</span>
+            </button>
+            <button type="button" disabled={enviando} onClick={() => aoResponder(e.id, 'recusado')} className={botaoSecundario}>
+              <X className="h-4 w-4" aria-hidden="true" /><span>Não vou</span>
+            </button>
           </div>
         </section>
       );
@@ -501,7 +514,10 @@ function ProximoPasso({ passo, carregando, intencao, enviando, aoResponder, aoAg
         <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
           {rotulo}
           <div>
-            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">{e.titulo}</h2>
+            <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-display text-[1.25rem] font-semibold leading-tight text-forte">
+              {e.titulo}
+              {e.repete && <SeloSerie />}
+            </h2>
             <p className="mt-1 text-[0.86rem] text-suave">
               {e.banda.titulo} · {formatarDataHora(e.dataInicio)}{e.localTexto ? ` · ${e.localTexto}` : ''}
               {estaConfirmado ? ' · Você vai' : ' · Você disse que não vai'}
@@ -525,6 +541,25 @@ function ProximoPasso({ passo, carregando, intencao, enviando, aoResponder, aoAg
           </button>
         </section>
       );
+    case 'aguardando': {
+      const outras = passo.quantidade - 1;
+      return (
+        <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
+          {rotulo}
+          <div>
+            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">Aguardando a resposta de {passo.conversa.anuncio.titulo}</h2>
+            <p className="mt-1 text-[0.86rem] text-suave">
+              {outras > 0 ? `E de mais ${outras === 1 ? '1 banda' : `${outras} bandas`}. ` : ''}
+              A banda decide se quer ouvir você tocar. Enquanto isso, veja outras bandas perto de você.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Link to="/mural" className={botaoPrimario}><Compass className="h-4 w-4" aria-hidden="true" /><span>Ver o Mural</span></Link>
+            <Link to={`/conversa/${passo.conversa.id}`} className={botaoSecundario}>Abrir conversa</Link>
+          </div>
+        </section>
+      );
+    }
     case 'comecar':
       return (
         <section aria-label="Próximo passo" className={FORMATO_CARTAO}>

@@ -1,6 +1,7 @@
 // Candidaturas, triagem (em análise / aprovado / não selecionado), conversas, contagem de Avisos e bloqueios.
 import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { anuncios, avisos, bloqueios, contatos, ensaioParticipantes, ensaios, interesses, mensagens, usuarios, vagas } from '../db/schema.js';
+import { agruparPor, json } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
@@ -16,18 +17,7 @@ import type {
   ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, OrigemCandidatura, ProximoEnsaioResumo, StatusPresenca, UsuarioCurto
 } from '../../shared/tipos.js';
 
-const json = <T>(s: string, padrao: T): T => { try { return JSON.parse(s) as T; } catch { return padrao; } };
 const origemDe = (c: { origem: string }): OrigemCandidatura => (c.origem === 'convite' ? 'convite' : 'candidatura');
-
-function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]> {
-  const mapa = new Map<T[K], T[]>();
-  for (const x of linhas) {
-    let lista = mapa.get(x[chave]);
-    if (!lista) { lista = []; mapa.set(x[chave], lista); }
-    lista.push(x);
-  }
-  return mapa;
-}
 
 function perfilDe(u: { id: number; nome: string; instrumentos: string; temFoto: boolean; fotoAtualizadaEm: number }): UsuarioCurto {
   return {

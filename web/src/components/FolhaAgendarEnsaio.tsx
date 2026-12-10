@@ -304,13 +304,13 @@ export function FolhaAgendarEnsaio({
                             key={inst}
                             type="button"
                             onClick={() => toggleInstCand(c.contatoId, inst)}
-                            className={`rounded-full border px-2.5 py-1 text-[0.75rem] font-semibold ${
+                            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[0.75rem] font-semibold ${
                               selecionados.includes(inst)
                                 ? 'border-marca bg-marca-tint text-marca-texto'
                                 : 'border-borda bg-superficie text-suave'
                             }`}
                           >
-                            {selecionados.includes(inst) ? '✓ ' : ''}{inst}
+                            {selecionados.includes(inst) && <Check className="mr-1 h-3.5 w-3.5 flex-none" aria-hidden="true" />}{inst}
                           </button>
                         ))}
                       </div>

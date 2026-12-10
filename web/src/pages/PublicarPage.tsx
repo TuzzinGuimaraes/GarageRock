@@ -3,21 +3,23 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, ChevronLeft, Plus, Trash2 } from 'lucide-react';
-import { ESTILOS, INSTRUMENTOS, NIVEIS_VAGA, NIVEL_QUALQUER, type NivelVaga, type Regiao } from '@shared/catalogo';
+import { INSTRUMENTOS, NIVEIS_VAGA, NIVEL_QUALQUER, type NivelVaga, type Regiao } from '@shared/catalogo';
 import { editarAnuncioSchema, publicarAnuncioSchema } from '@shared/schemas';
 import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { SeletorEstilos } from '../components/SeletorEstilos.tsx';
 import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
-import { CriarBandaFechada } from './CriarBandaFechadaPage.tsx';
+import { CriarBandaFechada, type ComecoDaBandaFechada } from './CriarBandaFechadaPage.tsx';
 
 const FREQUENCIAS_RAPIDAS = ['Semanal', 'Quinzenal', 'Fins de semana', 'A combinar'];
 const OBJETIVOS_RAPIDOS = ['Tocar por diversão', 'Shows em bares', 'Projeto autoral', 'Cover / Tributo'];
 
-// `?modo=fechada` é o caminho de quem veio "organizar a minha" (ticket 10); sem ele, o wizard completo com Vagas.
+// `?modo=fechada` é o caminho de quem veio "organizar a minha" (ticket 10) e de quem escolhe "Só gerenciar ensaios" no
+// wizard; sem ele, o wizard completo com Vagas.
 export function PublicarPage() {
   const [params] = useSearchParams();
   return params.get('modo') === 'fechada' ? <CriarBandaFechada /> : <PublicarVagas />;
@@ -33,7 +35,6 @@ function PublicarVagas() {
   const [passo, setPasso] = useState<1 | 2 | 3>(1);
   const [titulo, setTitulo] = useState('');
   const [estilos, setEstilos] = useState<string[]>([]);
-  const [fechada, setFechada] = useState(false);
   const [formacaoAberta, setFormacaoAberta] = useState(false);
   const [regiao, setRegiao] = useState<Regiao | ''>(usuario?.regiao ?? '');
   const [vagas, setVagas] = useState<{ instrumento: string; nivel: NivelVaga }[]>([]);
@@ -48,12 +49,10 @@ function PublicarVagas() {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
-  const toggleEstilo = (e: string) => {
-    setEstilos(prev => {
-      if (prev.includes(e)) return prev.filter(x => x !== e);
-      if (prev.length >= 5) { avisar('Escolha no máximo 5 estilos.'); return prev; }
-      return [...prev, e];
-    });
+  // "Só gerenciar ensaios" é a Banda fechada, num caminho só: leva para lá com o que já foi preenchido.
+  const soGerenciarEnsaios = () => {
+    const comeco: ComecoDaBandaFechada = { titulo, estilos, regiao };
+    navigate('/publicar?modo=fechada', { state: comeco });
   };
 
   const toggleVaga = (inst: string) => {
@@ -91,7 +90,7 @@ function PublicarVagas() {
       return;
     }
     if (passo === 2) {
-      if (!fechada && !formacaoAberta && vagas.length === 0) {
+      if (!formacaoAberta && vagas.length === 0) {
         setErro('Escolha ao menos um instrumento, marque "Formação em aberto" ou escolha "Só gerenciar ensaios".');
         requestAnimationFrame(() => erroRef.current?.focus());
         return;
@@ -110,9 +109,8 @@ function PublicarVagas() {
       titulo,
       estilos,
       regiao: regiao || null,
-      fechada,
-      formacaoAberta: fechada ? false : formacaoAberta,
-      vagas: (fechada || formacaoAberta) ? [] : vagas,
+      formacaoAberta,
+      vagas: formacaoAberta ? [] : vagas,
       formacao: formacao.filter(i => i.instrumento || i.nome.trim()),
       descricao,
       objetivo,
@@ -131,7 +129,7 @@ function PublicarVagas() {
       const { id } = await api.post<{ id: number }>('/api/anuncios', corpo);
       qc.invalidateQueries({ queryKey: qk.meusAnuncios });
       qc.invalidateQueries({ queryKey: ['anuncios'] });
-      avisar(fechada ? 'Banda criada! Agora você pode convidar integrantes e agendar ensaios.' : 'Anúncio publicado no mural.');
+      avisar('Anúncio publicado no mural.');
       navigate(`/meus-anuncios/${id}`, { replace: true });
       perguntarPush('Quando alguém se candidatar, confirmar presença ou escrever, o celular avisa você.', usuario?.id);
     } catch (ex) {
@@ -212,27 +210,7 @@ function PublicarVagas() {
             </button>
           </div>
 
-          <fieldset className="grid gap-2.5">
-            <div className="flex items-center justify-between">
-              <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Estilos (até 5)</legend>
-              <span className="text-[0.78rem] text-suave">{estilos.length}/5</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {ESTILOS.map(est => {
-                const marcado = estilos.includes(est);
-                return (
-                  <label key={est} className="marcador relative cursor-pointer">
-                    <input type="checkbox" checked={marcado} onChange={() => toggleEstilo(est)} className="sr-only" />
-                    <span className={`btn-tactil inline-flex min-h-[44px] items-center rounded-xl border px-3.5 text-[0.88rem] font-semibold ${
-                      marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
-                    }`}>
-                      {marcado ? '✓ ' : ''}{est}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+          <SeletorEstilos valor={estilos} aoMudar={setEstilos} />
 
           <SeletorRegiao rotulo="Região da banda" valor={regiao} aoMudar={setRegiao} vazio="Escolha a Região" ajuda="Onde vocês ensaiam. Aparece no anúncio e ajuda quem é da mesma Região a achar vocês." />
         </div>
@@ -245,10 +223,10 @@ function PublicarVagas() {
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                aria-pressed={!fechada && !formacaoAberta}
-                onClick={() => { setFechada(false); setFormacaoAberta(false); }}
+                aria-pressed={!formacaoAberta}
+                onClick={() => setFormacaoAberta(false)}
                 className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
-                  !fechada && !formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
+                  !formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
                 }`}
               >
                 <span className="text-[0.88rem] font-bold text-forte">Vagas específicas</span>
@@ -256,10 +234,10 @@ function PublicarVagas() {
               </button>
               <button
                 type="button"
-                aria-pressed={!fechada && formacaoAberta}
-                onClick={() => { setFechada(false); setFormacaoAberta(true); }}
+                aria-pressed={formacaoAberta}
+                onClick={() => setFormacaoAberta(true)}
                 className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
-                  !fechada && formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
+                  formacaoAberta ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
                 }`}
               >
                 <span className="text-[0.88rem] font-bold text-forte">Formação em aberto</span>
@@ -268,22 +246,15 @@ function PublicarVagas() {
             </div>
             <button
               type="button"
-              aria-pressed={fechada}
-              onClick={() => { setFechada(true); setFormacaoAberta(false); }}
-              className={`btn-tactil grid gap-0.5 rounded-xl border p-3.5 text-left ${
-                fechada ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie'
-              }`}
+              onClick={soGerenciarEnsaios}
+              className="btn-tactil grid gap-0.5 rounded-xl border border-borda bg-superficie p-3.5 text-left"
             >
               <span className="text-[0.88rem] font-bold text-forte">Só gerenciar ensaios (banda fechada)</span>
               <span className="text-[0.76rem] text-suave">Não aparece no Mural agora — convide integrantes e use o calendário.</span>
             </button>
           </div>
 
-          {fechada ? (
-            <p className="rounded-xl border border-borda bg-superficie p-3.5 text-[0.86rem] text-suave">
-              A banda fica pronta para convidar integrantes por link e agendar ensaios. Se precisar de músicos depois, basta abrir vagas na aba Bandas.
-            </p>
-          ) : !formacaoAberta ? (
+          {!formacaoAberta ? (
             <fieldset className="grid gap-2">
               <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">
                 Toque nas vagas abertas
@@ -602,7 +573,6 @@ function FormularioEditar({
   erroRef: React.RefObject<HTMLParagraphElement | null>;
   aoSalvar: (corpo: Record<string, unknown>) => Promise<void>;
 }) {
-  const { avisar } = useAppUi();
   const [titulo, setTitulo] = useState(a.titulo);
   const [estilos, setEstilos] = useState<string[]>(a.estilos);
   const [descricao, setDescricao] = useState(a.descricao);
@@ -613,14 +583,6 @@ function FormularioEditar({
   const [horarios, setHorarios] = useState(a.horarios === 'A combinar' ? '' : a.horarios);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
-
-  const toggleEstilo = (e: string) => {
-    setEstilos(prev => {
-      if (prev.includes(e)) return prev.filter(x => x !== e);
-      if (prev.length >= 5) { avisar('Escolha no máximo 5.'); return prev; }
-      return [...prev, e];
-    });
-  };
 
   return (
     <div className="grid gap-4 pb-6">
@@ -661,24 +623,7 @@ function FormularioEditar({
             className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
-        <fieldset className="grid gap-2">
-          <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Estilos (até 5)</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {ESTILOS.map(est => {
-              const marcado = estilos.includes(est);
-              return (
-                <label key={est} className="marcador relative cursor-pointer">
-                  <input type="checkbox" checked={marcado} onChange={() => toggleEstilo(est)} className="sr-only" />
-                  <span className={`inline-flex min-h-[44px] items-center rounded-lg border px-3 text-[0.85rem] font-semibold ${
-                    marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
-                  }`}>
-                    {marcado ? '✓ ' : ''}{est}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+        <SeletorEstilos valor={estilos} aoMudar={setEstilos} />
 
         <SeletorRegiao rotulo="Região da banda" valor={regiao} aoMudar={setRegiao} vazio="Sem Região" />
 

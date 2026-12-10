@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft } from 'lucide-react';
+import { Check, ChevronLeft } from 'lucide-react';
 import { INSTRUMENTOS, type Nivel, type Regiao } from '@shared/catalogo';
 import { estouDisponivelSchema } from '@shared/schemas';
 import type { EstouDisponivel } from '@shared/tipos';
@@ -112,7 +112,7 @@ function Formulario({ oferta, aoPublicar }: { oferta: EstouDisponivel | null; ao
                   <span className={`btn-tactil inline-flex min-h-[44px] items-center rounded-xl border px-3.5 text-[0.88rem] font-semibold peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-marca ${
                     marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                   }`}>
-                    {marcado ? '✓ ' : ''}{i}
+                    {marcado && <Check className="mr-1 h-3.5 w-3.5 flex-none" aria-hidden="true" />}{i}
                   </span>
                 </label>
               );

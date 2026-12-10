@@ -216,10 +216,11 @@ export function MuralPage() {
         </p>
       )}
 
-      {/* Botão flutuante "+ Nova banda": só com conta (o visitante tem "Criar conta" na navegação). */}
+      {/* Botão flutuante "+ Nova banda": só com conta (o visitante tem "Criar conta" na navegação). No desktop, alinhado à
+          direita da coluna de conteúdo, ao lado da barra lateral (as mesmas medidas do Layout). */}
       {usuario && (
-        <div className="pointer-events-none fixed bottom-[calc(var(--abas)+14px+env(safe-area-inset-bottom))] left-0 right-0 z-10">
-          <div className="mx-auto flex max-w-[520px] justify-end px-4">
+        <div className="pointer-events-none fixed bottom-[calc(var(--abas)+14px+env(safe-area-inset-bottom))] left-0 right-0 z-10 lg:bottom-6 lg:left-[var(--lateral)] lg:px-8">
+          <div className="mx-auto flex max-w-[520px] justify-end px-4 lg:max-w-[760px] lg:px-0">
             <Link
               to="/publicar"
               className="btn-tactil pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline shadow-lg"

@@ -4,6 +4,10 @@ process.env.TZ = 'UTC';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { iniciar, novaConta, anuncioMusico, DIA, type AppTeste, type ClienteTeste } from './apoio.js';
+import type { Banco } from '../../server/db/index.js';
+import { criarAvisos } from '../../server/dominio/avisos.js';
+import { criarBanda } from '../../server/dominio/banda.js';
+import { criarEnsaios } from '../../server/dominio/ensaios.js';
 
 const SEGREDO = 'segredo-da-rotina-de-teste';
 const SEMANA = 7 * DIA;
@@ -59,6 +63,9 @@ test('"Repetir toda semana" cria 8 ocorrências às 19:00 de Brasília, cada uma
   assert.equal(lista[0].id, primeiro);
   // 22:00 UTC de cada sexta, de 04/12/2026 a 22/01/2027: Brasília não tem horário de verão.
   assert.deepEqual(lista.map(e => e.dataInicio), [4, 11, 18, 25, 32, 39, 46, 53].map(d => Date.UTC(2026, 11, d, 22, 0)));
+  // As 8 vêm da mesma série, para a tela agrupá-las.
+  assert.equal(new Set(lista.map(e => e.serieId)).size, 1);
+  assert.equal(typeof lista[0].serieId, 'number');
   for (const e of lista) {
     assert.equal(e.repete, true);
     assert.equal(e.titulo, 'Ensaio de sexta');
@@ -86,6 +93,7 @@ test('"Repetir toda semana" cria 8 ocorrências às 19:00 de Brasília, cada uma
   // Sem "Repetir toda semana", o Ensaio continua avulso.
   const avulso = await marcar(lia, SEXTA_19H + 3600_000, { titulo: 'Ensaio extra' });
   assert.equal((await ensaiosDe(lia)).find(e => e.id === avulso).repete, false);
+  assert.equal((await ensaiosDe(lia)).find(e => e.id === avulso).serieId, null);
 });
 
 test('Tryout não se repete', async t => {
@@ -137,6 +145,58 @@ test('a rotina mantém 8 ocorrências futuras em cada série ativa, sem duplicar
   assert.equal((await ensaiosDe(bia)).some(e => e.dataInicio === cancelada.dataInicio), false);
 });
 
+// A parte da rotina que estende as séries, sobre o mesmo banco do app, com o tempo e o banco escolhidos pelo teste.
+function rotinaDasSeries(app: AppTeste, { db = app.db, tempoDasSeriesMs }: { db?: Banco; tempoDasSeriesMs?: number } = {}) {
+  const agora = () => app.relogio.t;
+  return criarEnsaios({ db, agora, banda: criarBanda({ db }), avisos: criarAvisos({ db, agora }), tempoDasSeriesMs });
+}
+
+test('com tempo para uma série por chamada, a rotina começa pela mais atrasada e nenhuma fica sem extensão', async t => {
+  const { app, lia, bia, ensaiosDe, marcar } = await cenario(t);
+  await marcar(lia, SEXTA_19H, { repetir: true });
+  // Bia lidera outra Banda, com um Ensaio que se repete aos sábados, marcado depois.
+  const duo = (await bia.post('/api/anuncios', anuncioMusico({ titulo: 'Duo de Sábado', fechada: true, vagas: [] }))).dados.id as number;
+  const sabado = await bia.post('/api/ensaios', { anuncioId: duo, titulo: 'Ensaio de sábado', dataInicio: SEXTA_19H + DIA, duracaoMin: 120, repetir: true });
+  assert.equal(sabado.status, 201);
+
+  // A primeira sexta e o primeiro sábado já passaram: cada série precisa de mais uma ocorrência.
+  app.avancar(8);
+  const rotina = rotinaDasSeries(app, { tempoDasSeriesMs: 0 });
+  assert.equal(await rotina.estenderSeries(), 1);
+  assert.equal(await rotina.estenderSeries(), 1, 'a segunda chamada estende a outra série, não a que já está em dia');
+  assert.equal(await rotina.estenderSeries(), 0);
+  const futuras = (lista: any[]) => lista.filter(e => e.dataInicio > app.relogio.t).length;
+  assert.equal(futuras(await ensaiosDe(lia)), 8);
+  assert.equal(futuras(((await bia.get('/api/ensaios')).dados as any[]).filter(e => e.banda.id === duo)), 8);
+});
+
+test('a série substituída por "Este e os próximos" enquanto a rotina rodava não ganha ocorrência a mais', async t => {
+  const { app, lia, bia, ensaiosDe, marcar } = await cenario(t);
+  await marcar(lia, SEXTA_19H, { repetir: true });
+  app.avancar(8);
+  const segunda = (await ensaiosDe(lia))[1];
+  // A rotina já leu a série como ativa; antes de estendê-la, a Líder refaz a série a partir da segunda sexta.
+  let refeita = false;
+  const db: Banco = Object.create(app.db, {
+    transacao: {
+      value: async <T>(fn: Parameters<Banco['transacao']>[0]) => {
+        if (!refeita) {
+          refeita = true;
+          const r = await lia.patch(`/api/ensaios/${segunda.id}`, { localTexto: 'Estúdio 9', alcance: 'este-e-proximos' });
+          assert.equal(r.status, 200, JSON.stringify(r.dados));
+        }
+        return app.db.transacao(fn) as Promise<T>;
+      }
+    }
+  });
+  assert.equal(await rotinaDasSeries(app, { db }).estenderSeries(), 0);
+  assert.equal(refeita, true);
+  // Uma ocorrência por sexta: a primeira, que já passou, e as 8 da série nova.
+  const lista = await ensaiosDe(bia);
+  assert.deepEqual(lista.map(e => e.dataInicio), semanas(SEXTA_19H, 9));
+  assert.deepEqual(lista.slice(1).map(e => e.localTexto), Array(8).fill('Estúdio 9'));
+});
+
 test('editar "Só este" muda só a ocorrência; "Este e os próximos" abre uma série nova e o passado não muda', async t => {
   const { app, lia, bia, rotina, ensaiosDe, marcar } = await cenario(t);
   await marcar(lia, SEXTA_19H, { repetir: true });
@@ -185,6 +245,23 @@ test('editar "Só este" muda só a ocorrência; "Este e os próximos" abre uma s
   // A série antiga não é mais estendida; a nova já tem as 8.
   assert.equal((await rotina()).ocorrencias, 0);
   assert.equal((await ensaiosDe(bia)).length, 10);
+});
+
+test('cancelar "Este e os próximos" avisa também quem entrou na Banda depois de a série ser marcada', async t => {
+  const { app, lia, bia, banda, ensaiosDe, marcar } = await cenario(t);
+  await marcar(lia, SEXTA_19H, { repetir: true });
+  // Duda entra pelo Link da banda depois: as ocorrências já marcadas não têm a linha de Presença dela.
+  const duda = await novaConta(app, { nome: 'Duda', instrumentos: ['Voz'] });
+  const { token } = (await lia.post(`/api/anuncios/${banda}/convite-banda`)).dados;
+  assert.equal((await duda.post(`/api/convite-banda/${token}/entrar`, { instrumento: 'Voz' })).status, 200);
+
+  const lista = await ensaiosDe(bia);
+  assert.equal((await lia.del(`/api/ensaios/${lista[2].id}`, { alcance: 'este-e-proximos' })).status, 200);
+  for (const [c, nome] of [[bia, 'Bia'], [duda, 'Duda']] as const) {
+    assert.deepEqual((await avisosDeEnsaio(c)).filter(a => a.evento === 'serie-cancelada').map(a => a.resumo),
+      ['cancelou "Ensaio de sexta" (toda sexta às 19:00) a partir de 18/12'], nome);
+  }
+  assert.equal((await avisosDeEnsaio(lia)).filter(a => a.evento === 'serie-cancelada').length, 0, 'quem cancelou não se avisa');
 });
 
 test('cancelar "Só este" e "Este e os próximos": só quem marcou ou o Líder, e o passado não muda', async t => {
