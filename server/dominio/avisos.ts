@@ -1,13 +1,14 @@
 // Módulo Avisos (ticket 15): emitir um Aviso grava a linha na transação em curso e agenda o push para depois do
 // commit (`db.depois`; rollback não manda push). O Aviso guarda o evento e as referências (Candidatura, Banda, Ensaio,
 // Vaga); título, resumo e URL saem na leitura, sempre na hora de Brasília (ADR 0003). Avisos gravados antes do módulo,
-// sem evento, mostram o `resumo` que ficou no banco.
+// sem evento, mostram o `resumo` que ficou no banco; os novos gravam lá também o texto da emissão, para o código anterior.
 import { and, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { anuncios, avisos, contatos, ensaioParticipantes, ensaioSeries, ensaios, usuarios, vagas } from '../db/schema.js';
+import { json, juntar } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { CargaPush } from '../push.js';
-import { FUSO_BRASILIA, formatarDataCurta, formatarDataHoraCurta, formatarRepeticao } from '../../shared/tempo.js';
+import { FUSO_BRASILIA, formatarDataCurta, formatarDataHoraCurta, formatarDataHoraRelativa, formatarRepeticao } from '../../shared/tempo.js';
 import { REGIOES } from '../../shared/catalogo.js';
 import type { Aviso, EventoAviso, NivelVaga, ProximoEnsaioResumo, StatusPresenca, TipoAviso } from '../../shared/tipos.js';
 
@@ -66,6 +67,8 @@ const TIPO: Record<EventoAviso, TipoAviso> = {
 
 /** O que a leitura de um Aviso traz do banco para montar o texto. */
 interface Contexto {
+  /** Quando o texto é montado: o lembrete diz "hoje" ou "amanhã" a partir daqui. */
+  agora: number;
   tipo: TipoAviso;
   resumo: string;
   de: string;
@@ -79,12 +82,10 @@ interface Contexto {
 
 interface Texto { resumo: string; url: string; push: CargaPush | null }
 
-const juntar = (xs: string[]) => xs.length < 2 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1);
 const quando = (ms: number) => formatarDataHoraCurta(ms, { fuso: FUSO_BRASILIA });
 /** "toda sexta às 19:00" e "04/12" de uma ocorrência de série. */
 const regraDe = (e: NonNullable<Contexto['ensaio']>) => formatarRepeticao(e.serieInicio ?? e.dataInicio, { fuso: FUSO_BRASILIA });
 const diaDe = (ms: number) => formatarDataCurta(ms, { fuso: FUSO_BRASILIA });
-const json = <T>(s: string, padrao: T): T => { try { return JSON.parse(s) as T; } catch { return padrao; } };
 
 const conversa = (c: Contexto) => (c.contatoId ? `/conversa/${c.contatoId}` : '/avisos');
 const minhaBanda = (c: Contexto) => (c.anuncioId ? `/meus-anuncios/${c.anuncioId}` : '/avisos');
@@ -170,7 +171,7 @@ const TEXTOS: { [E in EventoAviso]: (c: Contexto, d: DadosDoEvento[E]) => Texto 
   // O lembrete leva ao Ensaio, onde dá para responder a Presença; quem ainda não respondeu recebe a pergunta.
   lembrete: ({ ensaio: e, ...c }) => {
     if (!e) return null;
-    const resumo = `"${e.titulo}" começa ${quando(e.dataInicio)}`;
+    const resumo = `"${e.titulo}" começa ${formatarDataHoraRelativa(e.dataInicio, c.agora, { fuso: FUSO_BRASILIA })}`;
     const url = `/ensaios?ensaio=${e.id}`;
     return { resumo, url, push: { titulo: `Lembrete · ${c.banda}`, corpo: `${resumo}.${e.meuStatus === 'pendente' ? ' Você vai?' : ''}`, url } };
   },
@@ -250,11 +251,13 @@ export function criarAvisos({
       .where(onde)
       .orderBy(desc(avisos.id));
     const linhas = limite ? await consulta.limit(limite) : await consulta;
+    const t = agora();
     return linhas.map(n => {
       const tipo = n.tipo as TipoAviso;
       const evento = eventoDe(n.evento);
       const status = (n.partStatus ?? null) as StatusPresenca | null;
       const texto = textoDo(evento, n.dados, {
+        agora: t,
         tipo,
         resumo: n.resumo,
         de: n.deNome,
@@ -324,8 +327,13 @@ export function criarAvisos({
         deId: de,
         criadoEm: t
       }))).returning({ id: avisos.id })).map(r => r.id);
+      const lidos = (await ler(inArray(avisos.id, ids))).reverse();
+      // O texto montado também vai para `resumo`: se o deploy voltar ao código anterior, que só lê o `resumo`, o Aviso
+      // não aparece vazio. A leitura daqui continua montando o texto pelo evento.
+      const valores = sql.join(lidos.map(x => sql`(${x.aviso.id}::bigint, ${x.aviso.resumo}::text)`), sql`, `);
+      await db.orm.execute(sql`UPDATE ${avisos} SET resumo = v.resumo FROM (VALUES ${valores}) AS v(id, resumo) WHERE ${avisos.id} = v.id`);
       if (!push) return;
-      const cargas = (await ler(inArray(avisos.id, ids))).reverse().filter(x => x.push);
+      const cargas = lidos.filter(x => x.push);
       db.depois(() => {
         for (const x of cargas) notificar(x.para, x.push!);
       });

@@ -1,6 +1,6 @@
 // Avisos: apenas eventos reais (candidaturas, decisões, convites, ensaios e lembretes), com update otimista ao marcar lidos.
 import { Link } from 'react-router-dom';
-import { BellRing, CalendarClock, CalendarDays, MapPin, Repeat } from 'lucide-react';
+import { BellRing, CalendarClock, CalendarDays, Check, MapPin, Music, Repeat, Star } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Aviso, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -10,7 +10,12 @@ import { tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
 import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
+import { SeloPresenca } from '../components/SeloPresenca.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
+
+// Ensaio que se repete (ticket 16): o Aviso é da série inteira, então a Presença se responde em cada ocorrência, em
+// Ensaios, e não aqui.
+const daSerie = (n: Aviso) => n.evento === 'serie-marcada' || n.evento === 'serie-cancelada';
 
 export function AvisosPage() {
   const qc = useQueryClient();
@@ -63,6 +68,14 @@ export function AvisosPage() {
   });
 
   const lista = avisosQuery.data || [];
+  // Lembrete e "Ensaio marcado" do mesmo Ensaio: só o Aviso mais recente (a lista vem do mais novo) oferece a Presença.
+  const comPresenca = new Set<number>();
+  const ensaiosVistos = new Set<number>();
+  for (const n of lista) {
+    if (n.tipo !== 'ensaio' || daSerie(n) || !n.ensaio || n.ensaio.meuStatus !== 'pendente' || ensaiosVistos.has(n.ensaio.id)) continue;
+    ensaiosVistos.add(n.ensaio.id);
+    comPresenca.add(n.id);
+  }
 
   return (
     <div className="grid gap-3 pt-4">
@@ -100,8 +113,9 @@ export function AvisosPage() {
                   key={n.id}
                   className={`aviso interesse grid gap-2.5 rounded-xl border bg-superficie p-3.5 ${n.lido ? 'border-borda' : 'border-marca'}`}
                 >
-                  <p className="text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
-                    ★ Nova candidatura{seloNovo}
+                  <p className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
+                    <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                    Nova candidatura{seloNovo}
                   </p>
                   <div className="flex items-start gap-2.5">
                     <Avatar pessoa={n.de} />
@@ -130,11 +144,12 @@ export function AvisosPage() {
               );
             }
             if (n.tipo === 'decisao') {
-              const convite = n.resumo === 'convidado';
-              const rotulo = convite ? '♪ Convite para tocar'
-                : n.resumo === 'aprovado' ? '✓ Candidatura aprovada'
+              const convite = n.evento === 'convite-estou-disponivel';
+              const rotulo = convite ? 'Convite para tocar'
+                : n.resumo === 'aprovado' ? 'Candidatura aprovada'
                 : n.resumo === 'recusado' ? 'Atualização da candidatura'
                 : 'Candidatura reaberta';
+              const IconeRotulo = convite ? Music : n.resumo === 'aprovado' ? Check : null;
               const texto = convite ? `${n.titulo} viu seu Estou disponível e convidou você. Responda na Conversa.`
                 : n.resumo === 'aprovado' ? `${n.titulo} aprovou você para avançar.`
                 : n.resumo === 'recusado' ? `${n.titulo} seguiu com outro perfil desta vez.`
@@ -145,7 +160,8 @@ export function AvisosPage() {
                     to={`/conversa/${n.contatoId}`}
                     className={`aviso decisao btn-tactil grid gap-2 rounded-xl border bg-superficie p-3.5 text-inherit no-underline ${n.lido ? 'border-borda' : 'border-marca'}`}
                   >
-                    <span className={`text-[0.74rem] font-bold uppercase tracking-wider ${n.resumo === 'recusado' ? 'text-suave' : 'text-ok'}`}>
+                    <span className={`inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider ${n.resumo === 'recusado' ? 'text-suave' : 'text-ok'}`}>
+                      {IconeRotulo && <IconeRotulo className="h-3.5 w-3.5" aria-hidden="true" />}
                       {rotulo}{seloNovo}
                     </span>
                     <span className="flex items-start gap-2.5">
@@ -205,10 +221,8 @@ export function AvisosPage() {
             }
             if (n.tipo === 'ensaio') {
               const ens = n.ensaio;
-              // Ensaio que se repete (ticket 16): o Aviso é da série inteira, então a Presença se responde em cada
-              // ocorrência, em Ensaios, e não aqui.
-              const serie = n.evento === 'serie-marcada' || n.evento === 'serie-cancelada';
-              const pendente = ens && ens.meuStatus === 'pendente' && !serie;
+              const serie = daSerie(n);
+              const pendente = comPresenca.has(n.id);
               // Lembrete da véspera (ticket 15): vem do app, não de uma pessoa, e leva ao próprio Ensaio.
               const lembrete = n.evento === 'lembrete';
               return (
@@ -224,15 +238,7 @@ export function AvisosPage() {
                         : <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />}
                       {lembrete ? 'Lembrete de ensaio' : serie ? 'Ensaio toda semana' : 'Ensaio / Tryout'}{seloNovo}
                     </span>
-                    {ens && !serie && (
-                      <span className={`rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${
-                        ens.meuStatus === 'confirmado' ? 'bg-ok-tint text-ok'
-                          : ens.meuStatus === 'recusado' ? 'bg-erro-tint text-erro'
-                          : 'bg-aviso-tint text-aviso'
-                      }`}>
-                        {ens.meuStatus === 'confirmado' ? '✓ Vou' : ens.meuStatus === 'recusado' ? '✕ Não vou' : '● Aguardando'}
-                      </span>
-                    )}
+                    {ens && !serie && <SeloPresenca status={ens.meuStatus} compacto />}
                   </div>
                   <div className="flex items-start gap-2.5">
                     {lembrete ? (
@@ -303,8 +309,9 @@ export function AvisosPage() {
                   onClick={() => marcarUm(n.id)}
                   className={`aviso convite btn-tactil grid gap-2 rounded-xl border bg-superficie p-3.5 text-inherit no-underline ${n.lido ? 'border-borda' : 'border-marca'}`}
                 >
-                  <span className="text-[0.74rem] font-bold uppercase tracking-wider text-azul">
-                    ♪ Banda &amp; formação{seloNovo}
+                  <span className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-azul">
+                    <Music className="h-3.5 w-3.5" aria-hidden="true" />
+                    Banda &amp; formação{seloNovo}
                   </span>
                   <span className="flex items-start gap-2.5">
                     <Avatar pessoa={n.de} />

@@ -137,16 +137,25 @@ export const alertaVagasSchema = z.object({
   ligado: z.boolean({ invalid_type_error: 'Indique se o alerta fica ligado.', required_error: 'Indique se o alerta fica ligado.' })
 });
 
-// Vaga: só o instrumento (Qualquer nível) ou instrumento com Nível.
-export const vagaNovaSchema = z.union([
-  instrumentoSchema.transform(instrumento => ({ instrumento, nivel: NIVEL_QUALQUER as (typeof NIVEIS_VAGA)[number] })),
-  z.object({ instrumento: instrumentoSchema, nivel: nivelVagaSchema.optional().default(NIVEL_QUALQUER) })
-]);
-
-export const adicionarVagaSchema = z.object({
+// Vaga: o instrumento e o Nível, Qualquer nível se não vier.
+const camposVaga = {
   instrumento: instrumentoSchema,
   nivel: nivelVagaSchema.optional().default(NIVEL_QUALQUER)
-});
+};
+
+// Vaga ao publicar: só o instrumento ou instrumento com Nível. Cada erro sai com a mensagem do campo.
+export const vagaNovaSchema = z.preprocess(
+  v => (typeof v === 'string' ? { instrumento: v } : v),
+  z.object(camposVaga, { invalid_type_error: 'Vagas: valor inválido.', required_error: 'Vagas: valor inválido.' })
+);
+
+export const adicionarVagaSchema = z.object(camposVaga);
+
+// Vaga existente: abrir ou fechar, mudar o Nível, ou os dois.
+export const alterarVagaSchema = z.object({
+  aberta: z.boolean({ invalid_type_error: 'Indique se a vaga fica aberta.' }).optional(),
+  nivel: nivelVagaSchema.optional()
+}).refine(d => d.aberta !== undefined || d.nivel !== undefined, { message: 'Indique se a vaga fica aberta ou o Nível da vaga.' });
 
 export const integranteSchema = z.object({
   instrumento: instrumentoSchema,

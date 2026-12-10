@@ -146,7 +146,8 @@ export const avisos = pgTable('avisos', {
   /** Aviso de tipo `vaga`: a Vaga que abriu. */
   vagaId: bigint('vaga_id', { mode: 'number' }).references(() => vagas.id, { onDelete: 'cascade' }),
   deId: bigint('de_id', { mode: 'number' }).notNull().references(() => usuarios.id),
-  /** Texto gravado pelo código anterior ao módulo Avisos: reserva para Avisos sem `evento`. */
+  /** Texto pronto: o que o código anterior ao módulo Avisos lê. Os Avisos novos gravam o texto da emissão; a leitura
+   * monta de novo pelo `evento` e só usa este como reserva. */
   resumo: text('resumo').notNull().default(''),
   /** O que aconteceu (`EventoAviso`); o texto sai daqui na leitura. Vazio nos Avisos antigos. */
   evento: text('evento'),

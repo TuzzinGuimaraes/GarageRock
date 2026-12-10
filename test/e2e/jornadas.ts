@@ -147,6 +147,11 @@ export function registrarJornadas(desktop: boolean) {
     folha = rui.locator('dialog[open]');
     await folha.getByRole('button', { name: /Enviar candidatura/ }).click();
     await rui.getByText(/Candidatura enviada: Voz e Bateria/).waitFor();
+
+    // Com a Candidatura em análise, o Início diz de quem é a resposta que falta, não "Comece"
+    await rui.goto(base + '/');
+    await rui.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Aguardando a resposta de Trio de garagem' }).waitFor();
+    assert.equal(await rui.getByText(/Comece pela sua banda/).count(), 0);
   });
 
   test('Lia vê candidatura em Avisos, aprova Rui e conversa com envio otimista', async () => {
@@ -224,7 +229,7 @@ export function registrarJornadas(desktop: boolean) {
     assert.deepEqual(erros, []);
   });
 
-  test('Lia agenda ensaio com tryout para Rui, Rui confirma em Avisos e Lia vê checklist no Início', async () => {
+  test('Lia agenda ensaio com tryout para Rui, Rui confirma em Avisos e Lia vê o Tryout no Início', async () => {
     await lia.goto(base + '/ensaios');
     await lia.getByRole('button', { name: 'Novo' }).click();
     const folha = lia.locator('dialog[open]');
@@ -238,13 +243,13 @@ export function registrarJornadas(desktop: boolean) {
     // Rui vê o convite direto em Avisos (sino do cabeçalho) e confirma presença em 1 toque
     await rui.goto(base + '/avisos');
     await rui.getByRole('button', { name: 'Confirmar presença' }).click();
-    await rui.getByText('✓ Vou').first().waitFor();
+    await rui.getByText('Vou', { exact: true }).first().waitFor();
 
-    // Lia vê calendário mensal + checklist interativa no Início
+    // No Início de Lia, o Tryout é o próximo passo, sem um segundo cartão do mesmo Ensaio logo abaixo
     await lia.goto(base + '/');
     await lia.getByRole('heading', { name: 'Início' }).waitFor();
-    await lia.getByText('Tryout de sábado').first().waitFor();
-    await lia.getByText('Levar baquetas reserva').click();
+    await lia.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Tryout de sábado' }).waitFor();
+    assert.equal(await lia.getByText(/Checklist \/ Pauta do ensaio/).count(), 0);
     assert.deepEqual(erros, []);
   });
 
@@ -441,6 +446,12 @@ export function registrarJornadas(desktop: boolean) {
     await duda.reload();
     assert.equal(await duda.getByLabel('Região', { exact: true }).inputValue(), 'Gama');
     assert.equal(await duda.getByRole('radio', { name: 'Intermediário', exact: true }).isChecked(), true);
+    // o Nível é opcional: dá para voltar para "Sem preferência"
+    await duda.locator('label', { has: duda.getByRole('radio', { name: 'Sem preferência', exact: true }) }).click();
+    await duda.getByText('Pronto, anotei.').first().waitFor();
+    await duda.reload();
+    assert.equal(await duda.getByRole('radio', { name: 'Sem preferência', exact: true }).isChecked(), true);
+    assert.equal(await duda.getByRole('radio', { name: 'Intermediário', exact: true }).isChecked(), false);
 
     // mudar a intenção fica no perfil
     await duda.getByRole('radio', { name: 'Organizar a minha' }).click();
@@ -534,6 +545,19 @@ export function registrarJornadas(desktop: boolean) {
     await rui.goto(base + '/mural');
     await rui.getByText(/anúncio/).first().waitFor();
     assert.equal(await rui.getByRole('link', { name: /Garagem do Beto/ }).count(), 0);
+
+    // No wizard com Vagas, "Só gerenciar ensaios" leva ao mesmo caminho da Banda fechada, com o que já foi preenchido
+    await beto.goto(base + '/publicar');
+    await beto.getByLabel('Nome da banda ou título').fill('Segunda do Beto');
+    await beto.locator('.marcador', { hasText: /^Jazz$/ }).click();
+    await beto.getByLabel('Região da banda', { exact: true }).selectOption('Gama');
+    await beto.getByRole('button', { name: 'Continuar' }).click();
+    await beto.getByRole('button', { name: /Só gerenciar ensaios/ }).click();
+    await beto.waitForURL(/\/publicar\?modo=fechada$/);
+    await beto.getByRole('button', { name: 'Criar banda' }).waitFor();
+    assert.equal(await beto.getByLabel('Nome da banda ou título').inputValue(), 'Segunda do Beto');
+    assert.equal(await beto.locator('.marcador', { hasText: /^Jazz$/ }).locator('input').isChecked(), true);
+    assert.equal(await beto.getByLabel('Região da banda (opcional)', { exact: true }).inputValue(), 'Gama');
     assert.deepEqual(erros, []);
   });
 
@@ -678,6 +702,17 @@ export function registrarJornadas(desktop: boolean) {
     await aviso.getByRole('link', { name: /Ver a vaga/ }).click();
     await otto.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
     assert.match(otto.url(), /\/anuncio\/\d+$/);
+
+    // A Líder muda o Nível da Vaga que já existe, e o Anúncio mostra o Nível novo
+    await lia.getByRole('button', { name: 'Mudar o Nível da vaga de Teclado: Intermediário' }).click();
+    const folhaNivel = lia.locator('dialog[open]');
+    await folhaNivel.locator('label', { has: lia.getByRole('radio', { name: 'Qualquer nível', exact: true }) }).click();
+    await lia.getByText('Vaga de Teclado: Qualquer nível.').waitFor();
+    await lia.getByRole('button', { name: 'Mudar o Nível da vaga de Teclado: Qualquer nível' }).waitFor();
+    await otto.goto(base + '/mural');
+    const cartaoTrio = otto.getByRole('link', { name: /Trio de garagem/ });
+    await cartaoTrio.waitFor();
+    assert.match((await cartaoTrio.textContent())!, /Teclado\s*· Qualquer nível/);
     assert.deepEqual(erros, []);
   });
 
@@ -769,9 +804,13 @@ export function registrarJornadas(desktop: boolean) {
     await vera.getByRole('link', { name: /Meu perfil/ }).waitFor();
     await vera.goto(base + '/avisos');
     const lembrete = vera.locator('.aviso.ensaio', { hasText: 'Lembrete de ensaio' });
-    assert.match((await lembrete.textContent())!, /Trio de garagem.*"Ensaio de véspera" começa \d{2}\/\d{2} às \d{2}:\d{2}\./s);
+    assert.match((await lembrete.textContent())!, /Trio de garagem.*"Ensaio de véspera" começa (hoje|amanhã) às \d{2}:\d{2}\./s);
+    // O Aviso de "Ensaio marcado" do mesmo Ensaio não oferece a Presença outra vez: só o Lembrete, mais recente
+    const marcado = vera.locator('.aviso.ensaio', { hasText: 'marcou "Ensaio de véspera"' });
+    await marcado.getByRole('link', { name: 'Ver em Ensaios' }).waitFor();
+    assert.equal(await marcado.getByRole('button', { name: 'Confirmar presença' }).count(), 0);
     await lembrete.getByRole('button', { name: 'Confirmar presença' }).click();
-    await lembrete.getByText('✓ Vou').waitFor();
+    await lembrete.getByText('Vou', { exact: true }).waitFor();
     await lembrete.getByRole('link', { name: 'Ver o ensaio' }).click();
     await vera.waitForURL(/\/ensaios\?ensaio=\d+/);
     await vera.getByRole('heading', { name: 'Ensaio de véspera' }).first().waitFor();
@@ -810,12 +849,18 @@ export function registrarJornadas(desktop: boolean) {
     await folha.getByRole('button', { name: 'Confirmar agendamento' }).click();
     await beto.getByText('Ensaio marcado toda sexta às 19:00! A banda foi avisada.').waitFor();
 
-    // As próximas 8 sextas já estão marcadas, cada uma com o selo "toda semana".
+    // As próximas 8 sextas já estão marcadas: a primeira aparece completa, com o selo "toda semana", e as outras 7
+    // ficam juntas em "e mais 7 semanas", que abre a lista.
     await beto.getByRole('button', { name: 'Próximos (8)' }).waitFor();
     const ocorrencias = beto.getByRole('link', { name: /Ensaio de sexta/ });
-    assert.equal(await ocorrencias.count(), 8);
+    assert.equal(await ocorrencias.count(), 1);
     assert.match((await ocorrencias.first().textContent())!, desktop ? /toda semana/ : /Ensaio de sexta/);
-    assert.ok(await beto.getByText('toda semana').count() >= 8);
+    await beto.getByText('toda semana').first().waitFor();
+    const maisSemanas = beto.getByRole('button', { name: 'e mais 7 semanas' });
+    assert.equal(await maisSemanas.getAttribute('aria-expanded'), 'false');
+    await maisSemanas.click();
+    await beto.getByRole('list', { name: 'Próximas semanas de Ensaio de sexta' }).waitFor();
+    assert.equal(await ocorrencias.count(), 8);
 
     // Cancela só a segunda sexta (um feriado, por exemplo).
     await abrir(ocorrencias.nth(1));
@@ -844,10 +889,10 @@ export function registrarJornadas(desktop: boolean) {
     await beto.getByText('Pauta (1)').waitFor();
     assert.equal(await beto.getByText('Fechar o arranjo de "Rua 7"').count(), 1);
 
-    // No Início, o próximo Ensaio também mostra o selo e a Pauta trazida.
+    // No Início, o próximo passo é este Ensaio, com o selo; o cartão do mesmo Ensaio não se repete abaixo.
     await beto.goto(base + '/');
-    await beto.getByRole('heading', { name: 'Ensaio de sexta toda semana' }).waitFor();
-    await beto.getByRole('button', { name: /Fechar o arranjo de "Rua 7"/ }).waitFor();
+    await beto.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Ensaio de sexta toda semana' }).waitFor();
+    assert.equal(await beto.getByText(/Checklist \/ Pauta do ensaio/).count(), 0);
     assert.deepEqual(erros, []);
   });
 }

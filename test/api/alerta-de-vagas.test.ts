@@ -139,31 +139,47 @@ test('Vaga reaberta e Anúncio que volta ao Mural depois de pausa ou expiração
   const baixo = trio.vaga('Baixo');
   assert.equal((await avisosDeVaga(gil)).length, 1);
 
-  // Fechar não avisa; reabrir avisa
+  // Fechar não avisa; reabrir no mesmo dia também não: a mesma Vaga não repete o Aviso para a mesma pessoa em 24 horas
   await lia.patch(`/api/anuncios/${trio.id}/vagas/${baixo}`, { aberta: false });
+  await lia.patch(`/api/anuncios/${trio.id}/vagas/${baixo}`, { aberta: true });
   assert.equal((await avisosDeVaga(gil)).length, 1);
+  // Um dia depois, fechar e reabrir avisa
+  app.avancar(1.01);
+  await lia.patch(`/api/anuncios/${trio.id}/vagas/${baixo}`, { aberta: false });
   await lia.patch(`/api/anuncios/${trio.id}/vagas/${baixo}`, { aberta: true });
   assert.equal((await avisosDeVaga(gil)).length, 2);
   // Reabrir o que já está aberto não avisa
   await lia.patch(`/api/anuncios/${trio.id}/vagas/${baixo}`, { aberta: true });
   assert.equal((await avisosDeVaga(gil)).length, 2);
 
-  // Pausado: a Vaga nova não está no Mural e não avisa; ao retomar, as Vagas abertas avisam
+  // Pausado: a Vaga nova não está no Mural e não avisa; ao retomar, avisa a Vaga nova, e a de Baixo, avisada hoje, não
   await lia.post(`/api/anuncios/${trio.id}/pausa`, { pausado: true });
   await lia.post(`/api/anuncios/${trio.id}/vagas`, { instrumento: 'Baixo', nivel: 'Iniciante' });
   assert.equal((await avisosDeVaga(gil)).length, 2);
   await lia.post(`/api/anuncios/${trio.id}/pausa`, { pausado: false });
   assert.deepEqual(await avisosDeVaga(gil), [
-    'Trio do Guará: Baixo · Iniciante', 'Trio do Guará: Baixo · Qualquer nível', 'Trio do Guará: Baixo · Qualquer nível', 'Trio do Guará: Baixo · Qualquer nível'
+    'Trio do Guará: Baixo · Iniciante', 'Trio do Guará: Baixo · Qualquer nível', 'Trio do Guará: Baixo · Qualquer nível'
   ]);
 
-  // Expirado (37 dias sem confirmar) e confirmado: volta ao Mural e avisa
+  // Expirado (37 dias sem confirmar) e confirmado: volta ao Mural e avisa as duas Vagas
   app.avancar(38);
   await lia.post(`/api/anuncios/${trio.id}/confirmar`);
-  assert.equal((await avisosDeVaga(gil)).length, 6);
+  assert.equal((await avisosDeVaga(gil)).length, 5);
   // Confirmar no prazo não é Vaga nova
   await lia.post(`/api/anuncios/${trio.id}/confirmar`);
-  assert.equal((await avisosDeVaga(gil)).length, 6);
+  assert.equal((await avisosDeVaga(gil)).length, 5);
+});
+
+test('o limite de 24 horas é por Vaga e por pessoa: outra Vaga e outra pessoa recebem o Aviso', async () => {
+  const lia = await musico('Lia', ['Guitarra'], 'Lago Sul', 'Experiente');
+  const gil = await musico('Gil', ['Baixo', 'Voz'], 'Lago Sul', 'Iniciante');
+  const trio = await publicarBanda(lia, banda('Trio do Lago', ['Baixo', 'Voz'], { regiao: 'Lago Sul' }));
+  assert.equal((await avisosDeVaga(gil)).length, 2);
+  await lia.patch(`/api/anuncios/${trio.id}/vagas/${trio.vaga('Baixo')}`, { aberta: false });
+  const ivo = await musico('Ivo', ['Baixo'], 'Lago Sul', 'Iniciante');
+  await lia.patch(`/api/anuncios/${trio.id}/vagas/${trio.vaga('Baixo')}`, { aberta: true });
+  assert.equal((await avisosDeVaga(gil)).length, 2, 'Gil já foi avisado desta Vaga hoje');
+  assert.deepEqual(await avisosDeVaga(ivo), ['Trio do Lago: Baixo · Qualquer nível'], 'Ivo ainda não');
 });
 
 

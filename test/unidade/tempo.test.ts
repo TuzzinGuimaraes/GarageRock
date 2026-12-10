@@ -11,6 +11,7 @@ import {
   formatarDataCurta,
   formatarDataHora,
   formatarDataHoraCurta,
+  formatarDataHoraRelativa,
   formatarDiaDaSemana,
   formatarDuracao,
   formatarHora,
@@ -111,6 +112,26 @@ describe('instanteDe', () => {
 
   it('sem fuso usa o do aparelho', () => {
     expect(instanteDe('2026-12-12', '15:00')).toBe(new Date(2026, 11, 12, 15, 0).getTime());
+  });
+});
+
+describe('"hoje", "amanhã" ou a data', () => {
+  it('fala hoje e amanhã pelo dia do calendário de Brasília, não pelas 24 horas', () => {
+    // Sexta 11/12, 23:00 em Brasília (02:00 UTC de sábado 12/12).
+    const sexta23h = Date.UTC(2026, 11, 12, 2, 0);
+    expect(formatarDataHoraRelativa(Date.UTC(2026, 11, 12, 2, 30), sexta23h, br)).toBe('hoje às 23:30');
+    // Uma hora depois já é sábado em Brasília: amanhã.
+    expect(formatarDataHoraRelativa(Date.UTC(2026, 11, 12, 3, 30), sexta23h, br)).toBe('amanhã às 00:30');
+    expect(formatarDataHoraRelativa(sabado15h, sexta23h, br)).toBe('amanhã às 15:00');
+    // Domingo e o que já passou saem com a data.
+    expect(formatarDataHoraRelativa(sabado15h + 86_400_000, sexta23h, br)).toBe('13/12 às 15:00');
+    expect(formatarDataHoraRelativa(sabado15h - 3 * 86_400_000, sexta23h, br)).toBe('09/12 às 15:00');
+  });
+
+  it('atravessa a virada do mês e do ano', () => {
+    const reveillon = Date.UTC(2027, 0, 1, 1, 0); // 31/12/2026, 22:00 em Brasília
+    expect(formatarDataHoraRelativa(Date.UTC(2027, 0, 1, 12, 0), reveillon, br)).toBe('amanhã às 09:00');
+    expect(formatarDataHoraRelativa(Date.UTC(2027, 0, 1, 12, 0), reveillon, utc)).toBe('hoje às 12:00');
   });
 });
 

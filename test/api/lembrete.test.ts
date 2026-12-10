@@ -107,7 +107,8 @@ test('o lembrete sai uma vez só, como Aviso e push, para Integrantes e Candidat
   assert.deepEqual(r.dados, { ensaios: 1, lembretes: 4, ocorrencias: 0 });
   await app.aguardarPush();
 
-  const quando = '02/12 às 05:00';
+  // 09:00 em Brasília no relógio do teste: o Ensaio das 05:00 de 02/12 é amanhã.
+  const quando = 'amanhã às 05:00';
   const url = `/ensaios?ensaio=${ensaio}`;
   for (const [c, nome] of [[bia, 'bia'], [gil, 'gil'], [nina, 'nina']] as const) {
     const avisos = await lembretesDe(c);

@@ -93,6 +93,17 @@ export function formatarDataHoraCurta(ms: number, op: OpcoesTempo = {}): string 
   return `${formatarDataCurta(ms, op)} às ${formatarHora(ms, op)}`;
 }
 
+/** "hoje às 19:00", "amanhã às 19:00" ou "12/12 às 19:00", pelo dia do calendário no fuso, visto de `agora`. */
+export function formatarDataHoraRelativa(ms: number, agora: number, op: OpcoesTempo = {}): string {
+  const dia = chaveDoDia(ms, op);
+  const hoje = partesDoInstante(agora, op);
+  const seguinte = new Date(Date.UTC(hoje.ano, hoje.mes - 1, hoje.dia + 1));
+  const quando = dia === chaveDeData(hoje.ano, hoje.mes, hoje.dia) ? 'hoje'
+    : dia === chaveDeData(seguinte.getUTCFullYear(), seguinte.getUTCMonth() + 1, seguinte.getUTCDate()) ? 'amanhã'
+    : formatarDataCurta(ms, op);
+  return `${quando} às ${formatarHora(ms, op)}`;
+}
+
 const REPETICAO = ['todo domingo', 'toda segunda', 'toda terça', 'toda quarta', 'toda quinta', 'toda sexta', 'todo sábado'];
 
 /** "toda sexta às 19:00", "todo sábado às 15:00": a regra de um Ensaio que se repete. */

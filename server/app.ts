@@ -288,7 +288,7 @@ export function criarApp({
     return c.json({ ok: true });
   });
   app.patch('/api/anuncios/:id/vagas/:vaga', async c => {
-    await anuncios.alterarVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo').aberta);
+    await anuncios.alterarVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo'));
     return c.json({ ok: true });
   });
   app.get('/api/anuncios/:id/vagas/:vaga/disponiveis', async c =>
@@ -439,20 +439,29 @@ export function criarApp({
 
   // ---------------- prévia no WhatsApp (ticket 14) ----------------
   // Imagem 1200 × 630 da Banda. Com a versão certa na URL, o cache é longo: a versão muda com nome, estilos ou Região.
+  // Banda no Mural com outra versão (ou sem) vai para a URL da versão certa, sem gerar o PNG: uma `v` qualquer não
+  // custa uma imagem nova. Fora do Mural, só a versão certa mostra a Banda; o resto recebe a imagem padrão.
   app.get('/api/anuncios/:id/imagem.png', async c => {
     const r = await previa.paraImagem(c.req.param('id'), c.req.query('v'));
+    if (r && !r.versaoCerta) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: `/api/anuncios/${r.banda.id}/imagem.png?v=${r.banda.versao}`, 'Cache-Control': 'public, max-age=300' }
+      });
+    }
+    // Daqui em diante, a Banda (se houver) veio com a versão certa na URL.
     let png: Uint8Array<ArrayBuffer> | undefined;
     if (r) {
       try { png = new Uint8Array(pngDeSvg(svgDaBanda(r.banda))); } catch (e) { console.error('prévia: falhou ao gerar a imagem', e); }
     }
-    const longo = Boolean(png && r?.versaoCerta);
+    const daBanda = Boolean(png);
     png ??= imagemPadrao();
     return new Response(png, {
       status: 200,
       headers: {
         'Content-Type': 'image/png',
         'Content-Length': String(png.byteLength),
-        'Cache-Control': longo ? 'public, max-age=31536000, s-maxage=31536000, immutable' : 'public, max-age=3600'
+        'Cache-Control': daBanda ? 'public, max-age=31536000, s-maxage=31536000, immutable' : 'public, max-age=3600'
       }
     });
   });

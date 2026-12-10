@@ -1,7 +1,7 @@
 // Domínio de Ensaios & Tryouts: agendamento avulso ou toda semana (série), presença de integrantes/candidatos,
 // anotações (pauta + pós-ensaio, com as pendências do último Ensaio) e a rotina de hora em hora, que estende as séries
 // e manda o lembrete da véspera.
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from 'drizzle-orm';
 import {
   anuncios,
   avisos,
@@ -16,8 +16,9 @@ import type { z } from 'zod';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { Emissao, ServicoAvisos } from './avisos.js';
-import type { Integrantes, ServicoBanda } from './banda.js';
+import type { Integrantes, LinhaBanda, ServicoBanda } from './banda.js';
 import { exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
+import { agruparPor, json } from './comum.js';
 import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
 import {
   cancelarEnsaioSchema,
@@ -28,20 +29,6 @@ import {
   trazerPendenciaSchema
 } from '../../shared/schemas.js';
 import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, PendenciasDaPauta, StatusPresenca } from '../../shared/tipos.js';
-
-const json = <T>(s: string, fallback: T): T => {
-  try { return JSON.parse(s) as T; } catch { return fallback; }
-};
-
-function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]> {
-  const mapa = new Map<T[K], T[]>();
-  for (const x of linhas) {
-    let lista = mapa.get(x[chave]);
-    if (!lista) { lista = []; mapa.set(x[chave], lista); }
-    lista.push(x);
-  }
-  return mapa;
-}
 
 const DIA_MS = 86_400_000;
 /** O lembrete vale para Ensaios que começam nas próximas 24 horas. */
@@ -109,12 +96,15 @@ export function criarEnsaios({
   db,
   agora,
   banda: servicoBanda,
-  avisos: servicoAvisos
+  avisos: servicoAvisos,
+  tempoDasSeriesMs = TEMPO_DAS_SERIES_MS
 }: {
   db: Banco;
   agora: () => number;
   banda: ServicoBanda;
   avisos: ServicoAvisos;
+  /** Tempo das séries em cada chamada da rotina (os testes usam 0: uma série por chamada). */
+  tempoDasSeriesMs?: number;
 }) {
   function exigirDataValida(dataInicio: number) {
     const t = agora();
@@ -204,9 +194,13 @@ export function criarEnsaios({
     });
   }
 
-  /** Cancelar "Este e os próximos": cancela esta ocorrência e as seguintes e desativa a série, com um Aviso só. */
-  async function cancelarSerie(ctx: ContextoSessao, e: LinhaEnsaio, bandaId: number) {
+  /**
+   * Cancelar "Este e os próximos": cancela esta ocorrência e as seguintes e desativa a série, com um Aviso só para
+   * quem foi chamado e para os Integrantes de agora (quem entrou depois de a série ser marcada não tem a Presença).
+   */
+  async function cancelarSerie(ctx: ContextoSessao, e: LinhaEnsaio, banda: LinhaBanda) {
     const serie = await exigirSerieAtiva(e);
+    const membros = (await servicoBanda.integrantes([banda])).get(banda.id)!;
     const t = agora();
     await db.transacao(async tx => {
       await tx.update(ensaioSeries).set({ ativa: 0 }).where(eq(ensaioSeries.id, serie.id));
@@ -215,8 +209,10 @@ export function criarEnsaios({
         .returning({ id: ensaios.id });
       const chamados = await tx.selectDistinct({ usuarioId: ensaioParticipantes.usuarioId }).from(ensaioParticipantes)
         .where(and(inArray(ensaioParticipantes.ensaioId, canceladas.map(c => c.id)), ne(ensaioParticipantes.usuarioId, ctx.usuario.id)));
-      await servicoAvisos.emitir(chamados.map(p => ({
-        evento: 'serie-cancelada' as const, para: p.usuarioId, de: ctx.usuario.id, anuncioId: bandaId, ensaioId: e.id
+      const avisados = new Set([...chamados.map(p => p.usuarioId), ...membros.keys()]);
+      avisados.delete(ctx.usuario.id);
+      await servicoAvisos.emitir([...avisados].map(uid => ({
+        evento: 'serie-cancelada' as const, para: uid, de: ctx.usuario.id, anuncioId: banda.id, ensaioId: e.id
       })));
     });
   }
@@ -445,6 +441,7 @@ export function criarEnsaios({
           podeGerir,
           podeCancelar: servicoBanda.pode(papel, 'cancelar-ensaio', { usuarioId: eu, criadorId: e.criadorId }),
           repete: serieAtiva === 1,
+          serieId: serieAtiva === 1 ? e.serieId : null,
           participantes: ps,
           notas: ns,
           pendencias: pendenciasPor.get(e.id) ?? null
@@ -574,7 +571,7 @@ export function criarEnsaios({
       const e = await carregarEnsaio(id);
       const { banda } = await servicoBanda.exigir(ctx, e.anuncioId, 'cancelar-ensaio', { criadorId: e.criadorId });
       const { alcance } = validar(cancelarEnsaioSchema, entrada);
-      if (alcance === 'este-e-proximos') return cancelarSerie(ctx, e, banda.id);
+      if (alcance === 'este-e-proximos') return cancelarSerie(ctx, e, banda);
       const parts = await db.orm.select({ usuarioId: ensaioParticipantes.usuarioId, contatoId: ensaioParticipantes.contatoId })
         .from(ensaioParticipantes)
         .where(and(eq(ensaioParticipantes.ensaioId, e.id), ne(ensaioParticipantes.usuarioId, ctx.usuario.id)));
@@ -705,19 +702,35 @@ export function criarEnsaios({
     async estenderSeries(): Promise<number> {
       const inicio = performance.now();
       const t = agora();
-      const ativas = await db.orm.select({ serie: ensaioSeries, autorId: anuncios.autorId }).from(ensaioSeries)
+      const ativas = await db.orm.select({ serie: ensaioSeries, autorId: anuncios.autorId, ultimaOrdem: max(ensaios.serieOrdem) })
+        .from(ensaioSeries)
         .innerJoin(anuncios, eq(anuncios.id, ensaioSeries.anuncioId))
+        .leftJoin(ensaios, eq(ensaios.serieId, ensaioSeries.id))
         .where(and(eq(ensaioSeries.ativa, 1), isNull(anuncios.removidoEm)))
-        .orderBy(asc(ensaioSeries.id));
-      if (!ativas.length) return 0;
-      const membrosPor = await servicoBanda.integrantes(ativas.map(a => ({ id: a.serie.anuncioId, autorId: a.autorId })));
+        .groupBy(ensaioSeries.id, anuncios.autorId);
+      // A primeira semana que ainda não começou e as 7 seguintes.
+      const primeiraDe = (serie: Serie) => Math.max(0, Math.floor((t - serie.inicio) / SEMANA_MS) + 1);
+      const ultimaData = (a: (typeof ativas)[number]) => (a.ultimaOrdem === null ? -Infinity : dataDaOcorrencia(a.serie, a.ultimaOrdem));
+      // Só as séries que precisam de ocorrência, a mais atrasada (última ocorrência mais cedo) primeiro: se o tempo
+      // acabar, a que ficou de fora numa chamada vem antes na seguinte, em vez de começar sempre pela mesma.
+      const atrasadas = ativas
+        .filter(a => a.ultimaOrdem === null || a.ultimaOrdem < primeiraDe(a.serie) + SEMANAS_A_FRENTE - 1)
+        .sort((a, b) => ultimaData(a) - ultimaData(b) || a.serie.id - b.serie.id);
+      if (!atrasadas.length) return 0;
+      const membrosPor = await servicoBanda.integrantes(atrasadas.map(a => ({ id: a.serie.anuncioId, autorId: a.autorId })));
       let criadas = 0;
-      for (const { serie } of ativas) {
-        // A primeira semana que ainda não começou e as 7 seguintes.
-        const primeira = Math.max(0, Math.floor((t - serie.inicio) / SEMANA_MS) + 1);
-        const novas = await db.transacao(() => gerarOcorrencias(serie, intervalo(primeira, SEMANAS_A_FRENTE), membrosPor.get(serie.anuncioId)!, t));
+      for (const { serie } of atrasadas) {
+        const novas = await db.transacao(async tx => {
+          // "Este e os próximos" ou o cancelamento podem ter fechado a série depois da leitura acima. A linha travada
+          // resolve a corrida: quem fecha a série espera esta transação (e cancela o que ela criou), e esta espera quem
+          // já começou a fechar, e então não acha mais a série ativa.
+          const [aindaAtiva] = await tx.select({ id: ensaioSeries.id }).from(ensaioSeries)
+            .where(and(eq(ensaioSeries.id, serie.id), eq(ensaioSeries.ativa, 1))).for('update');
+          if (!aindaAtiva) return [];
+          return gerarOcorrencias(serie, intervalo(primeiraDe(serie), SEMANAS_A_FRENTE), membrosPor.get(serie.anuncioId)!, t);
+        });
         criadas += novas.length;
-        if (performance.now() - inicio > TEMPO_DAS_SERIES_MS) break;
+        if (performance.now() - inicio > tempoDasSeriesMs) break;
       }
       return criadas;
     },

@@ -4,6 +4,7 @@
 // da Banda depois é uma mudança interna daqui.
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { anuncios, contatos, integrantes, usuarios } from '../db/schema.js';
+import { json } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import { naoEncontrado, proibido } from '../erros.js';
@@ -56,8 +57,6 @@ export function papelNaLista(
   if (meu.some(i => i.estado === 'aceito')) return 'aceito';
   return null;
 }
-
-const json = <T>(s: string, padrao: T): T => { try { return JSON.parse(s) as T; } catch { return padrao; } };
 
 export function criarBanda({ db }: { db: Banco }) {
   const porId = async (id: number) => (await db.orm.select().from(anuncios).where(eq(anuncios.id, id)).limit(1))[0];

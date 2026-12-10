@@ -124,3 +124,39 @@ test('a Região ordena junto com os filtros de instrumento e estilo', async () =
   assert.ok(r.every(a => a.estilos.includes('Rock') && a.vagasAbertas.some(v => v.instrumento === 'Voz')));
   assert.equal(r[0].regiao, 'Gama');
 });
+
+test('o Líder muda o Nível de uma Vaga existente; Nível fora da lista dá 400 em português; quem não é Líder, não muda', async () => {
+  const b = await publicar(lia, anuncioMusico({ titulo: 'Banda do Nível', regiao: 'Gama', vagas: ['Voz'] }));
+  const voz = b.vagasAbertas[0].id;
+  const vagaNoMural = async () => (await app.cliente().get('/api/anuncios/' + b.id)).dados.vagasAbertas.map((v: any) => [v.instrumento, v.nivel]);
+
+  assert.equal((await lia.patch(`/api/anuncios/${b.id}/vagas/${voz}`, { nivel: 'Iniciante' })).status, 200);
+  assert.deepEqual(await vagaNoMural(), [['Voz', 'Iniciante']], 'a Vaga continua aberta, com o Nível novo');
+
+  const ruim = await lia.patch(`/api/anuncios/${b.id}/vagas/${voz}`, { nivel: 'Lenda' });
+  assert.equal(ruim.status, 400);
+  assert.equal(ruim.dados.erro, 'Nível da vaga: escolha uma opção da lista.');
+  const vazio = await lia.patch(`/api/anuncios/${b.id}/vagas/${voz}`, {});
+  assert.equal(vazio.status, 400);
+  assert.equal(vazio.dados.erro, 'Indique se a vaga fica aberta ou o Nível da vaga.');
+  assert.equal((await rui.patch(`/api/anuncios/${b.id}/vagas/${voz}`, { nivel: 'Experiente' })).status, 403);
+  assert.deepEqual(await vagaNoMural(), [['Voz', 'Iniciante']]);
+
+  // Fechar e mudar o Nível de uma vez também vale.
+  assert.equal((await lia.patch(`/api/anuncios/${b.id}/vagas/${voz}`, { aberta: false, nivel: 'Experiente' })).status, 200);
+  assert.deepEqual((await lia.get('/api/anuncios/' + b.id)).dados.vagas.map((v: any) => [v.nivel, v.aberta]), [['Experiente', false]]);
+});
+
+test('Vaga com instrumento, Nível ou formato fora da lista dá 400 com a mensagem em português', async () => {
+  const casos: [unknown[], string][] = [
+    [[{ instrumento: 'Kazoo' }], 'Instrumentos: escolha opções da lista.'],
+    [['Kazoo'], 'Instrumentos: escolha opções da lista.'],
+    [[{ instrumento: 'Voz', nivel: 'Mestre' }], 'Nível da vaga: escolha uma opção da lista.'],
+    [[42], 'Vagas: valor inválido.']
+  ];
+  for (const [vagas, erro] of casos) {
+    const r = await lia.post('/api/anuncios', anuncioMusico({ vagas }));
+    assert.equal(r.status, 400, JSON.stringify(vagas));
+    assert.equal(r.dados.erro, erro, JSON.stringify(vagas));
+  }
+});

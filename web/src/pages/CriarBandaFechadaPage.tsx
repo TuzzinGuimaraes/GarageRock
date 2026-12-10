@@ -1,15 +1,30 @@
 // "Organizar a minha": Banda fechada em dois passos curtos, só nome e estilos, e depois o Link da banda. Sem Vagas e sem Anúncio.
+// O wizard com Vagas manda para cá quem escolhe "Só gerenciar ensaios", com o que já preencheu.
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
-import { ESTILOS, type Regiao } from '@shared/catalogo';
+import { REGIOES, type Regiao } from '@shared/catalogo';
 import { publicarAnuncioSchema } from '@shared/schemas';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { SeletorEstilos } from '../components/SeletorEstilos.tsx';
 import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
+
+/** O que o wizard já tinha quando a pessoa escolheu "Só gerenciar ensaios". */
+export interface ComecoDaBandaFechada { titulo: string; estilos: string[]; regiao: Regiao | '' }
+
+function comecoDe(estado: unknown): Partial<ComecoDaBandaFechada> {
+  if (!estado || typeof estado !== 'object') return {};
+  const { titulo, estilos, regiao } = estado as Record<string, unknown>;
+  return {
+    titulo: typeof titulo === 'string' ? titulo : undefined,
+    estilos: Array.isArray(estilos) ? estilos.filter((x): x is string => typeof x === 'string') : undefined,
+    regiao: REGIOES.find(r => r === regiao)
+  };
+}
 
 export function CriarBandaFechada() {
   const navigate = useNavigate();
@@ -17,9 +32,10 @@ export function CriarBandaFechada() {
   const { usuario } = useSessao();
   const { avisar, perguntarPush } = useAppUi();
   const erroRef = useRef<HTMLParagraphElement>(null);
-  const [titulo, setTitulo] = useState('');
-  const [estilos, setEstilos] = useState<string[]>([]);
-  const [regiao, setRegiao] = useState<Regiao | ''>(usuario?.regiao ?? '');
+  const comeco = comecoDe(useLocation().state);
+  const [titulo, setTitulo] = useState(comeco.titulo ?? '');
+  const [estilos, setEstilos] = useState<string[]>(comeco.estilos ?? []);
+  const [regiao, setRegiao] = useState<Regiao | ''>(comeco.regiao ?? usuario?.regiao ?? '');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [criada, setCriada] = useState<{ id: number; link: string | null } | null>(null);
@@ -27,14 +43,6 @@ export function CriarBandaFechada() {
   const falhar = (msg: string) => {
     setErro(msg);
     requestAnimationFrame(() => erroRef.current?.focus());
-  };
-
-  const toggleEstilo = (e: string) => {
-    setEstilos(prev => {
-      if (prev.includes(e)) return prev.filter(x => x !== e);
-      if (prev.length >= 5) { avisar('Escolha no máximo 5 estilos.'); return prev; }
-      return [...prev, e];
-    });
   };
 
   const criar = async () => {
@@ -169,27 +177,7 @@ export function CriarBandaFechada() {
           />
         </label>
 
-        <fieldset className="grid gap-2.5">
-          <div className="flex items-center justify-between">
-            <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Estilos (até 5)</legend>
-            <span className="text-[0.78rem] text-suave">{estilos.length}/5</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {ESTILOS.map(est => {
-              const marcado = estilos.includes(est);
-              return (
-                <label key={est} className="marcador relative cursor-pointer">
-                  <input type="checkbox" checked={marcado} onChange={() => toggleEstilo(est)} className="sr-only" />
-                  <span className={`btn-tactil inline-flex min-h-[44px] items-center rounded-xl border px-3.5 text-[0.88rem] font-semibold ${
-                    marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
-                  }`}>
-                    {marcado ? '✓ ' : ''}{est}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+        <SeletorEstilos valor={estilos} aoMudar={setEstilos} />
 
         <SeletorRegiao rotulo="Região da banda (opcional)" valor={regiao} aoMudar={setRegiao} vazio="Sem Região" />
 

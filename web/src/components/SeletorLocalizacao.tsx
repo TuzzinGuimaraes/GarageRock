@@ -44,13 +44,15 @@ export function SeletorLocalizacao() {
       </div>
       <SeletorRegiao
         valor={usuario?.regiao ?? ''}
+        vazio="Sem preferência"
         desabilitado={salvando}
         aoMudar={r => { void salvar({ regiao: r || null }); }}
       />
       <SeletorNivel
         valor={usuario?.nivel ?? ''}
+        vazio="Sem preferência"
         desabilitado={salvando}
-        aoMudar={n => { void salvar({ nivel: n as Nivel }); }}
+        aoMudar={n => { void salvar({ nivel: (n || null) as Nivel | null }); }}
       />
     </section>
   );

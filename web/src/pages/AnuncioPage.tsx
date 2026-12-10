@@ -567,7 +567,7 @@ function FolhaCandidatura({
                     <span className={`inline-flex min-h-[44px] items-center rounded-lg border px-3 text-[0.85rem] font-semibold ${
                       marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-alta text-forte'
                     }`}>
-                      {marcado ? '✓ ' : ''}{inst}
+                      {marcado && <Check className="mr-1 h-3.5 w-3.5 flex-none" aria-hidden="true" />}{inst}
                     </span>
                   </label>
                 );

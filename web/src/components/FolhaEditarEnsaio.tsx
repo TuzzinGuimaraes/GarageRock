@@ -1,5 +1,5 @@
 // Folhas de editar e de cancelar um Ensaio. Na ocorrência de um Ensaio que se repete, as duas perguntam se a mudança
-// vale "Só este" ou "Este e os próximos" (ticket 16).
+// vale "Só este" ou "Este e os próximos" (ticket 16); a ocorrência que já começou só muda sozinha.
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -10,6 +10,9 @@ import { Folha, FolhaConfirmar } from './Folha.tsx';
 import { chaveDoDia, formatarDuracao, formatarHora, formatarRepeticao, instanteDe } from '@shared/tempo';
 
 const DURACOES = [60, 90, 120, 180];
+
+/** "Este e os próximos" vale só para a ocorrência de uma série que ainda não começou (o servidor confere também). */
+const valeParaOsProximos = (e: Ensaio) => e.repete && e.dataInicio > Date.now();
 const ROTULO = 'text-[0.74rem] font-bold uppercase tracking-wider text-suave';
 const CAMPO = 'min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte';
 
@@ -98,7 +101,7 @@ export function FolhaEditarEnsaio({ ensaio, aoFechar }: { ensaio: Ensaio; aoFech
           <input type="text" maxLength={160} value={localTexto} onChange={e => setLocalTexto(e.target.value)} className={CAMPO} />
         </label>
 
-        {ensaio.repete && (
+        {valeParaOsProximos(ensaio) && (
           <>
             <EscolhaAlcance valor={alcance} aoMudar={setAlcance} nome="alcance-editar" />
             {alcance === 'este-e-proximos' && (
@@ -135,7 +138,7 @@ export function FolhaCancelarEnsaio({ ensaio, aoFechar }: { ensaio: Ensaio; aoFe
     onError: e => avisar(erroDe(e), true)
   });
 
-  if (!ensaio.repete) {
+  if (!valeParaOsProximos(ensaio)) {
     return (
       <FolhaConfirmar
         titulo="Cancelar este ensaio?"

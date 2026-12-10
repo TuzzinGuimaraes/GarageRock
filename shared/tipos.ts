@@ -340,6 +340,8 @@ export interface Ensaio {
   podeCancelar: boolean;
   /** Ocorrência de um Ensaio que se repete toda semana, numa série que continua (ticket 16). */
   repete: boolean;
+  /** A série da ocorrência, quando `repete`: a tela agrupa as ocorrências da mesma série. */
+  serieId: number | null;
   participantes: EnsaioParticipante[];
   notas: EnsaioNota[];
   /** Só no próximo Ensaio da Banda, para Integrantes: os itens de Pauta não concluídos do último que já passou. */
