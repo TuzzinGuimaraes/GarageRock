@@ -235,7 +235,7 @@ export function EnsaiosPage() {
                       >
                         ✕ Não vou
                       </button>
-                      {e.podeGerir && (
+                      {e.podeCancelar && (
                         <button
                           type="button"
                           onClick={() => setCancelarAlvo(e)}

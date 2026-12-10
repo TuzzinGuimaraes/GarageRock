@@ -4,6 +4,7 @@ import { anuncios, avisos, bloqueios, contatos, ensaioParticipantes, ensaios, in
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
+import type { ServicoBanda } from './banda.js';
 import type { CargaPush } from '../push.js';
 import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.js';
 import { candidaturaSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
@@ -51,12 +52,14 @@ export function criarContatos({
   db,
   agora,
   anuncios: servicoAnuncios,
+  banda: servicoBanda,
   ensaiosPendentes,
   notificar = () => {}
 }: {
   db: Banco;
   agora: () => number;
   anuncios: ServicoAnuncios;
+  banda: ServicoBanda;
   ensaiosPendentes: (usuarioId: number) => Promise<number>;
   notificar?: (usuarioId: number, carga: CargaPush) => void;
 }) {
@@ -143,7 +146,7 @@ export function criarContatos({
     async demonstrarInteresse(ctx: ContextoSessao, anuncioId: unknown, entrada: unknown) {
       const a = await servicoAnuncios.carregar(anuncioId);
       const eu = ctx.usuario.id;
-      exigir(a.autorId !== eu, 'Você não pode se candidatar ao próprio anúncio.');
+      exigir(await servicoBanda.papel(eu, a) !== 'lider', 'Você não pode se candidatar ao próprio anúncio.');
       const listaVagas = await servicoAnuncios.vagasDe(a.id);
       exigir((await servicoAnuncios.situacao(a, listaVagas)).visivel, 'Este anúncio não está disponível para candidaturas.');
       if (await bloqueio(eu, a.autorId)) throw proibido('Não é possível entrar em contato com esta conta.');
@@ -217,7 +220,7 @@ export function criarContatos({
 
     async decidir(ctx: ContextoSessao, contatoId: unknown, decisaoEntrada: unknown) {
       const { c, a, outroId } = await participante(ctx, contatoId);
-      if (a.autorId !== ctx.usuario.id) throw proibido('Só quem publicou o anúncio pode avaliar candidaturas.');
+      await servicoBanda.exigir(ctx, a.id, 'gerir', { incluirRemovida: true });
       const { decisao } = validar(decisaoSchema, { decisao: decisaoEntrada });
       if (decisao === 'aprovado') {
         if (await bloqueio(ctx.usuario.id, outroId)) throw proibido('Não é possível aprovar esta conta.');
@@ -447,7 +450,7 @@ export function criarContatos({
 
     async interessados(ctx: ContextoSessao, anuncioId: unknown): Promise<CandidatoResumo[]> {
       const a = await servicoAnuncios.carregar(anuncioId);
-      if (a.autorId !== ctx.usuario.id) throw proibido('Só quem publicou vê quem se candidatou.');
+      await servicoBanda.exigir(ctx, a.id, 'gerir', { incluirRemovida: true });
       const lista = await db.orm.select({
         contato: contatos,
         uId: usuarios.id,

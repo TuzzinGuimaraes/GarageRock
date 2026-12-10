@@ -14,5 +14,5 @@ Não há segundo Líder nem transferência de liderança no piloto. Isso volta j
 
 ## Consequences
 
-- A regra de cancelar só por quem marcou ou pelo Líder foi decidida em 09/12/2026 e ainda não está no código, que deixa qualquer Integrante cancelar.
+- A tabela vive em `server/dominio/banda.ts` (`pode`, `exigir`); Anúncios, Candidaturas e Ensaios perguntam a esse módulo. A regra de cancelar só por quem marcou ou pelo Líder, decidida em 09/12/2026, está no código: o servidor devolve `podeCancelar` em cada Ensaio e a tela só mostra "Cancelar" para quem pode. Cada linha da tabela tem teste em `test/api/papeis-na-banda.test.ts`.
 - Quem sai da Banda deixa de ver os Ensaios dela e não responde mais Presença.

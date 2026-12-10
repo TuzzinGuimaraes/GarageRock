@@ -255,6 +255,7 @@ export interface Ensaio {
   meuTipo: 'integrante' | 'candidato';
   meuStatus: StatusPresenca;
   podeGerir: boolean;
+  podeCancelar: boolean;
   participantes: EnsaioParticipante[];
   notas: EnsaioNota[];
 }
