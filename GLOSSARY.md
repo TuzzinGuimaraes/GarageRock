@@ -28,8 +28,12 @@ _Avoid_: line-up, elenco
 Link para uma pessoa específica ocupar um lugar da Formação. Ela vira Integrante quando aceita e o Líder confirma.
 
 **Link da banda**:
-Link que o Líder compartilha para qualquer pessoa entrar na Banda como Integrante, escolhendo o instrumento.
+Link que o Líder compartilha para qualquer pessoa entrar na Banda como Integrante, escolhendo o instrumento. Abre também sem conta: mostra a Banda e leva a entrar ou criar conta, voltando ao convite depois.
 _Avoid_: convite da banda
+
+**Prévia**:
+O cartão que o WhatsApp mostra quando alguém compartilha o Anúncio ou o Link da banda: nome, estilos, Região, Vagas abertas e uma imagem com a capa da Banda. Banda removida ou de Líder suspenso, e Anúncio fora do Mural, mostram só o Garage Rock.
+_Avoid_: preview, card
 
 ## Procura
 

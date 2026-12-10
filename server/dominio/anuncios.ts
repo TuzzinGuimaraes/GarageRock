@@ -148,8 +148,17 @@ export function criarAnuncios({
     return linhas.some(a => situacaoCom(a, vagasPor.get(a.id) || [], autorPor.get(a.autorId)).visivel);
   }
 
+  /** Banda de um Link da banda válido; link trocado, Banda removida ou Líder suspenso dão a mesma resposta. */
+  async function bandaDoLink(token: unknown) {
+    const hash = sha256(String(token ?? ''));
+    const [a] = await db.orm.select().from(anuncios).where(eq(anuncios.conviteBandaHash, hash)).limit(1);
+    const autor = a && !a.removidoEm ? await autorDe(a.autorId) : undefined;
+    if (!a || !autor || autor.suspensoEm) throw naoEncontrado('Link da banda inválido ou desativado.');
+    return { a, autor };
+  }
+
   return {
-    situacao, carregar, vagasDe,
+    situacao, carregar, vagasDe, bandaDoLink,
 
     async publicar(ctx: ContextoSessao, entrada: unknown) {
       const d = validar(publicarAnuncioSchema, entrada);
@@ -510,30 +519,23 @@ export function criarAnuncios({
       return token;
     },
 
-    async verConviteBanda(ctx: ContextoSessao, token: unknown): Promise<ConviteBandaDetalhe> {
-      const hash = sha256(String(token ?? ''));
-      const [a] = await db.orm.select().from(anuncios).where(eq(anuncios.conviteBandaHash, hash)).limit(1);
-      if (!a || a.removidoEm) throw naoEncontrado('Link de convite da banda inválido ou desativado.');
-      const autor = await autorDe(a.autorId);
-      if (autor?.suspensoEm) throw naoEncontrado('Link de convite da banda inválido.');
-      if (await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível entrar nesta banda.');
-      const [existente] = await db.orm.select({ id: integrantes.id }).from(integrantes)
-        .where(and(eq(integrantes.anuncioId, a.id), eq(integrantes.usuarioId, ctx.usuario.id))).limit(1);
+    async verConviteBanda(ctx: ContextoSessao | null, token: unknown): Promise<ConviteBandaDetalhe> {
+      const { a, autor } = await bandaDoLink(token);
+      if (ctx && await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível entrar nesta banda.');
+      const lista = await integrantesDe(a.id);
+      const eu = ctx?.usuario.id;
       return {
-        anuncio: { id: a.id, titulo: a.titulo, estilos: json<string[]>(a.estilos) },
+        anuncio: { id: a.id, titulo: a.titulo, estilos: json<string[]>(a.estilos), regiao: REGIOES.find(r => r === a.regiao) ?? null },
         autor: autor.nome,
-        souAutor: ctx.usuario.id === a.autorId,
-        jaIntegrante: Boolean(existente) || ctx.usuario.id === a.autorId
+        formacao: lista.map(i => ({ instrumento: i.instrumento, nome: i.nome })),
+        souAutor: eu === a.autorId,
+        jaIntegrante: eu !== undefined && (eu === a.autorId || lista.some(i => i.usuarioId === eu))
       };
     },
 
     async entrarComConviteBanda(ctx: ContextoSessao, token: unknown, entrada: unknown) {
       const d = validar(entrarBandaSchema, entrada);
-      const hash = sha256(String(token ?? ''));
-      const [a] = await db.orm.select().from(anuncios).where(eq(anuncios.conviteBandaHash, hash)).limit(1);
-      if (!a || a.removidoEm) throw naoEncontrado('Link de convite da banda inválido ou desativado.');
-      const autor = await autorDe(a.autorId);
-      if (autor?.suspensoEm) throw naoEncontrado('Link de convite da banda inválido.');
+      const { a } = await bandaDoLink(token);
       if (a.autorId === ctx.usuario.id) throw recusar('Você já é líder desta banda.');
       if (await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível entrar nesta banda.');
 

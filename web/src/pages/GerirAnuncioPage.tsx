@@ -41,7 +41,7 @@ export function GerirAnuncioPage() {
   const [abrirNovoInt, setAbrirNovoInt] = useState(false);
   const [novoIntInst, setNovoIntInst] = useState('');
   const [novoIntNome, setNovoIntNome] = useState('');
-  const [conviteModal, setConviteModal] = useState<{ nome: string; link: string } | null>(null);
+  const [conviteModal, setConviteModal] = useState<{ nome: string; link: string; daBanda?: boolean } | null>(null);
   const [recusarAlvo, setRecusarAlvo] = useState<CandidatoResumo | null>(null);
   const [tryoutAlvo, setTryoutAlvo] = useState<{ contatoId: number; instrumentos: string[] } | null>(null);
   const [abrirEnsaioBanda, setAbrirEnsaioBanda] = useState(false);
@@ -516,7 +516,7 @@ export function GerirAnuncioPage() {
                     try {
                       const { token } = await api.post<{ token: string }>(`/api/anuncios/${a.id}/convite-banda`);
                       const link = `${location.origin}/entrar-banda/${token}`;
-                      setConviteModal({ nome: a.titulo, link });
+                      setConviteModal({ nome: a.titulo, link, daBanda: true });
                     } catch (ex) { avisar(erroDe(ex), true); }
                   }}
                   className="btn-tactil inline-flex min-h-[44px] flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
@@ -685,19 +685,23 @@ export function GerirAnuncioPage() {
       {conviteModal && (
         <Folha titulo={`Convite para ${conviteModal.nome}`} compacta aoFechar={() => setConviteModal(null)}>
           <div className="grid gap-2.5">
-            <p className="text-[0.88rem] text-suave">Envie este link só para essa pessoa. Ele vale uma vez; gerar outro invalida este.</p>
+            <p className="text-[0.88rem] text-suave">
+              {conviteModal.daBanda
+                ? 'Mande no grupo da banda. Quem abrir vê a banda, mesmo sem conta, e entra escolhendo o instrumento. Gerar outro desativa este.'
+                : 'Envie este link só para essa pessoa. Ele vale uma vez; gerar outro invalida este.'}
+            </p>
             <input
               type="text"
               readOnly
               value={conviteModal.link}
-              aria-label="Link do convite"
+              aria-label={conviteModal.daBanda ? 'Link da banda' : 'Link do convite'}
               onFocus={e => e.currentTarget.select()}
               className="min-h-[44px] w-full rounded-xl border border-borda bg-fundo px-3 text-[0.85rem] text-forte"
             />
             {typeof navigator.share === 'function' && (
               <button
                 type="button"
-                onClick={() => navigator.share({ title: 'Convite', url: conviteModal.link }).catch(() => {})}
+                onClick={() => navigator.share({ title: conviteModal.daBanda ? conviteModal.nome : 'Convite', url: conviteModal.link }).catch(() => {})}
                 className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca"
               >
                 Compartilhar

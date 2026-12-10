@@ -1,0 +1,84 @@
+// HTML da prévia no WhatsApp (ticket 14): o index.html do app com as metatags og: preenchidas. O app em si não muda.
+import fs from 'node:fs';
+import path from 'node:path';
+import { escaparXml } from '../../shared/capa.js';
+import type { BandaNaPrevia } from '../dominio/previa.js';
+
+export interface Metas {
+  titulo: string;
+  descricao: string;
+  imagem: string;
+  textoDaImagem: string;
+  url: string;
+}
+
+const DESCRICAO_DO_APP = 'Ache ou forme uma banda para tocar junto, ao vivo, em Brasília.';
+
+const emLista = (itens: string[]) => itens.length <= 1 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`;
+
+/** Metatags do app, para Banda removida, Líder suspenso, link inválido ou Anúncio fora do Mural. */
+export function metasDoApp(origem: string, url: string): Metas {
+  return {
+    titulo: 'Garage Rock',
+    descricao: DESCRICAO_DO_APP,
+    imagem: `${origem}/previa-padrao.png`,
+    textoDaImagem: 'Garage Rock',
+    url
+  };
+}
+
+export function metasDaBanda(b: BandaNaPrevia, pagina: 'anuncio' | 'link-da-banda', origem: string, url: string): Metas {
+  const procura = b.formacaoAberta ? 'Formação em aberto' : b.vagas.length ? `Procura ${emLista(b.vagas)}` : '';
+  return {
+    titulo: pagina === 'link-da-banda' ? `Convite para entrar na banda ${b.titulo}` : b.titulo,
+    descricao: [b.estilos.join(', '), b.regiao, procura].filter(Boolean).join(' · '),
+    imagem: `${origem}/api/anuncios/${b.id}/imagem.png?v=${b.versao}`,
+    textoDaImagem: `Capa da banda ${b.titulo}`,
+    url
+  };
+}
+
+const meta = (atributo: 'name' | 'property', chave: string, valor: string) =>
+  `<meta ${atributo}="${chave}" content="${escaparXml(valor)}" />`;
+
+/**
+ * O HTML do app com descrição e metatags og: e twitter: no lugar das que já houver. Todo texto sai escapado.
+ * O <title> continua o do app: a mesma página segue aberta enquanto a pessoa navega para outras telas.
+ */
+export function comMetas(modelo: string, m: Metas): string {
+  const tags = [
+    meta('name', 'description', m.descricao),
+    meta('property', 'og:site_name', 'Garage Rock'),
+    meta('property', 'og:locale', 'pt_BR'),
+    meta('property', 'og:type', 'website'),
+    meta('property', 'og:title', m.titulo),
+    meta('property', 'og:description', m.descricao),
+    meta('property', 'og:url', m.url),
+    meta('property', 'og:image', m.imagem),
+    meta('property', 'og:image:type', 'image/png'),
+    meta('property', 'og:image:width', '1200'),
+    meta('property', 'og:image:height', '630'),
+    meta('property', 'og:image:alt', m.textoDaImagem),
+    meta('name', 'twitter:card', 'summary_large_image')
+  ].join('\n  ');
+  const limpo = modelo
+    .replace(/<meta\s+(?:name="(?:description|twitter:[^"]*)"|property="og:[^"]*")[^>]*>\s*/gi, '');
+  const charset = /<meta charset="[^"]*"\s*\/?>/i;
+  return charset.test(limpo)
+    ? limpo.replace(charset, c => `${c}\n  ${tags}`)
+    : limpo.replace(/<head>/i, h => `${h}\n  ${tags}`);
+}
+
+// Sem o index.html no pacote (erro de configuração), a pessoa ainda acha o caminho para o app.
+const MODELO_MINIMO = '<!doctype html>\n<html lang="pt-BR">\n<head>\n  <meta charset="utf-8" />\n</head>\n' +
+  '<body>\n  <div id="root"></div>\n  <p><a href="/">Abrir o Garage Rock</a></p>\n</body>\n</html>\n';
+
+/** Lê o index.html do build do app (`dist/`). Na Vercel ele entra no pacote da função pelo `includeFiles`. */
+export function lerModeloDoApp(pasta: string): string {
+  try {
+    return fs.readFileSync(path.join(pasta, 'index.html'), 'utf8');
+  } catch (e) {
+    console.error('prévia: index.html do app não encontrado em', pasta, e);
+    return MODELO_MINIMO;
+  }
+}

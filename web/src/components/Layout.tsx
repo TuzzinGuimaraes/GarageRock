@@ -51,7 +51,7 @@ export function Layout() {
     if (p.startsWith('/conversa')) return 'conversas';
     if (p.startsWith('/meus-anuncios') || p === '/publicar' || p.endsWith('/editar')) return 'bandas';
     if (p.startsWith('/avisos')) return 'avisos';
-    if (p.startsWith('/entrar')) return 'entrar';
+    if (p === '/entrar') return 'entrar';
     if (p.startsWith('/cadastro')) return 'cadastro';
     return null;
   })();

@@ -18,6 +18,9 @@ import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
+import { criarPrevia, type BandaNaPrevia } from './dominio/previa.js';
+import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pagina.js';
+import { pngDeSvg, svgDaBanda } from './previa/imagem.js';
 import type { RespostaSessao } from '../shared/tipos.js';
 import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
 
@@ -68,13 +71,23 @@ export function criarApp({
   const contatos = criarContatos({ db, agora, anuncios, banda, estouDisponivel, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
   const perfis = criarPerfis({ db, agora, anuncios, contatos, estouDisponivel });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
+  const previa = criarPrevia({ anuncios });
   const pasta = path.join(config.raiz, 'dist');
+  // PNG da prévia quando não há Banda para mostrar ou a geração falha (gerado por scripts/gerar-previa-padrao.ts).
+  let previaPadrao: Uint8Array<ArrayBuffer> | undefined;
+  const imagemPadrao = () => (previaPadrao ??= new Uint8Array(fs.readFileSync(path.join(config.raiz, 'web', 'public', 'previa-padrao.png'))));
   const limitar = (chave: string, max: number) => contas.limitar(chave, max);
 
   const app = new Hono<EnvHono>();
 
   const seguro = (c: Context<EnvHono>) =>
     config.cookieSeguro || (config.confiarProxy && c.req.header('x-forwarded-proto') === 'https');
+
+  // Endereço público do app, para as URLs absolutas da prévia (og:url e og:image).
+  const origem = (c: Context<EnvHono>) => {
+    const host = c.req.header('host') || '';
+    return /^[\w.-]+(:\d+)?$/.test(host) ? `${seguro(c) ? 'https' : 'http'}://${host}` : '';
+  };
 
   const definirCookie = (c: Context<EnvHono>, token: string) => {
     setCookie(c, 'sessao', token, {
@@ -311,7 +324,8 @@ export function criarApp({
   app.post('/api/anuncios/:id/convite-banda', async c => c.json({
     token: await anuncios.gerarConviteBanda(exigirSessao(c), c.req.param('id'))
   }));
-  app.get('/api/convite-banda/:token', async c => c.json(await anuncios.verConviteBanda(exigirSessao(c), c.req.param('token'))));
+  // Público: quem recebeu o Link da banda vê a Banda antes de ter conta (ticket 14).
+  app.get('/api/convite-banda/:token', async c => c.json(await anuncios.verConviteBanda(sessaoOuNula(c), c.req.param('token'))));
   app.post('/api/convite-banda/:token/entrar', async c => c.json(await anuncios.entrarComConviteBanda(exigirSessao(c), c.req.param('token'), c.get('corpo'))));
   app.post('/api/anuncios/:id/efetivar/:contatoId', async c => {
     await anuncios.efetivarCandidato(exigirSessao(c), c.req.param('id'), c.req.param('contatoId'));
@@ -411,8 +425,42 @@ export function criarApp({
     return c.json({ ok: true });
   });
 
+  // ---------------- prévia no WhatsApp (ticket 14) ----------------
+  // Imagem 1200 × 630 da Banda. Com a versão certa na URL, o cache é longo: a versão muda com nome, estilos ou Região.
+  app.get('/api/anuncios/:id/imagem.png', async c => {
+    const r = await previa.paraImagem(c.req.param('id'), c.req.query('v'));
+    let png: Uint8Array<ArrayBuffer> | undefined;
+    if (r) {
+      try { png = new Uint8Array(pngDeSvg(svgDaBanda(r.banda))); } catch (e) { console.error('prévia: falhou ao gerar a imagem', e); }
+    }
+    const longo = Boolean(png && r?.versaoCerta);
+    png ??= imagemPadrao();
+    return new Response(png, {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Content-Length': String(png.byteLength),
+        'Cache-Control': longo ? 'public, max-age=31536000, s-maxage=31536000, immutable' : 'public, max-age=3600'
+      }
+    });
+  });
+
   // 404 explícito para rotas /api/* desconhecidas.
   app.all('/api/*', c => c.json({ erro: 'Rota não encontrada.', codigo: 'nao-encontrado' }, 404));
+
+  // HTML do Anúncio e do Link da banda com as metatags og: (na Vercel, rewrites para a função). O resto segue estático.
+  // Se a busca da Banda falhar, a página sai com as metatags do app: o app abre do mesmo jeito.
+  const paginaComPrevia = async (c: Context<EnvHono>, tipo: 'anuncio' | 'link-da-banda', buscar: () => Promise<BandaNaPrevia | null>) => {
+    let banda: BandaNaPrevia | null = null;
+    try { banda = await buscar(); } catch (e) { console.error('prévia: falhou ao buscar a Banda', e); }
+    const url = origem(c) + c.req.path;
+    const metas = banda ? metasDaBanda(banda, tipo, origem(c), url) : metasDoApp(origem(c), url);
+    c.header('Content-Security-Policy', CSP);
+    c.header('Cache-Control', 'no-cache');
+    return c.html(comMetas(lerModeloDoApp(pasta), metas));
+  };
+  app.get('/anuncio/:id', c => paginaComPrevia(c, 'anuncio', () => previa.doAnuncio(c.req.param('id'))));
+  app.get('/entrar-banda/:token', c => paginaComPrevia(c, 'link-da-banda', () => previa.doLinkDaBanda(c.req.param('token'))));
 
   // Arquivos estáticos e fallback da SPA (em produção na Vercel a CDN serve dist/ diretamente).
   app.get('*', c => {

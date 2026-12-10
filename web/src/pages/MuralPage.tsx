@@ -1,9 +1,9 @@
 // Mural público em lista única ordenada: compatíveis com seu perfil no topo + Filtros em folha + FAB "+ Nova banda".
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronRight, MapPin, Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { ESTILOS, INSTRUMENTOS, NIVEL_QUALQUER, type Regiao } from '@shared/catalogo';
+import { ESTILOS, INSTRUMENTOS, NIVEL_QUALQUER, REGIOES, type Regiao } from '@shared/catalogo';
 import type { AnuncioResumo } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
@@ -22,7 +22,7 @@ import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
 import { useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 
 export function MuralPage() {
-  const { usuario } = useSessao();
+  const { usuario, carregando } = useSessao();
   const ofertaQuery = useEstouDisponivel(Boolean(usuario));
   const [instrumento, setInstrumento] = useState('');
   const [estilo, setEstilo] = useState('');
@@ -31,6 +31,20 @@ export function MuralPage() {
   const [regiaoVisitante, setRegiaoVisitante] = useState<Regiao | ''>(regiaoDoVisitante);
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const [params, setParams] = useSearchParams();
+  const regiaoDoLink = params.get('regiao');
+
+  // Link da Escola parceira (/mural?regiao=...): o visitante passa a ver primeiro aquela Região, guardada neste aparelho.
+  // Quem tem conta segue com a Região do perfil. O parâmetro sai da URL para a escolha seguinte valer.
+  useEffect(() => {
+    if (carregando || regiaoDoLink === null) return;
+    const valida = REGIOES.find(r => r === regiaoDoLink);
+    if (valida && !usuario) {
+      guardarRegiaoDoVisitante(valida);
+      setRegiaoVisitante(valida);
+    }
+    setParams(p => { p.delete('regiao'); return p; }, { replace: true });
+  }, [carregando, regiaoDoLink, usuario, setParams]);
   // A Região só ordena o Mural: quem tem conta usa a do perfil; o visitante, a que escolheu e ficou neste aparelho.
   const regiaoDeReferencia: Regiao | '' = usuario ? (usuario.regiao ?? '') : regiaoVisitante;
 

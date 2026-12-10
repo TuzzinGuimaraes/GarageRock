@@ -268,9 +268,12 @@ export interface ConviteDetalhe {
   souAutor: boolean;
 }
 
+/** Link da banda: aberto também sem conta, só com dados públicos da Banda (ticket 14). */
 export interface ConviteBandaDetalhe {
-  anuncio: { id: number; titulo: string; estilos: string[] };
+  anuncio: { id: number; titulo: string; estilos: string[]; regiao: Regiao | null };
   autor: string;
+  /** Formação pública: quem toca o quê, como aparece no Anúncio. */
+  formacao: { instrumento: string; nome: string }[];
   souAutor: boolean;
   jaIntegrante: boolean;
 }

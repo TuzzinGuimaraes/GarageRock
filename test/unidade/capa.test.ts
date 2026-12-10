@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descreverCapa, FORMAS_DE_CAPA, iniciaisDaBanda } from '../../web/src/lib/capa.ts';
+import { descreverCapa, FORMAS_DE_CAPA, iniciaisDaBanda } from '../../shared/capa.ts';
 
 describe('capa gerada por Banda', () => {
   it('é determinística para o mesmo nome e estilos', () => {

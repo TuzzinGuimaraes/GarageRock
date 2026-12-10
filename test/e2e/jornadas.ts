@@ -34,8 +34,9 @@ export function registrarJornadas(desktop: boolean) {
   }
 
   // Cadastro pela tela, com as validações do formulário. `intencao: null` responde "Agora não" à pergunta que vem em seguida.
-  async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar', regiao, nivel }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null; regiao?: string; nivel?: string }) {
-    await p.goto(base + '/cadastro');
+  // `naTela`: a pessoa já está no formulário (veio de um link com volta).
+  async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar', regiao, nivel, naTela = false }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null; regiao?: string; nivel?: string; naTela?: boolean }) {
+    if (!naTela) await p.goto(base + '/cadastro');
     await p.locator('input[name=email]').fill(email);
     await p.locator('input[name=email2]').fill(email);
     await p.locator('input[name=senha]').fill('senha-segura');
@@ -674,6 +675,65 @@ export function registrarJornadas(desktop: boolean) {
     await aviso.getByRole('link', { name: /Ver a vaga/ }).click();
     await otto.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
     assert.match(otto.url(), /\/anuncio\/\d+$/);
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 14: Link da banda aberto sem conta ----
+
+  test('Link da banda: o visitante vê a Banda sem conta, cria conta, passa pela intenção e volta ao convite para entrar', async () => {
+    await lia.goto(base + '/meus-anuncios');
+    await lia.getByRole('link', { name: /Trio de garagem/ }).click();
+    await lia.getByRole('tab', { name: 'Banda' }).click();
+    await lia.getByRole('button', { name: 'Gerar link' }).click();
+    const folha = lia.locator('dialog[open]');
+    await folha.getByText(/Quem abrir vê a banda, mesmo sem conta/).waitFor();
+    const link = await folha.getByLabel('Link da banda').inputValue();
+    assert.match(link, /\/entrar-banda\/[\w-]+$/);
+    await folha.getByRole('button', { name: 'Fechar' }).click();
+
+    // Sem conta: a Banda aparece com nome, estilos, Região e Formação, e os dois caminhos para entrar
+    const vera = await pessoa();
+    await vera.goto(link);
+    await vera.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    const convite = vera.getByRole('region', { name: 'Convite para a banda' });
+    assert.match((await convite.textContent())!, /Rock.*Taguatinga.*Líder: Lia/s);
+    assert.match((await vera.getByRole('list', { name: 'Formação' }).textContent())!, /Lia.*Guitarra/s);
+    const comoEntrar = vera.getByRole('region', { name: 'Como entrar na banda' });
+    assert.match((await comoEntrar.getByRole('link', { name: 'Entrar', exact: true }).getAttribute('href'))!, /^\/entrar\?volta=%2Fentrar-banda%2F/);
+    await comoEntrar.getByRole('link', { name: 'Criar conta e entrar' }).click();
+    await vera.waitForURL(/\/cadastro\?volta=/);
+
+    // Conta nova: passa pela pergunta de intenção e volta ao convite, não ao caminho da intenção
+    await cadastrar(vera, { email: 'vera@exemplo.com', nome: 'Vera', instrumentos: ['Teclado'], intencao: 'organizar', naTela: true });
+    await vera.waitForURL(url => url.pathname === new URL(link).pathname);
+    await vera.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    assert.equal(await vera.getByLabel('Qual instrumento você toca na banda?').inputValue(), 'Teclado');
+    await vera.getByRole('button', { name: 'Entrar em Trio de garagem' }).click();
+    await vera.waitForURL(/\/meus-anuncios\/\d+/);
+    await vera.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+
+    // De volta ao link, já faz parte; um link trocado mostra o erro claro
+    await vera.goto(link);
+    await vera.getByText('Você já faz parte desta banda.').waitFor();
+    const outra = await pessoa();
+    await outra.goto(base + '/entrar-banda/link-trocado');
+    await outra.getByRole('heading', { name: 'Este link não funciona mais' }).waitFor();
+    await outra.getByRole('link', { name: 'Ver o Mural' }).waitFor();
+    assert.deepEqual(erros, []);
+  });
+
+  test('Link do Mural de uma Região: o visitante abre /mural?regiao= e a Região fica escolhida neste aparelho', async () => {
+    const escola = await pessoa();
+    await escola.goto(base + '/mural?regiao=' + encodeURIComponent('Taguatinga'));
+    const botao = escola.getByRole('button', { name: /Taguatinga/ });
+    await botao.waitFor();
+    await escola.getByText(/Taguatinga · sua Região/).first().waitFor();
+    assert.doesNotMatch(escola.url(), /regiao=/, 'a escolha sai da URL e fica no aparelho');
+    await escola.reload();
+    await escola.getByRole('button', { name: /Taguatinga/ }).waitFor();
+    // Região fora da lista não muda nada
+    await escola.goto(base + '/mural?regiao=Atlantida');
+    await escola.getByRole('button', { name: /Taguatinga/ }).waitFor();
     assert.deepEqual(erros, []);
   });
 }

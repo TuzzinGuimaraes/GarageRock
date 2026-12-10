@@ -58,7 +58,7 @@ export function App() {
                 <Route path="/" element={<InicioPage />} />
                 <Route path="/mural" element={<MuralPage />} />
                 <Route path="/ensaios" element={<RequireAuth><EnsaiosPage /></RequireAuth>} />
-                <Route path="/entrar-banda/:token" element={<RequireAuth><EntrarBandaPage /></RequireAuth>} />
+                <Route path="/entrar-banda/:token" element={<EntrarBandaPage />} />
                 <Route path="/anuncio/:id" element={<AnuncioPage />} />
                 <Route path="/anuncio/:id/editar" element={<RequireAuth><EditarAnuncioPage /></RequireAuth>} />
                 <Route path="/publicar" element={<RequireAuth><PublicarPage /></RequireAuth>} />

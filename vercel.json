@@ -11,7 +11,8 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-      "maxDuration": 15
+      "maxDuration": 15,
+      "includeFiles": "{dist/index.html,web/public/previa-padrao.png,server/previa/fontes/*.ttf}"
     }
   },
   "rewrites": [
@@ -21,6 +22,14 @@
     },
     {
       "source": "/.well-known/assetlinks.json",
+      "destination": "/api"
+    },
+    {
+      "source": "/anuncio/:id",
+      "destination": "/api"
+    },
+    {
+      "source": "/entrar-banda/:token",
       "destination": "/api"
     },
     {

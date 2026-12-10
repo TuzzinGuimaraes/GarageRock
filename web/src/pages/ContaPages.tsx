@@ -10,14 +10,10 @@ import { api, erroDe, qk } from '../lib/api.ts';
 import { useAtualizarSessao, useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { ehAppInstalado } from '../lib/formato.ts';
+import { destinoDepoisDoCadastro, destinoSeguro } from '../lib/volta.ts';
 import { ativarPush, desativarPush, pushAtivoNesteAparelho, suportePush } from '../lib/push.ts';
 import { SeletorTema } from '../components/SeletorTema.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
-
-function destinoSeguro(params: URLSearchParams): string {
-  const v = params.get('volta') || '/';
-  return v.startsWith('/') && !v.startsWith('//') ? v : '/';
-}
 
 export function EntrarPage() {
   const { usuario } = useSessao();
@@ -215,7 +211,6 @@ export function NovaSenhaPage() {
 export function CadastroPage() {
   const { usuario } = useSessao();
   const atualizarSessao = useAtualizarSessao();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const { avisar } = useAppUi();
   const erroRef = useRef<HTMLParagraphElement>(null);
@@ -229,8 +224,11 @@ export function CadastroPage() {
   const [maiorIdade, setMaiorIdade] = useState(false);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [criada, setCriada] = useState(false);
 
-  if (usuario) return <Navigate to={destinoSeguro(params)} replace />;
+  // Com a sessão nova, a própria tela segue adiante: sem volta, para a pergunta de intenção; do Link da banda, para a
+  // intenção e depois o convite; das outras voltas, direto a elas. Quem já tinha conta só volta.
+  if (usuario) return <Navigate to={criada ? destinoDepoisDoCadastro(params) : destinoSeguro(params)} replace />;
 
   const voltaQuery = params.get('volta') ? `?volta=${encodeURIComponent(params.get('volta')!)}` : '';
 
@@ -274,10 +272,9 @@ export function CadastroPage() {
           setEnviando(true);
           try {
             const r = await api.post<{ usuario: UsuarioPublico }>('/api/cadastro', corpo);
+            setCriada(true);
             await atualizarSessao(r.usuario);
             avisar('Conta criada! Bem-vindo ao Garage Rock.');
-            // Quem veio de um convite volta a ele; as demais pessoas respondem a pergunta de intenção.
-            navigate(params.get('volta') ? destinoSeguro(params) : '/bem-vindo', { replace: true });
           } catch (ex) {
             setErro(erroDe(ex));
             setEnviando(false);
