@@ -18,7 +18,7 @@ async function rotina(segredo: string | null = SEGREDO, { headers = {}, body }: 
     headers: { ...(segredo === null ? {} : { authorization: `Bearer ${segredo}` }), ...headers },
     body
   });
-  return { status: r.status, dados: await r.json() as { ensaios: number; lembretes: number } };
+  return { status: r.status, dados: await r.json() as { ensaios: number; lembretes: number; ocorrencias: number } };
 }
 
 async function comPush(c: ClienteTeste, nome: string) {
@@ -62,7 +62,7 @@ test('segredo errado ou ausente dá 401; o certo dá 200 mesmo sem corpo JSON, e
   assert.equal(semBearer.status, 401);
   const certo = await rotina();
   assert.equal(certo.status, 200);
-  assert.deepEqual(Object.keys(certo.dados).sort(), ['ensaios', 'lembretes']);
+  assert.deepEqual(Object.keys(certo.dados).sort(), ['ensaios', 'lembretes', 'ocorrencias']);
   const comJson = await rotina(SEGREDO, { headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(comJson.status, 200);
   assert.equal((await fetch(app.base + '/api/rotina', { headers: { authorization: `Bearer ${SEGREDO}` } })).status, 404);
@@ -104,7 +104,7 @@ test('o lembrete sai uma vez só, como Aviso e push, para Integrantes e Candidat
 
   const r = await rotina();
   assert.equal(r.status, 200);
-  assert.deepEqual(r.dados, { ensaios: 1, lembretes: 4 });
+  assert.deepEqual(r.dados, { ensaios: 1, lembretes: 4, ocorrencias: 0 });
   await app.aguardarPush();
 
   const quando = '02/12 às 05:00';
@@ -136,7 +136,7 @@ test('o lembrete sai uma vez só, como Aviso e push, para Integrantes e Candidat
 
   // Uma segunda chamada não repete nada.
   app.enviados.length = 0;
-  assert.deepEqual((await rotina()).dados, { ensaios: 0, lembretes: 0 });
+  assert.deepEqual((await rotina()).dados, { ensaios: 0, lembretes: 0, ocorrencias: 0 });
   await app.aguardarPush();
   assert.equal(app.enviados.length, 0);
   assert.equal((await lembretesDe(bia)).length, 1);
@@ -154,15 +154,15 @@ test('Ensaio fora das 24 horas, já começado ou cancelado não recebe; marcado 
   const comecou = await marcar(lia, b.id, t - HORA, 'Começou há uma hora');
   const cancelado = await marcar(lia, b.id, t + 5 * HORA, 'Cancelado');
   assert.equal((await lia.del(`/api/ensaios/${cancelado}`)).status, 200);
-  assert.deepEqual((await rotina()).dados, { ensaios: 0, lembretes: 0 });
+  assert.deepEqual((await rotina()).dados, { ensaios: 0, lembretes: 0, ocorrencias: 0 });
 
   const emCima = await marcar(lia, b.id, t + 2 * HORA, 'Em cima da hora');
-  assert.deepEqual((await rotina()).dados, { ensaios: 1, lembretes: 2 });
+  assert.deepEqual((await rotina()).dados, { ensaios: 1, lembretes: 2, ocorrencias: 0 });
   assert.deepEqual((await lembretesDe(bia)).map(a => a.ensaio.id), [emCima]);
 
   // Duas horas depois, o de 25 horas entra na janela.
   app.relogio.t += 2 * HORA;
-  assert.deepEqual((await rotina()).dados, { ensaios: 1, lembretes: 2 });
+  assert.deepEqual((await rotina()).dados, { ensaios: 1, lembretes: 2, ocorrencias: 0 });
   assert.deepEqual((await lembretesDe(bia)).map(a => a.ensaio.id).sort(), [depois, emCima].sort());
   assert.equal((await lembretesDe(bia)).some(a => a.ensaio.id === comecou), false);
   app.relogio.t -= 2 * HORA;

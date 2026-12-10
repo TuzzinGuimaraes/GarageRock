@@ -17,3 +17,4 @@ Não há segundo Líder nem transferência de liderança no piloto. Isso volta j
 
 - A tabela vive em `server/dominio/banda.ts` (`pode`, `exigir`); Anúncios, Candidaturas e Ensaios perguntam a esse módulo. A regra de cancelar só por quem marcou ou pelo Líder, decidida em 09/12/2026, está no código: o servidor devolve `podeCancelar` em cada Ensaio e a tela só mostra "Cancelar" para quem pode. Cada linha da tabela tem teste em `test/api/papeis-na-banda.test.ts`; a do Estou disponível, em `test/api/estou-disponivel.test.ts`.
 - Quem sai da Banda deixa de ver os Ensaios dela e não responde mais Presença.
+- Ensaio que se repete (ticket 16): cancelar "Este e os próximos" segue a linha de cancelar, com quem marcou a série ou o Líder. Editar, com "Só este" ou "Este e os próximos", e trazer uma Pendência para a Pauta seguem a linha de marcar e editar. Os casos ficam em `test/api/ensaio-que-se-repete.test.ts`.

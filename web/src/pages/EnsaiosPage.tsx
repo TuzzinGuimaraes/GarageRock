@@ -1,4 +1,5 @@
-// Central de Ensaios: criar/cancelar ensaios pontuais (banda e tryouts), confirmar presença e consultar Histórico com feedbacks pós-ensaio.
+// Central de Ensaios: marcar, editar e cancelar ensaios avulsos ou toda semana (banda e tryouts), confirmar presença,
+// trazer as pendências do último Ensaio para a Pauta e consultar o Histórico com feedbacks pós-ensaio.
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +9,9 @@ import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
-import { FolhaConfirmar } from '../components/Folha.tsx';
+import { FolhaCancelarEnsaio, FolhaEditarEnsaio } from '../components/FolhaEditarEnsaio.tsx';
+import { PendenciasDaPauta } from '../components/PendenciasDaPauta.tsx';
+import { SeloSerie } from '../components/SeloSerie.tsx';
 import { CalendarioMensal } from '../components/CalendarioMensal.tsx';
 import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
@@ -35,6 +38,7 @@ export function EnsaiosPage() {
 
   const [abrirNovo, setAbrirNovo] = useState(false);
   const [cancelarAlvo, setCancelarAlvo] = useState<Ensaio | null>(null);
+  const [editarAlvo, setEditarAlvo] = useState<Ensaio | null>(null);
   const [textoNota, setTextoNota] = useState<Record<number, string>>({});
 
   const ensaiosQuery = useQuery({
@@ -57,17 +61,6 @@ export function EnsaiosPage() {
       qc.invalidateQueries({ queryKey: qk.ensaios });
       qc.invalidateQueries({ queryKey: qk.contagens });
       qc.invalidateQueries({ queryKey: qk.avisos });
-    },
-    onError: e => avisar(erroDe(e), true)
-  });
-
-  const cancelarMut = useMutation({
-    mutationFn: (id: number) => api.del(`/api/ensaios/${id}`),
-    onSuccess: () => {
-      setCancelarAlvo(null);
-      avisar('Ensaio cancelado. Participantes notificados.');
-      qc.invalidateQueries({ queryKey: qk.ensaios });
-      qc.invalidateQueries({ queryKey: qk.contagens });
     },
     onError: e => avisar(erroDe(e), true)
   });
@@ -144,6 +137,7 @@ export function EnsaiosPage() {
                 {e.localTexto}
               </span>
             )}
+            {e.repete && <SeloSerie />}
           </div>
         </div>
 
@@ -159,6 +153,7 @@ export function EnsaiosPage() {
                 ))}
               </div>
             )}
+            <PendenciasDaPauta ensaio={e} />
 
             <div className="grid gap-2 border-t border-borda pt-2.5">
               {e.participantes.map(p => (
@@ -201,11 +196,20 @@ export function EnsaiosPage() {
               >
                 ✕ Não vou
               </button>
+              {e.podeGerir && (
+                <button
+                  type="button"
+                  onClick={() => setEditarAlvo(e)}
+                  className="btn-tactil ml-auto min-h-[44px] rounded-xl border border-borda px-3 text-[0.8rem] font-bold text-forte"
+                >
+                  Editar
+                </button>
+              )}
               {e.podeCancelar && (
                 <button
                   type="button"
                   onClick={() => setCancelarAlvo(e)}
-                  className="btn-tactil ml-auto min-h-[44px] rounded-xl border border-borda px-3 text-[0.8rem] font-bold text-erro"
+                  className={`btn-tactil min-h-[44px] rounded-xl border border-borda px-3 text-[0.8rem] font-bold text-erro ${e.podeGerir ? '' : 'ml-auto'}`}
                 >
                   Cancelar
                 </button>
@@ -330,7 +334,10 @@ export function EnsaiosPage() {
                     >
                       <span className="flex items-center justify-between gap-2">
                         <strong className="truncate text-[0.92rem] text-forte">{e.titulo}</strong>
-                        {aba === 'historico' ? null : <SeloPresenca status={e.meuStatus} />}
+                        <span className="flex flex-none items-center gap-1.5">
+                          {e.repete && <SeloSerie />}
+                          {aba === 'historico' ? null : <SeloPresenca status={e.meuStatus} />}
+                        </span>
                       </span>
                       <span className="truncate text-[0.78rem] text-suave">{e.banda.titulo} · {formatarDataHora(e.dataInicio)}</span>
                     </Link>
@@ -379,17 +386,8 @@ export function EnsaiosPage() {
 
       <FolhaAgendarEnsaio aberto={abrirNovo} aoFechar={() => setAbrirNovo(false)} />
 
-      {cancelarAlvo && (
-        <FolhaConfirmar
-          titulo="Cancelar este ensaio?"
-          mensagem={`"${cancelarAlvo.titulo}" será removido do calendário e todos os participantes serão avisados.`}
-          textoConfirmar="Cancelar ensaio"
-          perigo
-          carregando={cancelarMut.isPending}
-          aoCancelar={() => setCancelarAlvo(null)}
-          aoConfirmar={() => cancelarMut.mutate(cancelarAlvo.id)}
-        />
-      )}
+      {cancelarAlvo && <FolhaCancelarEnsaio ensaio={cancelarAlvo} aoFechar={() => setCancelarAlvo(null)} />}
+      {editarAlvo && <FolhaEditarEnsaio ensaio={editarAlvo} aoFechar={() => setEditarAlvo(null)} />}
     </div>
   );
 }

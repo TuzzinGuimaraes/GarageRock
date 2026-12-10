@@ -99,6 +99,14 @@ Resposta de cada pessoa chamada para um Ensaio: Vou, Não vou ou ainda sem respo
 **Pauta**:
 Lista de itens a passar num Ensaio, que se marcam como feitos. Candidatos chamados para um Tryout também a veem.
 
+**Ensaio que se repete**:
+Ensaio marcado toda semana, no mesmo dia e na mesma hora de Brasília. Cada semana é uma ocorrência: um Ensaio com Presença e Pauta próprias. O app mantém sempre as próximas 8 semanas marcadas. Editar ou cancelar uma ocorrência vale "Só este" ou "Este e os próximos". Tryout não se repete. No código, a regra é a série (`ensaio_series`).
+_Avoid_: evento recorrente, agenda fixa
+
+**Pendência**:
+Item da Pauta do último Ensaio da Banda que não foi concluído. Aparece na Pauta do próximo Ensaio até alguém tocar em "Trazer para esta Pauta", que copia o item.
+_Avoid_: tarefa, to-do
+
 **Pós-ensaio**:
 Anotação dos Integrantes sobre como foi um Ensaio. Só Integrantes a veem.
 _Avoid_: feedback, ata

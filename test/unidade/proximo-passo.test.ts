@@ -8,7 +8,7 @@ const HORA = 3_600_000;
 const ensaio = (extra: Partial<Ensaio> = {}): Ensaio => ({
   id: 1, banda: { id: 10, titulo: 'Os Ruídos' }, criadorId: 1, titulo: 'Ensaio', dataInicio: AGORA + 24 * HORA, duracaoMin: 120,
   localTexto: '', observacoes: '', criadoEm: AGORA, meuTipo: 'integrante', meuStatus: 'pendente', podeGerir: true, podeCancelar: true,
-  participantes: [], notas: [], ...extra
+  repete: false, participantes: [], notas: [], pendencias: null, ...extra
 });
 
 const conversa = (extra: Partial<ConversaResumo> = {}): ConversaResumo => ({

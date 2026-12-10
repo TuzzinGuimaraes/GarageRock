@@ -3,11 +3,11 @@
 // Vaga); título, resumo e URL saem na leitura, sempre na hora de Brasília (ADR 0003). Avisos gravados antes do módulo,
 // sem evento, mostram o `resumo` que ficou no banco.
 import { and, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
-import { anuncios, avisos, contatos, ensaioParticipantes, ensaios, usuarios, vagas } from '../db/schema.js';
+import { anuncios, avisos, contatos, ensaioParticipantes, ensaioSeries, ensaios, usuarios, vagas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { CargaPush } from '../push.js';
-import { FUSO_BRASILIA, formatarDataHoraCurta } from '../../shared/tempo.js';
+import { FUSO_BRASILIA, formatarDataCurta, formatarDataHoraCurta, formatarRepeticao } from '../../shared/tempo.js';
 import { REGIOES } from '../../shared/catalogo.js';
 import type { Aviso, EventoAviso, NivelVaga, ProximoEnsaioResumo, StatusPresenca, TipoAviso } from '../../shared/tipos.js';
 
@@ -27,6 +27,8 @@ interface DadosDoEvento {
   'ensaio-cancelado': object;
   presenca: { status: 'confirmado' | 'recusado' };
   lembrete: object;
+  'serie-marcada': object;
+  'serie-cancelada': object;
 }
 
 interface Referencias {
@@ -57,7 +59,9 @@ const TIPO: Record<EventoAviso, TipoAviso> = {
   tryout: 'ensaio',
   'ensaio-cancelado': 'ensaio',
   presenca: 'ensaio',
-  lembrete: 'ensaio'
+  lembrete: 'ensaio',
+  'serie-marcada': 'ensaio',
+  'serie-cancelada': 'ensaio'
 };
 
 /** O que a leitura de um Aviso traz do banco para montar o texto. */
@@ -68,7 +72,8 @@ interface Contexto {
   banda: string;
   anuncioId: number | null;
   contatoId: number | null;
-  ensaio: { id: number; titulo: string; dataInicio: number; meuStatus: StatusPresenca | null } | null;
+  /** `serieInicio`: a primeira ocorrência da série, de onde saem o dia da semana e a hora (Ensaio que se repete). */
+  ensaio: { id: number; titulo: string; dataInicio: number; meuStatus: StatusPresenca | null; serieInicio: number | null } | null;
   vaga: { instrumento: string } | null;
 }
 
@@ -76,6 +81,9 @@ interface Texto { resumo: string; url: string; push: CargaPush | null }
 
 const juntar = (xs: string[]) => xs.length < 2 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1);
 const quando = (ms: number) => formatarDataHoraCurta(ms, { fuso: FUSO_BRASILIA });
+/** "toda sexta às 19:00" e "04/12" de uma ocorrência de série. */
+const regraDe = (e: NonNullable<Contexto['ensaio']>) => formatarRepeticao(e.serieInicio ?? e.dataInicio, { fuso: FUSO_BRASILIA });
+const diaDe = (ms: number) => formatarDataCurta(ms, { fuso: FUSO_BRASILIA });
 const json = <T>(s: string, padrao: T): T => { try { return JSON.parse(s) as T; } catch { return padrao; } };
 
 const conversa = (c: Contexto) => (c.contatoId ? `/conversa/${c.contatoId}` : '/avisos');
@@ -165,6 +173,18 @@ const TEXTOS: { [E in EventoAviso]: (c: Contexto, d: DadosDoEvento[E]) => Texto 
     const resumo = `"${e.titulo}" começa ${quando(e.dataInicio)}`;
     const url = `/ensaios?ensaio=${e.id}`;
     return { resumo, url, push: { titulo: `Lembrete · ${c.banda}`, corpo: `${resumo}.${e.meuStatus === 'pendente' ? ' Você vai?' : ''}`, url } };
+  },
+  // Ensaio que se repete (ticket 16): um Aviso para a série inteira, que leva à primeira ocorrência.
+  'serie-marcada': ({ ensaio: e, ...c }) => {
+    if (!e) return null;
+    const resumo = `marcou "${e.titulo}" ${regraDe(e)}, a partir de ${diaDe(e.dataInicio)}`;
+    const url = `/ensaios?ensaio=${e.id}`;
+    return { resumo, url, push: { titulo: `Novo ensaio · ${c.banda}`, corpo: `${c.de} ${resumo}.`, url } };
+  },
+  'serie-cancelada': ({ ensaio: e, ...c }) => {
+    if (!e) return null;
+    const resumo = `cancelou "${e.titulo}" (${regraDe(e)}) a partir de ${diaDe(e.dataInicio)}`;
+    return { resumo, url: '/ensaios', push: { titulo: `Ensaio cancelado · ${c.banda}`, corpo: `${c.de} ${resumo}.`, url: '/ensaios' } };
   }
 };
 
@@ -210,6 +230,7 @@ export function criarAvisos({
       ensaioDuracao: ensaios.duracaoMin,
       ensaioLocal: ensaios.localTexto,
       ensaioCancelado: ensaios.canceladoEm,
+      serieInicio: ensaioSeries.inicio,
       partInstrumentos: ensaioParticipantes.instrumentos,
       partStatus: ensaioParticipantes.status,
       deId: usuarios.id,
@@ -224,6 +245,7 @@ export function criarAvisos({
       .leftJoin(anuncios, eq(anuncios.id, sql`COALESCE(${avisos.anuncioId}, ${contatos.anuncioId})`))
       .leftJoin(vagas, eq(vagas.id, avisos.vagaId))
       .leftJoin(ensaios, eq(ensaios.id, avisos.ensaioId))
+      .leftJoin(ensaioSeries, eq(ensaioSeries.id, ensaios.serieId))
       .leftJoin(ensaioParticipantes, and(eq(ensaioParticipantes.ensaioId, avisos.ensaioId), eq(ensaioParticipantes.usuarioId, avisos.usuarioId)))
       .where(onde)
       .orderBy(desc(avisos.id));
@@ -240,7 +262,7 @@ export function criarAvisos({
         anuncioId: n.anuncioId,
         contatoId: n.contatoId,
         ensaio: n.ensaioId && n.ensaioTitulo !== null && n.ensaioInicio !== null
-          ? { id: n.ensaioId, titulo: n.ensaioTitulo, dataInicio: n.ensaioInicio, meuStatus: status }
+          ? { id: n.ensaioId, titulo: n.ensaioTitulo, dataInicio: n.ensaioInicio, meuStatus: status, serieInicio: n.serieInicio ?? null }
           : null,
         vaga: n.vagaId ? { instrumento: n.vagaInstrumento! } : null
       });

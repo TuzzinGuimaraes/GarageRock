@@ -1,23 +1,33 @@
-// Domínio de Ensaios & Tryouts: agendamento pontual, presença de integrantes/candidatos, anotações (pauta + pós-ensaio)
-// e o lembrete da véspera, mandado pela rotina de hora em hora.
-import { and, asc, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+// Domínio de Ensaios & Tryouts: agendamento avulso ou toda semana (série), presença de integrantes/candidatos,
+// anotações (pauta + pós-ensaio, com as pendências do último Ensaio) e a rotina de hora em hora, que estende as séries
+// e manda o lembrete da véspera.
+import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import {
   anuncios,
   avisos,
   contatos,
   ensaioNotas,
   ensaioParticipantes,
+  ensaioSeries,
   ensaios,
   usuarios
 } from '../db/schema.js';
+import type { z } from 'zod';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { Emissao, ServicoAvisos } from './avisos.js';
-import type { ServicoBanda } from './banda.js';
+import type { Integrantes, ServicoBanda } from './banda.js';
 import { exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
 import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
-import { criarEnsaioSchema, editarEnsaioSchema, notaEnsaioSchema, presencaEnsaioSchema } from '../../shared/schemas.js';
-import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, StatusPresenca } from '../../shared/tipos.js';
+import {
+  cancelarEnsaioSchema,
+  criarEnsaioSchema,
+  editarEnsaioSchema,
+  notaEnsaioSchema,
+  presencaEnsaioSchema,
+  trazerPendenciaSchema
+} from '../../shared/schemas.js';
+import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, PendenciasDaPauta, StatusPresenca } from '../../shared/tipos.js';
 
 const json = <T>(s: string, fallback: T): T => {
   try { return JSON.parse(s) as T; } catch { return fallback; }
@@ -40,6 +50,60 @@ export const JANELA_DO_LEMBRETE_MS = DIA_MS;
 const LOTE_DE_LEMBRETES = 20;
 /** A rotina não começa lote novo depois disso; a função da Vercel tem 15 s (`vercel.json`). */
 const TEMPO_DA_ROTINA_MS = 8_000;
+/** Tempo das séries na rotina, antes dos lembretes. */
+const TEMPO_DAS_SERIES_MS = 3_000;
+
+const SEMANA_MS = 7 * DIA_MS;
+/** Um Ensaio que se repete tem sempre as ocorrências das próximas 8 semanas. */
+const SEMANAS_A_FRENTE = 8;
+
+type Serie = typeof ensaioSeries.$inferSelect;
+type LinhaEnsaio = typeof ensaios.$inferSelect;
+
+/**
+ * Data da ocorrência `ordem` (0 = a primeira) de uma série. Brasília não tem horário de verão desde 2019 e o piloto é
+ * só lá (ADR 0003, ADR 0005): somar 7 dias em milissegundos mantém o mesmo dia da semana e a mesma hora de relógio.
+ */
+const dataDaOcorrencia = (serie: Serie, ordem: number) => serie.inicio + ordem * SEMANA_MS;
+
+const intervalo = (de: number, n: number) => Array.from({ length: n }, (_, i) => de + i);
+
+const fimDe = (e: { dataInicio: number; duracaoMin: number }) => e.dataInicio + e.duracaoMin * 60_000;
+
+/** O próximo Ensaio da Banda (o primeiro que ainda não terminou) e o último que já terminou. */
+function proximoEUltimo<T extends { dataInicio: number; duracaoMin: number }>(daBanda: T[], t: number) {
+  let proximo: T | null = null;
+  let ultimo: T | null = null;
+  for (const e of daBanda) {
+    if (fimDe(e) <= t) {
+      if (!ultimo || e.dataInicio > ultimo.dataInicio) ultimo = e;
+    } else if (!proximo || e.dataInicio < proximo.dataInicio) {
+      proximo = e;
+    }
+  }
+  return { proximo, ultimo };
+}
+
+type NotaDaPauta = { id: number; momento: string; concluido: number; trazidaDe: number | null };
+
+/** Pendências: itens da Pauta do último Ensaio não concluídos e ainda não trazidos para o próximo. */
+function pendentes<T extends NotaDaPauta>(notasDoUltimo: T[], notasDoProximo: NotaDaPauta[]): T[] {
+  const trazidas = new Set(notasDoProximo.map(n => n.trazidaDe));
+  return notasDoUltimo.filter(n => n.momento === 'pauta' && !n.concluido && !trazidas.has(n.id));
+}
+
+/** Uma linha de Presença por Integrante; quem marcou já vai, como num Ensaio avulso. */
+function linhasDePresenca(ensaioId: number, membros: Integrantes, criadorId: number, t: number): (typeof ensaioParticipantes.$inferInsert)[] {
+  return [...membros.entries()].map(([uid, insts]) => ({
+    ensaioId,
+    usuarioId: uid,
+    contatoId: null,
+    tipo: 'integrante',
+    instrumentos: JSON.stringify(insts),
+    status: uid === criadorId ? 'confirmado' : 'pendente',
+    respondidoEm: uid === criadorId ? t : null
+  }));
+}
 
 export function criarEnsaios({
   db,
@@ -62,6 +126,93 @@ export function criarEnsaios({
     const [e] = await db.orm.select().from(ensaios).where(and(eq(ensaios.id, eid), isNull(ensaios.canceladoEm))).limit(1);
     if (!e) throw naoEncontrado('Ensaio não encontrado.');
     return e;
+  }
+
+  /** A série que continua (ativa) da ocorrência; "Este e os próximos" só vale para ela. */
+  async function exigirSerieAtiva(e: LinhaEnsaio): Promise<Serie> {
+    const [serie] = e.serieId
+      ? await db.orm.select().from(ensaioSeries).where(and(eq(ensaioSeries.id, e.serieId), eq(ensaioSeries.ativa, 1))).limit(1)
+      : [];
+    exigir(serie && e.serieOrdem !== null, 'Este ensaio não se repete toda semana: a mudança vale só para ele.');
+    exigir(e.dataInicio > agora(), 'Este ensaio já começou: escolha "Só este".');
+    return serie;
+  }
+
+  /**
+   * Cria as ocorrências `ordens` da série, na transação em curso, cada uma com as linhas de Presença dos Integrantes.
+   * A ocorrência que já existe fica como está (índice único por série e semana): chamar de novo não duplica.
+   */
+  async function gerarOcorrencias(serie: Serie, ordens: number[], membros: Integrantes, t: number) {
+    if (!ordens.length) return [];
+    const criadas = await db.orm.insert(ensaios).values(ordens.map(ordem => ({
+      anuncioId: serie.anuncioId,
+      criadorId: serie.criadorId,
+      titulo: serie.titulo,
+      dataInicio: dataDaOcorrencia(serie, ordem),
+      duracaoMin: serie.duracaoMin,
+      localTexto: serie.localTexto,
+      observacoes: serie.observacoes,
+      serieId: serie.id,
+      serieOrdem: ordem,
+      criadoEm: t
+    }))).onConflictDoNothing().returning({ id: ensaios.id, ordem: ensaios.serieOrdem });
+    const linhas = criadas.flatMap(c => linhasDePresenca(c.id, membros, serie.criadorId, t));
+    if (linhas.length) await db.orm.insert(ensaioParticipantes).values(linhas);
+    return criadas.map(c => ({ id: c.id, ordem: c.ordem! })).sort((a, b) => a.ordem - b.ordem);
+  }
+
+  /**
+   * Editar "Este e os próximos": a série fecha a partir desta ocorrência e abre uma nova com os valores novos, com as
+   * ocorrências das próximas 8 semanas. As ocorrências substituídas saem (as Presenças delas se perdem; a tela avisa) e
+   * a Pauta de cada uma passa para a ocorrência nova da mesma posição. As anteriores não mudam.
+   */
+  async function refazerSerie(e: LinhaEnsaio, d: z.infer<typeof editarEnsaioSchema>): Promise<{ id: number }> {
+    const serie = await exigirSerieAtiva(e);
+    const banda = await servicoBanda.carregar(e.anuncioId);
+    const membros = (await servicoBanda.integrantes([banda])).get(banda.id)!;
+    const t = agora();
+    return db.transacao(async tx => {
+      await tx.update(ensaioSeries).set({ ativa: 0 }).where(eq(ensaioSeries.id, serie.id));
+      const substituidas = await tx.update(ensaios).set({ canceladoEm: t })
+        .where(and(eq(ensaios.serieId, serie.id), gte(ensaios.serieOrdem, e.serieOrdem!), isNull(ensaios.canceladoEm), gt(ensaios.dataInicio, t)))
+        .returning({ id: ensaios.id, ordem: ensaios.serieOrdem });
+      const [nova] = await tx.insert(ensaioSeries).values({
+        anuncioId: serie.anuncioId,
+        // Quem marcou continua sendo quem marcou a série (ADR 0002: cancela junto com o Líder).
+        criadorId: serie.criadorId,
+        titulo: d.titulo ?? e.titulo,
+        inicio: d.dataInicio ?? e.dataInicio,
+        duracaoMin: d.duracaoMin ?? e.duracaoMin,
+        localTexto: d.localTexto ?? e.localTexto,
+        observacoes: d.observacoes ?? e.observacoes,
+        ativa: 1,
+        criadoEm: t
+      }).returning();
+      const criadas = await gerarOcorrencias(nova, intervalo(0, SEMANAS_A_FRENTE), membros, t);
+      const novaNaPosicao = new Map(criadas.map(c => [c.ordem, c.id]));
+      for (const velha of substituidas) {
+        const destino = novaNaPosicao.get(velha.ordem! - e.serieOrdem!);
+        if (destino) await tx.update(ensaioNotas).set({ ensaioId: destino }).where(eq(ensaioNotas.ensaioId, velha.id));
+      }
+      return { id: criadas[0].id };
+    });
+  }
+
+  /** Cancelar "Este e os próximos": cancela esta ocorrência e as seguintes e desativa a série, com um Aviso só. */
+  async function cancelarSerie(ctx: ContextoSessao, e: LinhaEnsaio, bandaId: number) {
+    const serie = await exigirSerieAtiva(e);
+    const t = agora();
+    await db.transacao(async tx => {
+      await tx.update(ensaioSeries).set({ ativa: 0 }).where(eq(ensaioSeries.id, serie.id));
+      const canceladas = await tx.update(ensaios).set({ canceladoEm: t })
+        .where(and(eq(ensaios.serieId, serie.id), gte(ensaios.serieOrdem, e.serieOrdem!), isNull(ensaios.canceladoEm), gt(ensaios.dataInicio, t)))
+        .returning({ id: ensaios.id });
+      const chamados = await tx.selectDistinct({ usuarioId: ensaioParticipantes.usuarioId }).from(ensaioParticipantes)
+        .where(and(inArray(ensaioParticipantes.ensaioId, canceladas.map(c => c.id)), ne(ensaioParticipantes.usuarioId, ctx.usuario.id)));
+      await servicoAvisos.emitir(chamados.map(p => ({
+        evento: 'serie-cancelada' as const, para: p.usuarioId, de: ctx.usuario.id, anuncioId: bandaId, ensaioId: e.id
+      })));
+    });
   }
 
   /**
@@ -149,10 +300,12 @@ export function criarEnsaios({
       const linhas = await db.orm.select({
         ensaio: ensaios,
         bandaTitulo: anuncios.titulo,
-        bandaAutorId: anuncios.autorId
+        bandaAutorId: anuncios.autorId,
+        serieAtiva: ensaioSeries.ativa
       })
         .from(ensaios)
         .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
+        .leftJoin(ensaioSeries, eq(ensaioSeries.id, ensaios.serieId))
         .where(and(isNull(ensaios.canceladoEm), isNull(anuncios.removidoEm), or(...conds)))
         .orderBy(asc(ensaios.dataInicio), asc(ensaios.id));
 
@@ -187,6 +340,7 @@ export function criarEnsaios({
           momento: ensaioNotas.momento,
           texto: ensaioNotas.texto,
           concluido: ensaioNotas.concluido,
+          trazidaDe: ensaioNotas.trazidaDe,
           criadoEm: ensaioNotas.criadoEm
         })
           .from(ensaioNotas)
@@ -204,9 +358,31 @@ export function criarEnsaios({
       const partPor = agruparPor(todosPart, 'ensaioId');
       const notasPor = agruparPor(todasNotas, 'ensaioId');
       const pessoaPor = new Map(pessoas.map(p => [p.id, p]));
-      const desde = inicioDaJanelaDeResposta(agora());
+      const t = agora();
+      const desde = inicioDaJanelaDeResposta(t);
+      const paraNota = (n: (typeof todasNotas)[number]): EnsaioNota => ({
+        id: n.id,
+        autorId: n.autorId,
+        autorNome: n.autorNome,
+        momento: n.momento as MomentoNota,
+        texto: n.texto,
+        concluido: Boolean(n.concluido),
+        criadoEm: n.criadoEm
+      });
 
-      return linhas.map(({ ensaio: e, bandaTitulo }) => {
+      // Pendências na Pauta: o próximo Ensaio de cada Banda de que a pessoa é Integrante mostra o que ficou do último.
+      const pendenciasPor = new Map<number, PendenciasDaPauta>();
+      for (const [bandaId, daBanda] of agruparPor(linhas.map(l => l.ensaio), 'anuncioId')) {
+        if (!servicoBanda.pode(papelPor.get(bandaId) ?? null, 'ensaiar', { usuarioId: eu })) continue;
+        const { proximo, ultimo } = proximoEUltimo(daBanda, t);
+        if (!proximo || !ultimo) continue;
+        const itens = pendentes(notasPor.get(ultimo.id) || [], notasPor.get(proximo.id) || []);
+        if (itens.length) {
+          pendenciasPor.set(proximo.id, { ensaio: { id: ultimo.id, titulo: ultimo.titulo, dataInicio: ultimo.dataInicio }, itens: itens.map(paraNota) });
+        }
+      }
+
+      return linhas.map(({ ensaio: e, bandaTitulo, serieAtiva }) => {
         const membros = membrosPor.get(e.anuncioId) || new Map();
         // Quem saiu da banda some da lista; candidatos ficam.
         const ps = (partPor.get(e.id) || [])
@@ -246,15 +422,7 @@ export function criarEnsaios({
         const podeGerir = servicoBanda.pode(papel, 'ensaiar', { usuarioId: eu });
         const ns = (notasPor.get(e.id) || [])
           .filter(n => podeGerir || n.momento === 'pauta')
-          .map<EnsaioNota>(n => ({
-            id: n.id,
-            autorId: n.autorId,
-            autorNome: n.autorNome,
-            momento: n.momento as MomentoNota,
-            texto: n.texto,
-            concluido: Boolean(n.concluido),
-            criadoEm: n.criadoEm
-          }));
+          .map(paraNota);
 
         return {
           id: e.id,
@@ -270,8 +438,10 @@ export function criarEnsaios({
           meuStatus: euPart?.status ?? 'confirmado',
           podeGerir,
           podeCancelar: servicoBanda.pode(papel, 'cancelar-ensaio', { usuarioId: eu, criadorId: e.criadorId }),
+          repete: serieAtiva === 1,
           participantes: ps,
-          notas: ns
+          notas: ns,
+          pendencias: pendenciasPor.get(e.id) ?? null
         };
       });
     },
@@ -302,6 +472,30 @@ export function criarEnsaios({
       }
 
       return db.transacao(async tx => {
+        if (d.repetir) {
+          // Ensaio que se repete: a série guarda a regra e já cria as ocorrências das próximas 8 semanas.
+          const [serie] = await tx.insert(ensaioSeries).values({
+            anuncioId: banda.id,
+            criadorId: ctx.usuario.id,
+            titulo: d.titulo,
+            inicio: d.dataInicio,
+            duracaoMin: d.duracaoMin,
+            localTexto: d.localTexto,
+            observacoes: d.observacoes,
+            ativa: 1,
+            criadoEm: t
+          }).returning();
+          const [primeira] = await gerarOcorrencias(serie, intervalo(0, SEMANAS_A_FRENTE), membros, t);
+          if (d.pautaInicial) {
+            await tx.insert(ensaioNotas).values({ ensaioId: primeira.id, autorId: ctx.usuario.id, momento: 'pauta', texto: d.pautaInicial, concluido: 0, criadoEm: t });
+          }
+          // Um Aviso para a série, não um por ocorrência.
+          await servicoAvisos.emitir([...membros.keys()].filter(uid => uid !== ctx.usuario.id).map(uid => ({
+            evento: 'serie-marcada' as const, para: uid, de: ctx.usuario.id, anuncioId: banda.id, ensaioId: primeira.id
+          })));
+          return { id: primeira.id };
+        }
+
         const [{ id }] = await tx.insert(ensaios).values({
           anuncioId: banda.id,
           criadorId: ctx.usuario.id,
@@ -313,18 +507,7 @@ export function criarEnsaios({
           criadoEm: t
         }).returning({ id: ensaios.id });
 
-        const rowsPart: (typeof ensaioParticipantes.$inferInsert)[] = [];
-        for (const [uid, insts] of membros.entries()) {
-          rowsPart.push({
-            ensaioId: id,
-            usuarioId: uid,
-            contatoId: null,
-            tipo: 'integrante',
-            instrumentos: JSON.stringify(insts),
-            status: uid === ctx.usuario.id ? 'confirmado' : 'pendente',
-            respondidoEm: uid === ctx.usuario.id ? t : null
-          });
-        }
+        const rowsPart = linhasDePresenca(id, membros, ctx.usuario.id, t);
         for (const cand of candidatosValidos) {
           rowsPart.push({
             ensaioId: id,
@@ -362,11 +545,12 @@ export function criarEnsaios({
       });
     },
 
-    async editar(ctx: ContextoSessao, id: unknown, entrada: unknown) {
+    async editar(ctx: ContextoSessao, id: unknown, entrada: unknown): Promise<{ id: number }> {
       const e = await carregarEnsaio(id);
       await servicoBanda.exigir(ctx, e.anuncioId, 'ensaiar');
       const d = validar(editarEnsaioSchema, entrada);
       if (d.dataInicio !== undefined) exigirDataValida(d.dataInicio);
+      if (d.alcance === 'este-e-proximos') return refazerSerie(e, d);
       const novaData = d.dataInicio !== undefined && d.dataInicio !== e.dataInicio;
       await db.orm.update(ensaios).set({
         titulo: d.titulo ?? e.titulo,
@@ -377,11 +561,14 @@ export function criarEnsaios({
         localTexto: d.localTexto ?? e.localTexto,
         observacoes: d.observacoes ?? e.observacoes
       }).where(eq(ensaios.id, e.id));
+      return { id: e.id };
     },
 
-    async cancelar(ctx: ContextoSessao, id: unknown) {
+    async cancelar(ctx: ContextoSessao, id: unknown, entrada: unknown = {}) {
       const e = await carregarEnsaio(id);
       const { banda } = await servicoBanda.exigir(ctx, e.anuncioId, 'cancelar-ensaio', { criadorId: e.criadorId });
+      const { alcance } = validar(cancelarEnsaioSchema, entrada);
+      if (alcance === 'este-e-proximos') return cancelarSerie(ctx, e, banda.id);
       const parts = await db.orm.select({ usuarioId: ensaioParticipantes.usuarioId, contatoId: ensaioParticipantes.contatoId })
         .from(ensaioParticipantes)
         .where(and(eq(ensaioParticipantes.ensaioId, e.id), ne(ensaioParticipantes.usuarioId, ctx.usuario.id)));
@@ -392,6 +579,30 @@ export function criarEnsaios({
           evento: 'ensaio-cancelado' as const, para: p.usuarioId, de: ctx.usuario.id, anuncioId: banda.id, ensaioId: e.id, contatoId: p.contatoId
         })));
       });
+    },
+
+    /** "Trazer para esta Pauta": copia um item pendente do último Ensaio da Banda para o próximo. Repetir não duplica. */
+    async trazerPendencia(ctx: ContextoSessao, id: unknown, entrada: unknown): Promise<{ id: number }> {
+      const e = await carregarEnsaio(id);
+      await servicoBanda.exigir(ctx, e.anuncioId, 'ensaiar');
+      const { notaId } = validar(trazerPendenciaSchema, entrada);
+      const daBanda = await db.orm.select({ id: ensaios.id, dataInicio: ensaios.dataInicio, duracaoMin: ensaios.duracaoMin })
+        .from(ensaios).where(and(eq(ensaios.anuncioId, e.anuncioId), isNull(ensaios.canceladoEm)));
+      const { proximo, ultimo } = proximoEUltimo(daBanda, agora());
+      exigir(proximo?.id === e.id && ultimo, 'Só o próximo ensaio da banda recebe as pendências do último.');
+      const notas = await db.orm.select().from(ensaioNotas).where(inArray(ensaioNotas.ensaioId, [ultimo.id, e.id]));
+      const item = pendentes(notas.filter(n => n.ensaioId === ultimo.id), notas.filter(n => n.ensaioId === e.id)).find(n => n.id === notaId);
+      const jaTrazida = notas.find(n => n.ensaioId === e.id && n.trazidaDe === notaId);
+      if (jaTrazida) return { id: jaTrazida.id };
+      exigir(item, 'Este item não está entre as pendências do último ensaio.');
+      const [nova] = await db.orm.insert(ensaioNotas).values({
+        ensaioId: e.id, autorId: ctx.usuario.id, momento: 'pauta', texto: item.texto, concluido: 0, trazidaDe: item.id, criadoEm: agora()
+      }).onConflictDoNothing().returning({ id: ensaioNotas.id });
+      if (nova) return nova;
+      // Outra pessoa trouxe o mesmo item ao mesmo tempo.
+      const [existente] = await db.orm.select({ id: ensaioNotas.id }).from(ensaioNotas)
+        .where(and(eq(ensaioNotas.ensaioId, e.id), eq(ensaioNotas.trazidaDe, item.id))).limit(1);
+      return existente;
     },
 
     async responderPresenca(ctx: ContextoSessao, id: unknown, entrada: unknown) {
@@ -478,6 +689,31 @@ export function criarEnsaios({
         throw proibido('Apenas quem escreveu ou o líder da banda pode remover esta anotação.');
       }
       await db.orm.delete(ensaioNotas).where(eq(ensaioNotas.id, nid));
+    },
+
+    /**
+     * Rotina de hora em hora: toda série ativa de Banda não removida fica com as ocorrências das próximas 8 semanas.
+     * Cada série vai na sua transação; a ocorrência que já existe não se repete, então duas chamadas não duplicam.
+     * Devolve quantas ocorrências criou.
+     */
+    async estenderSeries(): Promise<number> {
+      const inicio = performance.now();
+      const t = agora();
+      const ativas = await db.orm.select({ serie: ensaioSeries, autorId: anuncios.autorId }).from(ensaioSeries)
+        .innerJoin(anuncios, eq(anuncios.id, ensaioSeries.anuncioId))
+        .where(and(eq(ensaioSeries.ativa, 1), isNull(anuncios.removidoEm)))
+        .orderBy(asc(ensaioSeries.id));
+      if (!ativas.length) return 0;
+      const membrosPor = await servicoBanda.integrantes(ativas.map(a => ({ id: a.serie.anuncioId, autorId: a.autorId })));
+      let criadas = 0;
+      for (const { serie } of ativas) {
+        // A primeira semana que ainda não começou e as 7 seguintes.
+        const primeira = Math.max(0, Math.floor((t - serie.inicio) / SEMANA_MS) + 1);
+        const novas = await db.transacao(() => gerarOcorrencias(serie, intervalo(primeira, SEMANAS_A_FRENTE), membrosPor.get(serie.anuncioId)!, t));
+        criadas += novas.length;
+        if (performance.now() - inicio > TEMPO_DAS_SERIES_MS) break;
+      }
+      return criadas;
     },
 
     /**

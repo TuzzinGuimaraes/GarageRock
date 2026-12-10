@@ -3,14 +3,14 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import { eq } from 'drizzle-orm';
-import { usuarios } from '../../server/db/schema.js';
+import { and, eq, sql } from 'drizzle-orm';
+import { ensaios, usuarios } from '../../server/db/schema.js';
 import { ROTULOS_INTENCAO, type Intencao } from '../../shared/catalogo.js';
 import { abrirPglite, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
 import { criarPush } from '../../server/push.js';
 import { lerConfig } from '../../server/config.js';
-import { chaveDoDia, formatarHora } from '../../shared/tempo.js';
+import { chaveDoDia, formatarHora, partesDoInstante } from '../../shared/tempo.js';
 
 const SEGREDO_DA_ROTINA = 'segredo-da-rotina-e2e';
 
@@ -775,6 +775,79 @@ export function registrarJornadas(desktop: boolean) {
     await lembrete.getByRole('link', { name: 'Ver o ensaio' }).click();
     await vera.waitForURL(/\/ensaios\?ensaio=\d+/);
     await vera.getByRole('heading', { name: 'Ensaio de véspera' }).first().waitFor();
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 16: Ensaio que se repete e pendências na Pauta ----
+
+  test('Ensaio que se repete: o Líder marca toda semana, vê as próximas, cancela só uma e traz uma pendência para a Pauta da seguinte', async () => {
+    // Beto, Líder da Garagem do Beto (Banda fechada, ainda sem Ensaio), marca toda sexta às 19:00.
+    const beto = await pessoa();
+    await beto.goto(base + '/entrar');
+    await beto.locator('input[name=email]').fill('beto@exemplo.com');
+    await beto.locator('input[name=senha]').fill('senha-segura');
+    await beto.getByRole('button', { name: 'Entrar' }).click();
+    await beto.getByRole('link', { name: /Meu perfil/ }).waitFor();
+    let sexta = Date.now() + 86_400_000;
+    while (partesDoInstante(sexta).diaSemana !== 5) sexta += 86_400_000;
+    // Abre uma ocorrência: ao lado da lista no desktop, numa tela própria no celular.
+    const abrir = async (link: ReturnType<Page['getByRole']>) => {
+      const destino = (await link.getAttribute('href'))!;
+      await link.click();
+      await beto.waitForURL(u => u.pathname + u.search === destino);
+      if (!desktop) await beto.getByRole('button', { name: 'Ensaios', exact: true }).waitFor();
+    };
+
+    await beto.goto(base + '/ensaios');
+    await beto.getByRole('button', { name: 'Novo' }).click();
+    const folha = beto.locator('dialog[open]');
+    await folha.getByLabel('Título do ensaio').fill('Ensaio de sexta');
+    await folha.getByLabel('Data', { exact: true }).fill(chaveDoDia(sexta));
+    await folha.getByLabel('Horário', { exact: true }).fill('19:00');
+    await folha.getByLabel(/Primeira anotação/).fill('Fechar o arranjo de "Rua 7"');
+    await folha.getByLabel(/Repetir toda semana/).check();
+    await folha.getByText('toda sexta às 19:00, já marcado para as próximas 8 semanas.').waitFor();
+    await folha.getByRole('button', { name: 'Confirmar agendamento' }).click();
+    await beto.getByText('Ensaio marcado toda sexta às 19:00! A banda foi avisada.').waitFor();
+
+    // As próximas 8 sextas já estão marcadas, cada uma com o selo "toda semana".
+    await beto.getByRole('button', { name: 'Próximos (8)' }).waitFor();
+    const ocorrencias = beto.getByRole('link', { name: /Ensaio de sexta/ });
+    assert.equal(await ocorrencias.count(), 8);
+    assert.match((await ocorrencias.first().textContent())!, desktop ? /toda semana/ : /Ensaio de sexta/);
+    assert.ok(await beto.getByText('toda semana').count() >= 8);
+
+    // Cancela só a segunda sexta (um feriado, por exemplo).
+    await abrir(ocorrencias.nth(1));
+    await beto.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    const cancelar = beto.locator('dialog[open]');
+    await cancelar.getByText(/se repete toda sexta às 19:00/).waitFor();
+    await cancelar.getByRole('button', { name: 'Só este' }).click();
+    await beto.getByText('Ensaio cancelado. Participantes notificados.').waitFor();
+    await beto.goto(base + '/ensaios');
+    await beto.getByRole('button', { name: 'Próximos (7)' }).waitFor();
+
+    // Uma semana depois: a primeira sexta já passou, com o item da Pauta sem concluir.
+    await db.orm.update(ensaios).set({ dataInicio: sql`${ensaios.dataInicio} - ${7 * 86_400_000}` })
+      .where(and(eq(ensaios.titulo, 'Ensaio de sexta'), eq(ensaios.serieOrdem, 0)));
+    await beto.reload();
+    await beto.getByRole('button', { name: 'Histórico (1)' }).waitFor();
+    await beto.getByRole('button', { name: 'Próximos (6)' }).waitFor();
+
+    // A sexta seguinte à cancelada é o próximo Ensaio: mostra o que ficou da última e traz para a Pauta.
+    await abrir(ocorrencias.first());
+    const pendencias = beto.getByRole('region', { name: 'Pendências do último ensaio' });
+    await pendencias.waitFor();
+    await pendencias.getByRole('button', { name: 'Trazer para esta Pauta: Fechar o arranjo de "Rua 7"' }).click();
+    await beto.getByText('Item trazido para esta Pauta.').waitFor();
+    await pendencias.waitFor({ state: 'detached' });
+    await beto.getByText('Pauta (1)').waitFor();
+    assert.equal(await beto.getByText('Fechar o arranjo de "Rua 7"').count(), 1);
+
+    // No Início, o próximo Ensaio também mostra o selo e a Pauta trazida.
+    await beto.goto(base + '/');
+    await beto.getByRole('heading', { name: 'Ensaio de sexta toda semana' }).waitFor();
+    await beto.getByRole('button', { name: /Fechar o arranjo de "Rua 7"/ }).waitFor();
     assert.deepEqual(erros, []);
   });
 }

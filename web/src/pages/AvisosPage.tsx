@@ -1,6 +1,6 @@
 // Avisos: apenas eventos reais (candidaturas, decisões, convites, ensaios e lembretes), com update otimista ao marcar lidos.
 import { Link } from 'react-router-dom';
-import { BellRing, CalendarClock, CalendarDays, MapPin } from 'lucide-react';
+import { BellRing, CalendarClock, CalendarDays, MapPin, Repeat } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Aviso, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -205,7 +205,10 @@ export function AvisosPage() {
             }
             if (n.tipo === 'ensaio') {
               const ens = n.ensaio;
-              const pendente = ens && ens.meuStatus === 'pendente';
+              // Ensaio que se repete (ticket 16): o Aviso é da série inteira, então a Presença se responde em cada
+              // ocorrência, em Ensaios, e não aqui.
+              const serie = n.evento === 'serie-marcada' || n.evento === 'serie-cancelada';
+              const pendente = ens && ens.meuStatus === 'pendente' && !serie;
               // Lembrete da véspera (ticket 15): vem do app, não de uma pessoa, e leva ao próprio Ensaio.
               const lembrete = n.evento === 'lembrete';
               return (
@@ -217,10 +220,11 @@ export function AvisosPage() {
                     <span className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
                       {lembrete
                         ? <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                        : serie ? <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
                         : <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />}
-                      {lembrete ? 'Lembrete de ensaio' : 'Ensaio / Tryout'}{seloNovo}
+                      {lembrete ? 'Lembrete de ensaio' : serie ? 'Ensaio toda semana' : 'Ensaio / Tryout'}{seloNovo}
                     </span>
-                    {ens && (
+                    {ens && !serie && (
                       <span className={`rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${
                         ens.meuStatus === 'confirmado' ? 'bg-ok-tint text-ok'
                           : ens.meuStatus === 'recusado' ? 'bg-erro-tint text-erro'
@@ -272,7 +276,7 @@ export function AvisosPage() {
                   ) : (
                     <div className="flex gap-2">
                       <Link
-                        to={lembrete ? n.url : '/ensaios'}
+                        to={lembrete || serie ? n.url : '/ensaios'}
                         onClick={() => marcarUm(n.id)}
                         className="btn-tactil flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline"
                       >

@@ -346,14 +346,12 @@ export function criarApp({
   // ---------------- ensaios e tryouts ----------------
   app.get('/api/ensaios', async c => c.json(await ensaios.listar(exigirSessao(c))));
   app.post('/api/ensaios', async c => c.json(await ensaios.criar(exigirSessao(c), c.get('corpo')), 201));
-  app.patch('/api/ensaios/:id', async c => {
-    await ensaios.editar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
-    return c.json({ ok: true });
-  });
+  app.patch('/api/ensaios/:id', async c => c.json({ ok: true, ...await ensaios.editar(exigirSessao(c), c.req.param('id'), c.get('corpo')) }));
   app.delete('/api/ensaios/:id', async c => {
-    await ensaios.cancelar(exigirSessao(c), c.req.param('id'));
+    await ensaios.cancelar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
   });
+  app.post('/api/ensaios/:id/pendencias', async c => c.json(await ensaios.trazerPendencia(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
   app.post('/api/ensaios/:id/presenca', async c => {
     await ensaios.responderPresenca(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
@@ -463,7 +461,9 @@ export function criarApp({
     if (!segredoConfere(c.req.header('authorization'), config.rotinaSegredo)) {
       throw new ErroHttp(401, 'Segredo da rotina inválido.', 'segredo_invalido');
     }
-    return c.json(await ensaios.enviarLembretes());
+    // Primeiro as séries ganham as ocorrências que faltam (sempre 8 semanas à frente), depois saem os lembretes.
+    const ocorrencias = await ensaios.estenderSeries();
+    return c.json({ ...await ensaios.enviarLembretes(), ocorrencias });
   });
 
   // 404 explícito para rotas /api/* desconhecidas.

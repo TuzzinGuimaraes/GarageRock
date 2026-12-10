@@ -252,5 +252,25 @@ export const MIGRACOES: string[] = [
   ALTER TABLE avisos ALTER COLUMN resumo SET DEFAULT '';
   ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS lembrete_enviado_em BIGINT;
   CREATE INDEX IF NOT EXISTS ensaios_sem_lembrete ON ensaios(data_inicio) WHERE lembrete_enviado_em IS NULL AND cancelado_em IS NULL;
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS ensaio_series (
+    id BIGSERIAL PRIMARY KEY,
+    anuncio_id BIGINT NOT NULL REFERENCES anuncios(id) ON DELETE CASCADE,
+    criador_id BIGINT NOT NULL REFERENCES usuarios(id),
+    titulo TEXT NOT NULL,
+    inicio BIGINT NOT NULL,
+    duracao_min INTEGER NOT NULL DEFAULT 120,
+    local_texto TEXT NOT NULL DEFAULT '',
+    observacoes TEXT NOT NULL DEFAULT '',
+    ativa SMALLINT NOT NULL DEFAULT 1,
+    criado_em BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ensaio_series_ativas ON ensaio_series(anuncio_id) WHERE ativa = 1;
+  ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS serie_id BIGINT REFERENCES ensaio_series(id) ON DELETE SET NULL;
+  ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS serie_ordem INTEGER;
+  CREATE UNIQUE INDEX IF NOT EXISTS ensaios_serie_ordem ON ensaios(serie_id, serie_ordem) WHERE serie_id IS NOT NULL;
+  ALTER TABLE ensaio_notas ADD COLUMN IF NOT EXISTS trazida_de BIGINT REFERENCES ensaio_notas(id) ON DELETE SET NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS ensaio_notas_trazida ON ensaio_notas(ensaio_id, trazida_de) WHERE trazida_de IS NOT NULL;
   `
 ];

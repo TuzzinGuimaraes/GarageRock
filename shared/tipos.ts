@@ -249,7 +249,9 @@ export type EventoAviso =
   | 'tryout'
   | 'ensaio-cancelado'
   | 'presenca'
-  | 'lembrete';
+  | 'lembrete'
+  | 'serie-marcada'
+  | 'serie-cancelada';
 
 export interface Aviso {
   id: number;
@@ -336,9 +338,21 @@ export interface Ensaio {
   meuStatus: StatusPresenca;
   podeGerir: boolean;
   podeCancelar: boolean;
+  /** Ocorrência de um Ensaio que se repete toda semana, numa série que continua (ticket 16). */
+  repete: boolean;
   participantes: EnsaioParticipante[];
   notas: EnsaioNota[];
+  /** Só no próximo Ensaio da Banda, para Integrantes: os itens de Pauta não concluídos do último que já passou. */
+  pendencias: PendenciasDaPauta | null;
 }
+
+export interface PendenciasDaPauta {
+  ensaio: { id: number; titulo: string; dataInicio: number };
+  itens: EnsaioNota[];
+}
+
+/** Editar ou cancelar uma ocorrência de um Ensaio que se repete vale "Só este" ou "Este e os próximos". */
+export type AlcanceEnsaio = 'so-este' | 'este-e-proximos';
 
 export interface DenunciaAdmin {
   id: number;

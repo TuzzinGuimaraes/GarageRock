@@ -1,5 +1,5 @@
 // Schema Drizzle ORM espelhando exatamente as tabelas do Postgres (Neon / PGlite).
-import { pgTable, bigserial, bigint, text, integer, smallint, customType, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, bigserial, bigint, text, integer, smallint, customType, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => 'bytea'
@@ -211,6 +211,25 @@ export const ensaios = pgTable('ensaios', {
   canceladoEm: bigint('cancelado_em', { mode: 'number' }),
   /** Quando a rotina mandou o lembrete da véspera; mudar a data apaga, para o lembrete valer para a data nova. */
   lembreteEnviadoEm: bigint('lembrete_enviado_em', { mode: 'number' }),
+  /** Ocorrência de um Ensaio que se repete (ticket 16): a série e a semana dela (0 = primeira). Vazio no avulso. */
+  serieId: bigint('serie_id', { mode: 'number' }).references(() => ensaioSeries.id, { onDelete: 'set null' }),
+  serieOrdem: integer('serie_ordem'),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
+});
+
+// Ensaio que se repete toda semana (ticket 16): a regra. Cada ocorrência é um Ensaio normal com `serieId`.
+// O dia da semana e a hora saem de `inicio`, a primeira ocorrência, na hora de Brasília (ADR 0003).
+export const ensaioSeries = pgTable('ensaio_series', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  anuncioId: bigint('anuncio_id', { mode: 'number' }).notNull().references(() => anuncios.id, { onDelete: 'cascade' }),
+  criadorId: bigint('criador_id', { mode: 'number' }).notNull().references(() => usuarios.id),
+  titulo: text('titulo').notNull(),
+  inicio: bigint('inicio', { mode: 'number' }).notNull(),
+  duracaoMin: integer('duracao_min').notNull().default(120),
+  localTexto: text('local_texto').notNull().default(''),
+  observacoes: text('observacoes').notNull().default(''),
+  /** 0 depois de "Este e os próximos": a rotina não estende mais. */
+  ativa: smallint('ativa').notNull().default(1),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -231,11 +250,13 @@ export const ensaioNotas = pgTable('ensaio_notas', {
   momento: text('momento').notNull(),
   texto: text('texto').notNull(),
   concluido: smallint('concluido').notNull().default(0),
+  /** Item trazido das pendências do último Ensaio (ticket 16): o item de lá. */
+  trazidaDe: bigint('trazida_de', { mode: 'number' }).references((): AnyPgColumn => ensaioNotas.id, { onDelete: 'set null' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
 export const schema = {
   usuarios, sessoes, anuncios, vagas, integrantes, contatos, interesses,
   mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, migracoes,
-  ensaios, ensaioParticipantes, ensaioNotas, estouDisponivel
+  ensaios, ensaioSeries, ensaioParticipantes, ensaioNotas, estouDisponivel
 };

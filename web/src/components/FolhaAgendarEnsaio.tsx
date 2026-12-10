@@ -1,4 +1,5 @@
-// Folha inferior para agendar ensaio ou tryout com Date/Time Picker nativo, duração e seleção opcional de candidatos/instrumentos.
+// Folha inferior para agendar ensaio ou tryout com Date/Time Picker nativo, duração, seleção opcional de candidatos/instrumentos
+// e "Repetir toda semana" (ticket 16), que some quando há Candidato escolhido: Tryout não se repete.
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
@@ -6,7 +7,7 @@ import type { CandidatoResumo, MeuAnuncio } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Folha } from './Folha.tsx';
-import { chaveDoDia, instanteDe } from '@shared/tempo';
+import { chaveDoDia, formatarRepeticao, instanteDe } from '@shared/tempo';
 
 const DURACOES = [
   { min: 60, rotulo: '1h' },
@@ -44,6 +45,7 @@ export function FolhaAgendarEnsaio({
   const [localTexto, setLocalTexto] = useState('');
   const [pautaInicial, setPautaInicial] = useState('');
   const [tryouts, setTryouts] = useState<Record<number, string[]>>({});
+  const [repetir, setRepetir] = useState(false);
 
   useEffect(() => {
     if (!aberto) return;
@@ -55,6 +57,7 @@ export function FolhaAgendarEnsaio({
     setDuracaoMin(120);
     setLocalTexto('');
     setPautaInicial('');
+    setRepetir(false);
     if (candidatoPreSelecionado) {
       setTryouts({ [candidatoPreSelecionado.contatoId]: candidatoPreSelecionado.instrumentos });
     } else {
@@ -74,6 +77,8 @@ export function FolhaAgendarEnsaio({
   });
 
   const aprovados = (candsQuery.data || []).filter(c => c.decisao === 'aprovado');
+  const comCandidato = Object.keys(tryouts).length > 0;
+  const seRepete = repetir && !comCandidato;
 
   const toggleCand = (c: CandidatoResumo) => {
     setTryouts(prev => {
@@ -115,11 +120,14 @@ export function FolhaAgendarEnsaio({
         duracaoMin,
         localTexto,
         pautaInicial,
-        candidatos
+        candidatos,
+        repetir: seRepete
       });
     },
     onSuccess: () => {
-      avisar('Ensaio agendado! Os participantes foram avisados.');
+      avisar(seRepete
+        ? `Ensaio marcado ${formatarRepeticao(instanteDe(data, hora || '20:00'))}! A banda foi avisada.`
+        : 'Ensaio agendado! Os participantes foram avisados.');
       qc.invalidateQueries({ queryKey: qk.ensaios });
       qc.invalidateQueries({ queryKey: qk.contagens });
       qc.invalidateQueries({ queryKey: qk.avisos });
@@ -222,6 +230,23 @@ export function FolhaAgendarEnsaio({
               ))}
             </div>
           </div>
+
+          {!comCandidato && (
+            <label className="btn-tactil flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-borda bg-fundo px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={repetir}
+                onChange={e => setRepetir(e.target.checked)}
+                className="mt-0.5 h-4 w-4 flex-none accent-marca"
+              />
+              <span className="grid gap-0.5">
+                <span className="text-[0.88rem] font-bold text-forte">Repetir toda semana</span>
+                <span className="text-[0.76rem] text-suave">
+                  {data && hora ? `${formatarRepeticao(instanteDe(data, hora))}, ` : ''}já marcado para as próximas 8 semanas.
+                </span>
+              </span>
+            </label>
+          )}
 
           <label className="grid gap-1">
             <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Local (opcional)</span>
