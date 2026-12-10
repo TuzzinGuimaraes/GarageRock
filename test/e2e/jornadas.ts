@@ -245,11 +245,13 @@ export function registrarJornadas(desktop: boolean) {
     await rui.getByRole('button', { name: 'Confirmar presença' }).click();
     await rui.getByText('Vou', { exact: true }).first().waitFor();
 
-    // No Início de Lia, o Tryout é o próximo passo, sem um segundo cartão do mesmo Ensaio logo abaixo
+    // No Início de Lia, o Tryout é o próximo passo; abaixo fica só a Pauta dele, sem repetir o cartão do Ensaio
     await lia.goto(base + '/');
     await lia.getByRole('heading', { name: 'Início' }).waitFor();
     await lia.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Tryout de sábado' }).waitFor();
-    assert.equal(await lia.getByText(/Checklist \/ Pauta do ensaio/).count(), 0);
+    assert.equal(await lia.getByRole('heading', { name: 'Tryout de sábado' }).count(), 1);
+    await lia.getByText('Checklist / Pauta · Tryout de sábado').waitFor();
+    await lia.getByText('Levar baquetas reserva').click();
     assert.deepEqual(erros, []);
   });
 
@@ -889,10 +891,11 @@ export function registrarJornadas(desktop: boolean) {
     await beto.getByText('Pauta (1)').waitFor();
     assert.equal(await beto.getByText('Fechar o arranjo de "Rua 7"').count(), 1);
 
-    // No Início, o próximo passo é este Ensaio, com o selo; o cartão do mesmo Ensaio não se repete abaixo.
+    // No Início, o próximo passo é este Ensaio, com o selo; abaixo fica só a Pauta, com o item trazido.
     await beto.goto(base + '/');
     await beto.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Ensaio de sexta toda semana' }).waitFor();
-    assert.equal(await beto.getByText(/Checklist \/ Pauta do ensaio/).count(), 0);
+    assert.equal(await beto.getByRole('heading', { name: 'Ensaio de sexta toda semana' }).count(), 1);
+    await beto.getByRole('button', { name: /Fechar o arranjo de "Rua 7"/ }).waitFor();
     assert.deepEqual(erros, []);
   });
 }

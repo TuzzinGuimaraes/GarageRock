@@ -96,6 +96,8 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
     bandas: bandasQuery.data || [],
     agora: agoraMs
   }), [lista, dadosConversas, bandasQuery.data, agoraMs]);
+  // O cartão do próximo passo já mostra este Ensaio: abaixo, só a Pauta (sem repetir título, data e Presença).
+  const ensaioJaNoPasso = passos.principal.tipo === 'proximo-ensaio' && passos.principal.ensaio.id === proximoEnsaio?.id;
 
   const consultasDoPasso = [ensaiosQuery, bandasQuery, conversasQuery];
   const erroDoPasso = consultasDoPasso.find(q => q.error)?.error ?? null;
@@ -239,9 +241,11 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
         </article>
       )}
 
-      {/* 3. CHECKLIST / PAUTA DO PRÓXIMO ENSAIO (sai quando o próximo passo já é este Ensaio) */}
-      {proximoEnsaio && passos.principal.tipo !== 'proximo-ensaio' ? (
+      {/* 3. CHECKLIST / PAUTA DO PRÓXIMO ENSAIO. Quando o próximo passo já é este Ensaio, fica só a Pauta: título,
+          data, local e Presença já estão no cartão de cima. */}
+      {proximoEnsaio ? (
         <article className="card-compativel grid gap-3 rounded-2xl p-3.5">
+          {!ensaioJaNoPasso && (<>
           <div className="flex items-center justify-between gap-2">
             <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-marca-texto">
               Próximo ensaio · {proximoEnsaio.banda.titulo}
@@ -267,10 +271,11 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
               )}
             </div>
           </div>
+          </>)}
 
           <div className="grid gap-2 rounded-xl border border-borda bg-fundo p-2.5">
             <div className="flex items-center justify-between text-[0.7rem] font-bold uppercase tracking-wider text-suave">
-              <span>Checklist / Pauta do ensaio</span>
+              <span>{ensaioJaNoPasso ? `Checklist / Pauta · ${proximoEnsaio.titulo}` : 'Checklist / Pauta do ensaio'}</span>
               <span>{pautaProximo.filter(n => n.concluido).length}/{pautaProximo.length}</span>
             </div>
             {pautaProximo.length > 0 ? (
@@ -327,7 +332,7 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {passos.principal.tipo !== 'responder-presenca' && (<>
+            {passos.principal.tipo !== 'responder-presenca' && !ensaioJaNoPasso && (<>
             <button
               type="button"
               onClick={() => presencaMut.mutate({ ensaioId: proximoEnsaio.id, status: 'confirmado' })}
