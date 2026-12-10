@@ -21,7 +21,7 @@ test('Região e Nível do perfil começam vazios, são gravados, lidos na sessã
 
   const r = await ana.put('/api/perfil/localizacao', { regiao: 'Ceilândia', nivel: 'Iniciante' });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.dados, { regiao: 'Ceilândia', nivel: 'Iniciante' });
+  assert.deepEqual(r.dados, { regiao: 'Ceilândia', nivel: 'Iniciante', alertaVagas: false });
   assert.equal((await ana.get('/api/sessao')).dados.usuario.regiao, 'Ceilândia');
   assert.equal((await ana.get('/api/sessao')).dados.usuario.nivel, 'Iniciante');
   assert.equal((await ana.get('/api/perfil')).dados.regiao, 'Ceilândia');
@@ -32,7 +32,7 @@ test('Região e Nível do perfil começam vazios, são gravados, lidos na sessã
   assert.deepEqual((await ana.get('/api/perfil')).dados, { ...(await ana.get('/api/perfil')).dados, regiao: 'Ceilândia', nivel: 'Experiente' });
 
   const limpa = await ana.put('/api/perfil/localizacao', { regiao: null });
-  assert.deepEqual(limpa.dados, { regiao: null, nivel: 'Experiente' });
+  assert.deepEqual(limpa.dados, { regiao: null, nivel: 'Experiente', alertaVagas: false });
 });
 
 test('Região ou Nível fora da lista dão 400, e sem conta dá 401', async () => {

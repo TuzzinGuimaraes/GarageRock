@@ -102,8 +102,12 @@ _Avoid_: feedback, ata
 ## Conta e confiança
 
 **Aviso**:
-Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, Ensaio). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
+Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, Ensaio, Vaga nova). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
 _Avoid_: notificação
+
+**Alerta de vaga**:
+Aviso de Vaga nova para quem ligou "Avise-me de vagas" no perfil: chega quando abre uma Vaga no instrumento da pessoa, na Região dela e que aceita o Nível dela (ou Qualquer nível). Os Avisos saem sempre; o push de vagas sai no máximo uma vez a cada 24 horas.
+_Avoid_: match, recomendação
 
 **Admin**:
 Pessoa da equipe do Garage Rock que modera Denúncias e gera Senhas temporárias.

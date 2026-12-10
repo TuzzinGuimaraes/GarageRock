@@ -117,7 +117,7 @@ export function Layout() {
       <main
         id="conteudo"
         tabIndex={-1}
-        className={`px-4 ${semAbas ? 'pb-[calc(120px+env(safe-area-inset-bottom))]' : 'pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))]'} lg:px-8 lg:pb-10 ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}
+        className={`px-4 ${semAbas ? 'pb-[calc(136px+env(safe-area-inset-bottom))]' : 'pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))] lg:pb-10'} lg:px-8 ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}
       >
         <div className={`mx-auto max-w-[520px] ${largo ? 'lg:max-w-[1200px]' : 'lg:max-w-[760px]'}`}>
           <Outlet />

@@ -8,7 +8,7 @@ import type { ServicoContatos } from './contatos.js';
 import type { ServicoEstouDisponivel } from './estou-disponivel.js';
 import { recusar, naoEncontrado, validar, validarId } from '../erros.js';
 import { INTENCOES, NIVEIS, REGIOES } from '../../shared/catalogo.js';
-import { editarPerfilSchema, intencaoSchema, localizacaoSchema } from '../../shared/schemas.js';
+import { alertaVagasSchema, editarPerfilSchema, intencaoSchema, localizacaoSchema } from '../../shared/schemas.js';
 import type { PerfilMeu, PerfilPublico } from '../../shared/tipos.js';
 
 const TAMANHO_MAX_FOTO = 300 * 1024;
@@ -42,6 +42,7 @@ export function criarPerfis({
     intencao: usuarios.intencao,
     regiao: usuarios.regiao,
     nivel: usuarios.nivel,
+    alertaVagas: usuarios.alertaVagas,
     suspensoEm: usuarios.suspensoEm,
     temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
     fotoAtualizadaEm: usuarios.fotoAtualizadaEm
@@ -77,7 +78,8 @@ export function criarPerfis({
       const u = (await porId(ctx.usuario.id));
       return { ...publico(u), email: u.email, intencao: INTENCOES.find(i => i === u.intencao) ?? null,
         regiao: REGIOES.find(r => r === u.regiao) ?? null,
-        nivel: NIVEIS.find(n => n === u.nivel) ?? null
+        nivel: NIVEIS.find(n => n === u.nivel) ?? null,
+        alertaVagas: Boolean(u.alertaVagas)
       };
     },
 
@@ -108,12 +110,27 @@ export function criarPerfis({
 
     async definirLocalizacao(ctx: ContextoSessao, entrada: unknown) {
       const d = validar(localizacaoSchema, entrada);
-      const mudancas: { regiao?: string | null; nivel?: string | null } = {};
+      const mudancas: { regiao?: string | null; nivel?: string | null; alertaVagas?: number } = {};
       if (d.regiao !== undefined) mudancas.regiao = d.regiao;
       if (d.nivel !== undefined) mudancas.nivel = d.nivel;
+      // O alerta de vagas depende de Região e Nível: apagar um dos dois desliga o alerta.
+      if (d.regiao === null || d.nivel === null) mudancas.alertaVagas = 0;
       if (Object.keys(mudancas).length) await db.orm.update(usuarios).set(mudancas).where(eq(usuarios.id, ctx.usuario.id));
-      const [u] = await db.orm.select({ regiao: usuarios.regiao, nivel: usuarios.nivel }).from(usuarios).where(eq(usuarios.id, ctx.usuario.id)).limit(1);
-      return { regiao: REGIOES.find(r => r === u.regiao) ?? null, nivel: NIVEIS.find(n => n === u.nivel) ?? null };
+      const [u] = await db.orm.select({ regiao: usuarios.regiao, nivel: usuarios.nivel, alertaVagas: usuarios.alertaVagas })
+        .from(usuarios).where(eq(usuarios.id, ctx.usuario.id)).limit(1);
+      return { regiao: REGIOES.find(r => r === u.regiao) ?? null, nivel: NIVEIS.find(n => n === u.nivel) ?? null, alertaVagas: Boolean(u.alertaVagas) };
+    },
+
+    /** "Avise-me de vagas": ligar exige Região, Nível e pelo menos um instrumento no perfil. */
+    async definirAlertaVagas(ctx: ContextoSessao, entrada: unknown) {
+      const { ligado } = validar(alertaVagasSchema, entrada);
+      if (ligado) {
+        const u = await porId(ctx.usuario.id);
+        const completo = REGIOES.some(r => r === u.regiao) && NIVEIS.some(n => n === u.nivel) && JSON.parse(u.instrumentos).length > 0;
+        if (!completo) throw recusar('Para receber alertas de vaga, informe sua Região, seu Nível e pelo menos um instrumento no perfil.', 'perfil_incompleto');
+      }
+      await db.orm.update(usuarios).set({ alertaVagas: ligado ? 1 : 0 }).where(eq(usuarios.id, ctx.usuario.id));
+      return { alertaVagas: ligado };
     },
 
     async definirFoto(ctx: ContextoSessao, dataUrl: unknown) {

@@ -132,6 +132,11 @@ export const localizacaoSchema = z.object({
   nivel: nivelSchema.nullish()
 });
 
+// "Avise-me de vagas": ligar exige Região, Nível e instrumento no perfil (conferido no servidor).
+export const alertaVagasSchema = z.object({
+  ligado: z.boolean({ invalid_type_error: 'Indique se o alerta fica ligado.', required_error: 'Indique se o alerta fica ligado.' })
+});
+
 // Vaga: só o instrumento (Qualquer nível) ou instrumento com Nível.
 export const vagaNovaSchema = z.union([
   instrumentoSchema.transform(instrumento => ({ instrumento, nivel: NIVEL_QUALQUER as (typeof NIVEIS_VAGA)[number] })),

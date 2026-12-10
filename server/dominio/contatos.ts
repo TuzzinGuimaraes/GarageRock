@@ -9,10 +9,11 @@ import type { ServicoEstouDisponivel } from './estou-disponivel.js';
 import type { CargaPush } from '../push.js';
 import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.js';
 import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
+import { REGIOES } from '../../shared/catalogo.js';
 import { candidaturaSchema, convidarDisponivelSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
 import type {
   Aviso, Bloqueado, CandidatoResumo, Contagens, ConversaDetalhe,
-  ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, OrigemCandidatura, ProximoEnsaioResumo, StatusPresenca, UsuarioCurto
+  ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, NivelVaga, OrigemCandidatura, ProximoEnsaioResumo, StatusPresenca, UsuarioCurto
 } from '../../shared/tipos.js';
 
 const juntar = (xs: string[]) => xs.length < 2 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1);
@@ -591,11 +592,16 @@ export function criarContatos({
         tipo: avisos.tipo,
         contatoId: avisos.contatoId,
         ensaioId: avisos.ensaioId,
+        vagaId: vagas.id,
+        vagaInstrumento: vagas.instrumento,
+        vagaNivel: vagas.nivel,
+        vagaAberta: vagas.aberta,
         refAnuncioId: sql<number | null>`COALESCE(${avisos.anuncioId}, ${contatos.anuncioId})`,
         resumo: avisos.resumo,
         lido: avisos.lido,
         em: avisos.criadoEm,
         titulo: anuncios.titulo,
+        regiao: anuncios.regiao,
         deId: usuarios.id,
         deNome: usuarios.nome,
         deInstrumentos: usuarios.instrumentos,
@@ -606,6 +612,7 @@ export function criarContatos({
         .innerJoin(usuarios, eq(usuarios.id, avisos.deId))
         .leftJoin(contatos, eq(contatos.id, avisos.contatoId))
         .leftJoin(anuncios, eq(anuncios.id, sql`COALESCE(${avisos.anuncioId}, ${contatos.anuncioId})`))
+        .leftJoin(vagas, eq(vagas.id, avisos.vagaId))
         .where(and(eq(avisos.usuarioId, eu), ne(avisos.tipo, 'mensagem')))
         .orderBy(desc(avisos.id))
         .limit(100);
@@ -648,6 +655,8 @@ export function criarContatos({
         anuncioId: n.refAnuncioId,
         ensaioId: n.ensaioId ?? null,
         ensaio: n.ensaioId ? (ensaioMapa.get(n.ensaioId) ?? null) : null,
+        vaga: n.vagaId ? { id: n.vagaId, instrumento: n.vagaInstrumento!, nivel: n.vagaNivel as NivelVaga, aberta: Boolean(n.vagaAberta) } : null,
+        regiao: n.vagaId ? (REGIOES.find(r => r === n.regiao) ?? null) : null,
         de: perfilDe({ id: n.deId, nome: n.deNome, instrumentos: n.deInstrumentos, temFoto: n.deTemFoto, fotoAtualizadaEm: n.deFotoVersao }),
         resumo: n.resumo,
         titulo: n.titulo || '',

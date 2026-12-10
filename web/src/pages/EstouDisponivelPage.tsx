@@ -10,6 +10,7 @@ import type { EstouDisponivel } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
+import { AlertaDeVagas } from '../components/AlertaDeVagas.tsx';
 import { CartaoEstouDisponivel, useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
 import { SeletorNivel } from '../components/SeletorNivel.tsx';
@@ -161,6 +162,8 @@ function Publicada({ oferta }: { oferta: EstouDisponivel }) {
   const { usuario } = useSessao();
   const { perguntarPush } = useAppUi();
   const { data } = useEstouDisponivel();
+  // Quem ainda não tem o alerta de vagas ligado ganha a oferta aqui; ela fica à vista depois de ligar.
+  const [oferecerAlerta] = useState(() => !usuario?.alertaVagas);
   return (
     <div className="grid gap-5 pt-3">
       <div className="flex items-end gap-3 pt-2">
@@ -171,6 +174,7 @@ function Publicada({ oferta }: { oferta: EstouDisponivel }) {
         </div>
       </div>
       <CartaoEstouDisponivel oferta={data === undefined ? oferta : data} />
+      {oferecerAlerta && <AlertaDeVagas cartaz />}
       <RodapeAcao>
         <button
           type="button"

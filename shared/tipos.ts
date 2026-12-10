@@ -23,6 +23,8 @@ export interface UsuarioPublico extends UsuarioCurto {
   /** Vazios em contas antigas: o app convida a completar. */
   regiao: Regiao | null;
   nivel: Nivel | null;
+  /** "Avise-me de vagas": Aviso quando abre uma Vaga compatível. */
+  alertaVagas: boolean;
 }
 
 export interface RespostaSessao {
@@ -43,6 +45,7 @@ export interface PerfilMeu extends PerfilPublico {
   intencao: Intencao | null;
   regiao: Regiao | null;
   nivel: Nivel | null;
+  alertaVagas: boolean;
 }
 
 export interface VagaAberta {
@@ -231,11 +234,14 @@ export interface ConversaDetalhe {
 
 export interface Aviso {
   id: number;
-  tipo: 'interesse' | 'decisao' | 'convite' | 'ensaio';
+  tipo: 'interesse' | 'decisao' | 'convite' | 'ensaio' | 'vaga';
   contatoId: number | null;
   anuncioId: number | null;
   ensaioId?: number | null;
   ensaio?: ProximoEnsaioResumo | null;
+  /** Aviso de tipo `vaga`: a Vaga que abriu, como está agora, e a Região da Banda. */
+  vaga?: VagaGestao | null;
+  regiao?: Regiao | null;
   de: UsuarioCurto;
   resumo: string;
   titulo: string;

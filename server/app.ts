@@ -11,6 +11,7 @@ import type { ServicoPush } from './push.js';
 import { ErroHttp, naoAutenticado, proibido, recusar } from './erros.js';
 import { criarContas, DURACAO_SESSAO, usuarioPublico, type ContextoSessao } from './dominio/contas.js';
 import { criarAnuncios } from './dominio/anuncios.js';
+import { criarAlertaDeVagas } from './dominio/alerta-de-vagas.js';
 import { criarBanda } from './dominio/banda.js';
 import { criarContatos } from './dominio/contatos.js';
 import { criarPerfis } from './dominio/perfis.js';
@@ -60,7 +61,8 @@ export function criarApp({
   const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]): void => { aoFundo(push.notificar(id, carga)); };
   const contas = criarContas({ db, agora });
   const banda = criarBanda({ db });
-  const anuncios = criarAnuncios({ db, agora, banda, notificar });
+  const alerta = criarAlertaDeVagas({ db, agora, banda, enviarPush: (id, carga) => push.notificar(id, carga), aoFundo });
+  const anuncios = criarAnuncios({ db, agora, banda, alerta, notificar });
   const ensaios = criarEnsaios({ db, agora, banda, notificar });
   const estouDisponivel = criarEstouDisponivel({ db, agora, banda });
   const contatos = criarContatos({ db, agora, anuncios, banda, estouDisponivel, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
@@ -206,6 +208,7 @@ export function criarApp({
   });
   app.put('/api/perfil/intencao', async c => c.json(await perfis.definirIntencao(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/localizacao', async c => c.json(await perfis.definirLocalizacao(exigirSessao(c), c.get('corpo'))));
+  app.put('/api/perfil/alerta-vagas', async c => c.json(await perfis.definirAlertaVagas(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/foto', async c => {
     await perfis.definirFoto(exigirSessao(c), c.get('corpo').foto);
     return c.json({ ok: true });

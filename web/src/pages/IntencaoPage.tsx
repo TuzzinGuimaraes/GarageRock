@@ -9,6 +9,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSessao } from '../lib/sessao.ts';
 import { adiarIntencao, destinoDaIntencao } from '../lib/intencao.ts';
 import { salvarLocalizacao } from '../lib/localizacao.ts';
+import { salvarAlertaVagas } from '../lib/alerta.ts';
+import { InterruptorAlerta } from '../components/AlertaDeVagas.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
 import { SeletorNivel } from '../components/SeletorNivel.tsx';
 import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
@@ -21,6 +23,7 @@ export function IntencaoPage() {
   const [escolha, setEscolha] = useState<Intencao | null>(null);
   const [regiao, setRegiao] = useState<Regiao | '' | null>(null);
   const [nivel, setNivel] = useState<Nivel | '' | null>(null);
+  const [alerta, setAlerta] = useState<boolean | null>(null);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -30,10 +33,17 @@ export function IntencaoPage() {
   const marcada = escolha ?? usuario.intencao;
   const regiaoAtual = regiao ?? usuario.regiao ?? '';
   const nivelAtual = nivel ?? usuario.nivel ?? '';
+  // "Avise-me de vagas" só é oferecido a quem veio achar banda; começa como está no perfil (desligado em conta nova).
+  const alertaAtual = alerta ?? usuario.alertaVagas;
+  const mudarAlerta = marcada === 'achar' && alertaAtual !== usuario.alertaVagas;
 
   const continuar = async () => {
     if (!marcada) {
       setErro('Escolha uma das três opções para continuar.');
+      return;
+    }
+    if (mudarAlerta && alertaAtual && (!regiaoAtual || !nivelAtual)) {
+      setErro('Para receber alertas de vaga, escolha sua Região e seu Nível.');
       return;
     }
     setErro('');
@@ -45,6 +55,7 @@ export function IntencaoPage() {
       if (regiao !== null) mudancas.regiao = regiao || null;
       if (nivel !== null) mudancas.nivel = nivel || null;
       if (Object.keys(mudancas).length) await salvarLocalizacao(qc, mudancas);
+      if (mudarAlerta) await salvarAlertaVagas(qc, alertaAtual);
       qc.setQueryData<RespostaSessao>(qk.sessao, atual => atual && atual.usuario ? { ...atual, usuario: { ...atual.usuario, intencao: marcada } } : atual);
       void qc.invalidateQueries({ queryKey: qk.meuPerfil });
       navigate(destinoDaIntencao(marcada), { replace: true });
@@ -101,6 +112,15 @@ export function IntencaoPage() {
         </div>
         <SeletorRegiao valor={regiaoAtual} aoMudar={setRegiao} />
         <SeletorNivel valor={nivelAtual} aoMudar={n => setNivel(n as Nivel)} />
+        {marcada === 'achar' && (
+          <div className="border-t border-borda pt-4">
+            <InterruptorAlerta
+              ligado={alertaAtual}
+              aoMudar={l => { setAlerta(l); setErro(''); }}
+              descricao="Receba um Aviso quando abrir uma Vaga no seu instrumento, na sua Região e no seu Nível. Precisa da Região e do Nível acima."
+            />
+          </div>
+        )}
       </section>
 
       {erro && <p role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>}

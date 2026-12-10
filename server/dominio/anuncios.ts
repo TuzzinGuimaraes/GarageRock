@@ -5,6 +5,7 @@ import { anuncios, avisos, bloqueios, contatos, integrantes, interesses, usuario
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
+import type { ServicoAlertaDeVagas } from './alerta-de-vagas.js';
 import type { CargaPush } from '../push.js';
 import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.js';
 import { adicionarVagaSchema, editarAnuncioSchema, entrarBandaSchema, regiaoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
@@ -35,11 +36,13 @@ export function criarAnuncios({
   db,
   agora,
   banda: servicoBanda,
+  alerta,
   notificar = () => {}
 }: {
   db: Banco;
   agora: () => number;
   banda: ServicoBanda;
+  alerta: ServicoAlertaDeVagas;
   notificar?: (usuarioId: number, carga: CargaPush) => void;
 }) {
   const porId = async (id: number) => (await db.orm.select().from(anuncios).where(eq(anuncios.id, id)).limit(1))[0];
@@ -81,6 +84,27 @@ export function criarAnuncios({
 
   const situacao = async (a: LinhaAnuncio, listaVagas?: LinhaVaga[]) =>
     situacaoCom(a, listaVagas ?? await vagasDe(a.id), await autorDe(a.autorId));
+
+  /** Vagas abertas de um Anúncio que está no Mural agora. */
+  async function vagasNoMural(id: number): Promise<LinhaVaga[]> {
+    const a = await porId(id);
+    const lista = await vagasDe(id);
+    return (await situacao(a, lista)).visivel ? lista.filter(v => v.aberta) : [];
+  }
+
+  /**
+   * Faz a mudança e, na mesma transação, avisa as Vagas que entraram no Mural com ela: Vaga nova ou reaberta, e as
+   * Vagas abertas de um Anúncio que volta ao Mural depois de pausa ou expiração (alerta de vaga, ticket 13).
+   */
+  function comAlerta<T>(id: number, mudar: () => Promise<T>): Promise<T> {
+    return db.transacao(async () => {
+      const antes = new Set((await vagasNoMural(id)).map(v => v.id));
+      const resultado = await mudar();
+      const novas = (await vagasNoMural(id)).filter(v => !antes.has(v.id));
+      if (novas.length) await alerta.vagasAbertas(await porId(id), novas);
+      return resultado;
+    });
+  }
 
   async function carregar(id: unknown): Promise<LinhaAnuncio> {
     const a = await porId(validarId(id, 'Anúncio'));
@@ -158,6 +182,8 @@ export function criarAnuncios({
         if (d.formacao.length) {
           await tx.insert(integrantes).values(d.formacao.map((f, ordem) => ({ anuncioId: id, instrumento: f.instrumento, nome: f.nome, ordem })));
         }
+        const abertas = await vagasNoMural(id);
+        if (abertas.length) await alerta.vagasAbertas(await porId(id), abertas);
         return { id };
       });
     },
@@ -165,7 +191,8 @@ export function criarAnuncios({
     async editar(ctx: ContextoSessao, id: unknown, entrada: unknown) {
       const a = await doAutor(ctx, id);
       const d = validar(editarAnuncioSchema, entrada);
-      await db.orm.update(anuncios).set({
+      // Editar confirma o Anúncio: o expirado volta ao Mural.
+      await comAlerta(a.id, () => db.orm.update(anuncios).set({
         titulo: d.titulo,
         estilos: JSON.stringify(d.estilos),
         descricao: d.descricao,
@@ -175,7 +202,7 @@ export function criarAnuncios({
         referencias: JSON.stringify(d.referencias),
         ...(d.regiao !== undefined ? { regiao: d.regiao } : {}),
         atualizadoEm: agora()
-      }).where(eq(anuncios.id, a.id));
+      }).where(eq(anuncios.id, a.id)));
     },
 
     async buscar(filtros: { instrumento?: string | null; estilo?: string | null; regiao?: string | null; regiaoDeQuemVe?: string | null } = {}): Promise<AnuncioResumo[]> {
@@ -306,11 +333,11 @@ export function criarAnuncios({
       const a = await doAutor(ctx, id);
       exigir(!a.formacaoAberta, 'Este anúncio usa formação em aberto e não tem vagas específicas.');
       const nova = validar(adicionarVagaSchema, entrada);
-      await db.transacao(async tx => {
+      await comAlerta(a.id, async () => {
         const n = (await vagasDe(a.id)).length;
         exigir(n < 10, 'No máximo 10 vagas.');
-        await tx.insert(vagas).values({ anuncioId: a.id, instrumento: nova.instrumento, nivel: nova.nivel, ordem: n });
-        await tx.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
+        await db.orm.insert(vagas).values({ anuncioId: a.id, instrumento: nova.instrumento, nivel: nova.nivel, ordem: n });
+        await db.orm.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
       });
     },
 
@@ -321,26 +348,26 @@ export function criarAnuncios({
       const [vaga] = await db.orm.select().from(vagas).where(and(eq(vagas.id, vid), eq(vagas.anuncioId, a.id))).limit(1);
       if (!vaga) throw naoEncontrado('Vaga não encontrada.');
       const t = agora();
-      await db.transacao(async tx => {
-        await tx.update(vagas).set({ aberta: aberta ? 1 : 0 }).where(eq(vagas.id, vaga.id));
+      await comAlerta(a.id, async () => {
+        await db.orm.update(vagas).set({ aberta: aberta ? 1 : 0 }).where(eq(vagas.id, vaga.id));
         if (!aberta) {
-          await tx.update(interesses)
+          await db.orm.update(interesses)
             .set({ ativo: 0, encerradoEm: t, motivoFim: 'vaga-fechada' })
             .where(and(eq(interesses.vagaId, vaga.id), eq(interesses.ativo, 1)));
         }
-        await tx.update(anuncios).set({ atualizadoEm: t }).where(eq(anuncios.id, a.id));
+        await db.orm.update(anuncios).set({ atualizadoEm: t }).where(eq(anuncios.id, a.id));
       });
     },
 
     async pausar(ctx: ContextoSessao, id: unknown, pausado: unknown) {
       const a = await doAutor(ctx, id);
       exigir(typeof pausado === 'boolean', 'Indique se o anúncio fica pausado.');
-      await db.orm.update(anuncios).set({ pausado: pausado ? 1 : 0 }).where(eq(anuncios.id, a.id));
+      await comAlerta(a.id, () => db.orm.update(anuncios).set({ pausado: pausado ? 1 : 0 }).where(eq(anuncios.id, a.id)));
     },
 
     async confirmar(ctx: ContextoSessao, id: unknown) {
       const a = await doAutor(ctx, id);
-      await db.orm.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
+      await comAlerta(a.id, () => db.orm.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id)));
     },
 
     async adicionarIntegrante(ctx: ContextoSessao, id: unknown, dados: unknown) {

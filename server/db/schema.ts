@@ -27,6 +27,10 @@ export const usuarios = pgTable('usuarios', {
   intencao: text('intencao'),
   regiao: text('regiao'),
   nivel: text('nivel'),
+  /** "Avise-me de vagas" (ticket 13). Desligado por padrão. */
+  alertaVagas: smallint('alerta_vagas').notNull().default(0),
+  /** Último push de vagas: no máximo um a cada 24 horas. */
+  ultimoPushVagasEm: bigint('ultimo_push_vagas_em', { mode: 'number' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -139,6 +143,8 @@ export const avisos = pgTable('avisos', {
   contatoId: bigint('contato_id', { mode: 'number' }).references(() => contatos.id),
   anuncioId: bigint('anuncio_id', { mode: 'number' }).references(() => anuncios.id),
   ensaioId: bigint('ensaio_id', { mode: 'number' }).references(() => ensaios.id, { onDelete: 'cascade' }),
+  /** Aviso de tipo `vaga`: a Vaga que abriu. */
+  vagaId: bigint('vaga_id', { mode: 'number' }).references(() => vagas.id, { onDelete: 'cascade' }),
   deId: bigint('de_id', { mode: 'number' }).notNull().references(() => usuarios.id),
   resumo: text('resumo').notNull(),
   lido: smallint('lido').notNull().default(0),

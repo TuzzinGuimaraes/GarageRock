@@ -558,7 +558,8 @@ export function registrarJornadas(desktop: boolean) {
     await secao.waitFor();
     await velha.waitForFunction(() => {
       const r = document.getElementById('regiao-e-nivel')!.getBoundingClientRect();
-      return r.top >= 0 && r.top < window.innerHeight / 2;
+      // tolera o arredondamento de subpixel quando a seção encosta no topo
+      return r.top > -1 && r.top < window.innerHeight / 2;
     });
     await velha.getByLabel('Região', { exact: true }).selectOption('Gama');
     await velha.locator('label', { has: velha.getByRole('radio', { name: 'Experiente', exact: true }) }).click();
@@ -633,6 +634,46 @@ export function registrarJornadas(desktop: boolean) {
     const cartaNina = lia.getByRole('listitem').filter({ hasText: 'Nina' }).filter({ has: lia.getByRole('button', { name: 'Agendar tryout' }) });
     await cartaNina.waitFor();
     assert.match((await cartaNina.textContent())!, /convidado pela banda/);
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 13: Alerta de vaga nova ----
+
+  test('Alerta de vaga: o músico liga "Avise-me de vagas" ao escolher achar banda, a Líder abre uma Vaga compatível e ele vê o Aviso', async () => {
+    const otto = await pessoa();
+    await cadastrar(otto, { email: 'otto@exemplo.com', nome: 'Otto', instrumentos: ['Teclado'], intencao: null });
+    await otto.goto(base + '/bem-vindo');
+    await otto.getByRole('radio', { name: /Achar banda/ }).check({ force: true });
+    // o alerta começa desligado e só liga com Região e Nível
+    const alerta = otto.getByRole('switch', { name: 'Avise-me de vagas' });
+    assert.equal(await alerta.getAttribute('aria-checked'), 'false');
+    await alerta.click();
+    await otto.getByRole('button', { name: 'Continuar' }).click();
+    await otto.getByRole('alert').filter({ hasText: /escolha sua Região e seu Nível/ }).waitFor();
+    await otto.getByLabel('Região', { exact: true }).selectOption('Taguatinga');
+    await otto.locator('label', { has: otto.getByRole('radio', { name: 'Intermediário', exact: true }) }).click();
+    await otto.getByRole('button', { name: 'Continuar' }).click();
+    await otto.waitForURL(/\/mural$/);
+    await otto.goto(base + '/perfil');
+    assert.equal(await otto.getByRole('switch', { name: 'Avise-me de vagas' }).getAttribute('aria-checked'), 'true');
+
+    // A Líder abre uma Vaga de Teclado para Intermediário na Banda de Taguatinga
+    await lia.goto(base + '/meus-anuncios');
+    await lia.getByRole('link', { name: /Trio de garagem/ }).click();
+    await lia.getByRole('tab', { name: /Vagas/ }).click();
+    await lia.getByRole('button', { name: /Adicionar outra vaga/ }).click();
+    const folha = lia.locator('dialog[open]');
+    await folha.locator('label', { has: lia.getByRole('radio', { name: 'Intermediário', exact: true }) }).click();
+    await folha.getByRole('button', { name: '+ Teclado' }).click();
+    await lia.getByText('Vaga de Teclado adicionada.').waitFor();
+
+    // Otto vê o Aviso da Vaga e chega ao Anúncio
+    await otto.goto(base + '/avisos');
+    const aviso = otto.locator('.aviso.vaga', { hasText: 'Vaga nova' });
+    assert.match((await aviso.textContent())!, /Trio de garagem.*Teclado · Intermediário.*Taguatinga/s);
+    await aviso.getByRole('link', { name: /Ver a vaga/ }).click();
+    await otto.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    assert.match(otto.url(), /\/anuncio\/\d+$/);
     assert.deepEqual(erros, []);
   });
 }

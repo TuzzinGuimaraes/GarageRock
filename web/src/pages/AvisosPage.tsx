@@ -1,6 +1,6 @@
 // Avisos: apenas eventos reais (candidaturas, decisões e convites), com update otimista ao marcar lidos.
 import { Link } from 'react-router-dom';
-import { CalendarDays, MapPin } from 'lucide-react';
+import { BellRing, CalendarDays, MapPin } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Aviso, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -8,6 +8,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { pushAtivoNesteAparelho, suportePush } from '../lib/push.ts';
 import { tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
+import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 
@@ -79,7 +80,7 @@ export function AvisosPage() {
       </div>
 
       <p className="rounded-xl border border-borda bg-superficie px-3.5 py-2.5 text-[0.84rem] text-suave">
-        {pushQuery.data ? 'Notificações ativas neste aparelho. ' : 'Candidaturas, aprovações e convites aparecem aqui. '}
+        {pushQuery.data ? 'Notificações ativas neste aparelho. ' : 'Candidaturas, aprovações, convites e vagas novas aparecem aqui. '}
         <Link to="/conta" className="font-semibold text-marca-texto underline">Configurar</Link>
       </p>
 
@@ -155,6 +156,49 @@ export function AvisosPage() {
                         <span className="text-[0.78rem] text-suave">{tempoRelativo(n.em, Date.now())}</span>
                       </span>
                     </span>
+                  </Link>
+                </li>
+              );
+            }
+            if (n.tipo === 'vaga') {
+              // Alerta de vaga nova (ticket 13): o texto sai da Vaga como está agora; o resumo guarda o instrumento.
+              const instrumento = n.vaga?.instrumento ?? n.resumo;
+              const aberta = n.vaga?.aberta ?? false;
+              return (
+                <li
+                  key={n.id}
+                  className={`aviso vaga grid gap-2.5 rounded-xl border bg-superficie p-3.5 ${n.lido ? 'border-borda' : 'border-marca'}`}
+                >
+                  <span className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
+                    <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                    Vaga nova{seloNovo}
+                  </span>
+                  <div className="flex items-start gap-2.5">
+                    <span className="grid h-10 w-10 flex-none place-items-center rounded-lg bg-marca-tint text-marca-texto">
+                      <IconeInstrumento nome={instrumento} className="h-5 w-5" />
+                    </span>
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <strong className="text-forte">{n.titulo}</strong>
+                      <span className="text-[0.86rem] text-texto">
+                        Procura {instrumento}{n.vaga ? ` · ${n.vaga.nivel}` : ''}
+                      </span>
+                      <span className="inline-flex flex-wrap items-center gap-1 text-[0.78rem] text-suave">
+                        {n.regiao && (
+                          <>
+                            <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                            <span>{n.regiao} ·</span>
+                          </>
+                        )}
+                        <span>{aberta ? tempoRelativo(n.em, Date.now()) : 'Esta Vaga já foi fechada.'}</span>
+                      </span>
+                    </span>
+                  </div>
+                  <Link
+                    to={`/anuncio/${n.anuncioId}`}
+                    onClick={() => marcarUm(n.id)}
+                    className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.85rem] font-bold text-forte no-underline"
+                  >
+                    {aberta ? 'Ver a vaga' : 'Ver a banda'}
                   </Link>
                 </li>
               );

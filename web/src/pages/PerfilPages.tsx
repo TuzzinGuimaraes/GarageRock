@@ -10,6 +10,7 @@ import { api, erroDe, qk } from '../lib/api.ts';
 import { useAtualizarSessao, useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { prepararFoto } from '../lib/formato.ts';
+import { AlertaDeVagas } from '../components/AlertaDeVagas.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { CartaoEstouDisponivel, useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
@@ -74,6 +75,8 @@ export function MeuPerfilPage() {
       <SeletorIntencao />
 
       <SeletorLocalizacao />
+
+      <AlertaDeVagas />
 
       {!ofertaQuery.isLoading && <CartaoEstouDisponivel oferta={ofertaQuery.data ?? null} noPerfil />}
 
