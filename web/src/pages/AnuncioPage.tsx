@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calendar, Check, ChevronLeft, Clock, ExternalLink, Flag, Plus, Target } from 'lucide-react';
+import { Calendar, Check, ChevronLeft, Clock, ExternalLink, Flag, MapPin, Plus, Target } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
 import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -160,6 +160,13 @@ export function AnuncioPage() {
           </div>
         </section>
 
+        {a.regiao && (
+          <p className="flex items-center gap-1.5 text-[0.9rem] font-semibold text-forte">
+            <MapPin className="h-4 w-4 flex-none text-marca-texto" aria-hidden="true" />
+            <span>Região: {a.regiao}</span>
+          </p>
+        )}
+
         {/* 1. Vagas abertas (clicáveis!) */}
         <section className="grid gap-2">
           <div className="flex items-center justify-between">
@@ -216,6 +223,7 @@ export function AnuncioPage() {
                           {enviada || marcada ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
                         </span>
                       </span>
+                      <span className="text-[0.8rem] font-semibold text-texto">{v.nivel}</span>
                       <span className={`text-[0.76rem] font-medium ${
                         enviada ? 'text-ok' : marcada ? 'text-marca-texto' : 'text-suave'
                       }`}>
@@ -535,7 +543,7 @@ function FolhaCandidatura({
                     onChange={() => toggleVaga(v.id)}
                     className="h-5 w-5 flex-none accent-marca"
                   />
-                  <span>{v.instrumento}{ja ? ' · já enviada' : ''}</span>
+                  <span>{v.instrumento} · {v.nivel}{ja ? ' · já enviada' : ''}</span>
                 </label>
               );
             })}

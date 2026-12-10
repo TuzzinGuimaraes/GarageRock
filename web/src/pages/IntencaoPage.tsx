@@ -2,13 +2,16 @@
 // Também atende contas antigas sem intenção, uma vez por aparelho.
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { INTENCOES, ROTULOS_INTENCAO, type Intencao } from '@shared/catalogo';
+import { INTENCOES, ROTULOS_INTENCAO, type Intencao, type Nivel, type Regiao } from '@shared/catalogo';
 import type { RespostaSessao } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSessao } from '../lib/sessao.ts';
 import { adiarIntencao, destinoDaIntencao } from '../lib/intencao.ts';
+import { salvarLocalizacao } from '../lib/localizacao.ts';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { SeletorNivel } from '../components/SeletorNivel.tsx';
+import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 
 export function IntencaoPage() {
@@ -16,6 +19,8 @@ export function IntencaoPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [escolha, setEscolha] = useState<Intencao | null>(null);
+  const [regiao, setRegiao] = useState<Regiao | '' | null>(null);
+  const [nivel, setNivel] = useState<Nivel | '' | null>(null);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -23,6 +28,8 @@ export function IntencaoPage() {
   if (!usuario) return <Navigate to="/entrar?volta=%2Fbem-vindo" replace />;
 
   const marcada = escolha ?? usuario.intencao;
+  const regiaoAtual = regiao ?? usuario.regiao ?? '';
+  const nivelAtual = nivel ?? usuario.nivel ?? '';
 
   const continuar = async () => {
     if (!marcada) {
@@ -33,6 +40,11 @@ export function IntencaoPage() {
     setEnviando(true);
     try {
       await api.put('/api/perfil/intencao', { intencao: marcada });
+      // Região e Nível são opcionais aqui; só grava o que a pessoa mexeu.
+      const mudancas: { regiao?: Regiao | null; nivel?: Nivel | null } = {};
+      if (regiao !== null) mudancas.regiao = regiao || null;
+      if (nivel !== null) mudancas.nivel = nivel || null;
+      if (Object.keys(mudancas).length) await salvarLocalizacao(qc, mudancas);
       qc.setQueryData<RespostaSessao>(qk.sessao, atual => atual && atual.usuario ? { ...atual, usuario: { ...atual.usuario, intencao: marcada } } : atual);
       void qc.invalidateQueries({ queryKey: qk.meuPerfil });
       navigate(destinoDaIntencao(marcada), { replace: true });
@@ -82,7 +94,14 @@ export function IntencaoPage() {
         })}
       </fieldset>
 
-      {/* Ticket 11: Região e Nível entram aqui, na mesma etapa, antes do botão Continuar. */}
+      <section aria-label="Região e Nível" className="grid gap-4 rounded-lg border border-borda bg-superficie p-4">
+        <div>
+          <h2 className="text-[1rem] font-bold text-forte">Onde você toca e quanto toca</h2>
+          <p className="text-[0.84rem] text-suave">Opcional. O Mural mostra primeiro as bandas da sua Região, sem esconder as outras.</p>
+        </div>
+        <SeletorRegiao valor={regiaoAtual} aoMudar={setRegiao} />
+        <SeletorNivel valor={nivelAtual} aoMudar={n => setNivel(n as Nivel)} />
+      </section>
 
       {erro && <p role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>}
 

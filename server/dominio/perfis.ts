@@ -6,8 +6,8 @@ import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
 import type { ServicoContatos } from './contatos.js';
 import { recusar, naoEncontrado, validar, validarId } from '../erros.js';
-import { INTENCOES } from '../../shared/catalogo.js';
-import { editarPerfilSchema, intencaoSchema } from '../../shared/schemas.js';
+import { INTENCOES, NIVEIS, REGIOES } from '../../shared/catalogo.js';
+import { editarPerfilSchema, intencaoSchema, localizacaoSchema } from '../../shared/schemas.js';
 import type { PerfilMeu, PerfilPublico } from '../../shared/tipos.js';
 
 const TAMANHO_MAX_FOTO = 300 * 1024;
@@ -37,6 +37,8 @@ export function criarPerfis({
     experiencia: usuarios.experiencia,
     referencias: usuarios.referencias,
     intencao: usuarios.intencao,
+    regiao: usuarios.regiao,
+    nivel: usuarios.nivel,
     suspensoEm: usuarios.suspensoEm,
     temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
     fotoAtualizadaEm: usuarios.fotoAtualizadaEm
@@ -69,7 +71,10 @@ export function criarPerfis({
 
     async meu(ctx: ContextoSessao): Promise<PerfilMeu> {
       const u = (await porId(ctx.usuario.id));
-      return { ...publico(u), email: u.email, intencao: INTENCOES.find(i => i === u.intencao) ?? null };
+      return { ...publico(u), email: u.email, intencao: INTENCOES.find(i => i === u.intencao) ?? null,
+        regiao: REGIOES.find(r => r === u.regiao) ?? null,
+        nivel: NIVEIS.find(n => n === u.nivel) ?? null
+      };
     },
 
     async ver(ctx: ContextoSessao, id: unknown): Promise<PerfilPublico> {
@@ -95,6 +100,16 @@ export function criarPerfis({
       const { intencao } = validar(intencaoSchema, entrada);
       await db.orm.update(usuarios).set({ intencao }).where(eq(usuarios.id, ctx.usuario.id));
       return { intencao };
+    },
+
+    async definirLocalizacao(ctx: ContextoSessao, entrada: unknown) {
+      const d = validar(localizacaoSchema, entrada);
+      const mudancas: { regiao?: string | null; nivel?: string | null } = {};
+      if (d.regiao !== undefined) mudancas.regiao = d.regiao;
+      if (d.nivel !== undefined) mudancas.nivel = d.nivel;
+      if (Object.keys(mudancas).length) await db.orm.update(usuarios).set(mudancas).where(eq(usuarios.id, ctx.usuario.id));
+      const [u] = await db.orm.select({ regiao: usuarios.regiao, nivel: usuarios.nivel }).from(usuarios).where(eq(usuarios.id, ctx.usuario.id)).limit(1);
+      return { regiao: REGIOES.find(r => r === u.regiao) ?? null, nivel: NIVEIS.find(n => n === u.nivel) ?? null };
     },
 
     async definirFoto(ctx: ContextoSessao, dataUrl: unknown) {

@@ -1,6 +1,6 @@
 // Tipos de resposta da API compartilhados entre servidor e cliente React.
-import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, SituacaoAnuncio, TipoReferencia } from './catalogo.js';
-export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, SituacaoAnuncio, TipoReferencia };
+import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia } from './catalogo.js';
+export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia };
 
 export interface Referencia {
   tipo: TipoReferencia;
@@ -20,6 +20,9 @@ export interface UsuarioPublico extends UsuarioCurto {
   papel: 'usuario' | 'admin';
   /** Vazia em contas antigas: o app pergunta uma vez. */
   intencao: Intencao | null;
+  /** Vazios em contas antigas: o app convida a completar. */
+  regiao: Regiao | null;
+  nivel: Nivel | null;
 }
 
 export interface RespostaSessao {
@@ -38,11 +41,14 @@ export interface PerfilPublico extends UsuarioCurto {
 export interface PerfilMeu extends PerfilPublico {
   email: string;
   intencao: Intencao | null;
+  regiao: Regiao | null;
+  nivel: Nivel | null;
 }
 
 export interface VagaAberta {
   id: number;
   instrumento: string;
+  nivel: NivelVaga;
 }
 
 export interface VagaGestao extends VagaAberta {
@@ -68,6 +74,8 @@ export interface AnuncioResumo {
   estilos: string[];
   objetivo: string;
   frequencia: string;
+  /** Região da Banda; vazia em Anúncio antigo. */
+  regiao: Regiao | null;
   vagasAbertas: VagaAberta[];
   formacaoAberta: boolean;
   jaTem: string[];

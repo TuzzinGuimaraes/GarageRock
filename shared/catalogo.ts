@@ -32,8 +32,26 @@ export const ROTULOS_INTENCAO: Record<(typeof INTENCOES)[number], { titulo: stri
   organizar: { titulo: 'Organizar a minha', texto: 'Já tocamos juntos. Quero marcar ensaios e chamar a banda.' }
 };
 
+// Regiões do piloto (ADR 0005): as Regiões Administrativas do DF, com o Plano Piloto como opção única, mais o Entorno e Fora do DF.
+export const REGIOES = [
+  'Plano Piloto', 'Gama', 'Taguatinga', 'Brazlândia', 'Sobradinho', 'Planaltina', 'Paranoá', 'Núcleo Bandeirante',
+  'Ceilândia', 'Guará', 'Cruzeiro', 'Samambaia', 'Santa Maria', 'São Sebastião', 'Recanto das Emas', 'Lago Sul',
+  'Riacho Fundo', 'Lago Norte', 'Candangolândia', 'Águas Claras', 'Riacho Fundo II', 'Sudoeste/Octogonal', 'Varjão',
+  'Park Way', 'SCIA/Estrutural', 'Sobradinho II', 'Jardim Botânico', 'Itapoã', 'SIA', 'Vicente Pires', 'Fercal',
+  'Sol Nascente/Pôr do Sol', 'Arniqueira', 'Arapoanga', 'Água Quente', 'Entorno (GO)', 'Fora do DF'
+] as const;
+
+// Quanto o músico já toca. A Vaga também aceita "Qualquer nível", que é o padrão.
+export const NIVEIS = ['Iniciante', 'Intermediário', 'Experiente'] as const;
+export const NIVEL_QUALQUER = 'Qualquer nível';
+export const NIVEIS_VAGA = [NIVEL_QUALQUER, ...NIVEIS] as const;
+export const CIDADE_PILOTO = 'Brasília';
+
 export const DECISOES_CANDIDATURA = ['pendente', 'aprovado', 'recusado'] as const;
 
+export type Regiao = (typeof REGIOES)[number];
+export type Nivel = (typeof NIVEIS)[number];
+export type NivelVaga = (typeof NIVEIS_VAGA)[number];
 export type Intencao = (typeof INTENCOES)[number];
 export type Instrumento = (typeof INSTRUMENTOS)[number];
 export type Estilo = (typeof ESTILOS)[number];

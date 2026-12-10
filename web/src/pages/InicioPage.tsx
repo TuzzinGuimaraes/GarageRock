@@ -176,6 +176,7 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
         aoAgendar={() => setAbrirAgendar(true)}
       />
       <OutrosPassos passos={passos.outros} />
+      <ConviteLocalizacao />
 
       {/* 1. CARTÃO COMPACTO PÓS-ENSAIO (só para escrever e salvar) */}
       {ultimoPassado && (
@@ -394,6 +395,19 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
 
       <FolhaAgendarEnsaio aberto={abrirAgendar} aoFechar={() => setAbrirAgendar(false)} />
     </div>
+  );
+}
+
+// Conta antiga sem Região ou Nível: um convite discreto, que não atrapalha o Próximo passo.
+function ConviteLocalizacao() {
+  const { usuario } = useSessao();
+  if (!usuario || (usuario.regiao && usuario.nivel)) return null;
+  const falta = !usuario.regiao && !usuario.nivel ? 'sua Região e seu Nível' : usuario.regiao ? 'seu Nível' : 'sua Região';
+  return (
+    <Link to="/perfil#regiao-e-nivel" className="btn-tactil flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-dashed border-borda px-3.5 text-[0.86rem] text-suave no-underline">
+      <span>Informe {falta} para ver primeiro as bandas perto de você.</span>
+      <ChevronRight className="h-4 w-4 flex-none" aria-hidden="true" />
+    </Link>
   );
 }
 

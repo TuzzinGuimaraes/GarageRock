@@ -13,6 +13,7 @@ import { prepararFoto } from '../lib/formato.ts';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { SeletorIntencao } from '../components/SeletorIntencao.tsx';
+import { SeletorLocalizacao } from '../components/SeletorLocalizacao.tsx';
 import { SeletorTema } from '../components/SeletorTema.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia } from '../components/FolhaDenuncia.tsx';
@@ -69,6 +70,8 @@ export function MeuPerfilPage() {
       <CorpoPerfil p={p} />
 
       <SeletorIntencao />
+
+      <SeletorLocalizacao />
 
       <SeletorTema />
 

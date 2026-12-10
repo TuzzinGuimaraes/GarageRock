@@ -34,7 +34,7 @@ export function registrarJornadas(desktop: boolean) {
   }
 
   // Cadastro pela tela, com as validações do formulário. `intencao: null` responde "Agora não" à pergunta que vem em seguida.
-  async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar' }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null }) {
+  async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar', regiao, nivel }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null; regiao?: string; nivel?: string }) {
     await p.goto(base + '/cadastro');
     await p.locator('input[name=email]').fill(email);
     await p.locator('input[name=email2]').fill(email);
@@ -52,6 +52,8 @@ export function registrarJornadas(desktop: boolean) {
     await p.getByRole('heading', { name: 'O que você veio fazer?' }).waitFor();
     if (intencao) {
       await p.getByRole('radio', { name: new RegExp(ROTULOS_INTENCAO[intencao].titulo) }).check({ force: true });
+      if (regiao) await p.getByLabel('Região', { exact: true }).selectOption(regiao);
+      if (nivel) await p.locator('label', { has: p.getByRole('radio', { name: nivel, exact: true }) }).click();
       await p.getByRole('button', { name: 'Continuar' }).click();
     } else {
       await p.getByRole('button', { name: 'Agora não' }).click();
@@ -84,10 +86,18 @@ export function registrarJornadas(desktop: boolean) {
     await lia.getByLabel('Nome da banda ou título').fill('Trio de garagem');
     await lia.locator('.marcador', { hasText: /^Rock$/ }).click();
     await lia.getByRole('button', { name: 'Continuar' }).click();
+    // a Região da Banda é obrigatória e filtrada pela busca
+    await lia.locator('[role=alert]', { hasText: /Região onde a banda ensaia/ }).waitFor();
+    await lia.getByLabel('Buscar Região da banda').fill('taguat');
+    assert.deepEqual(await lia.getByLabel('Região da banda', { exact: true }).locator('option').allTextContents(), ['Escolha a Região', 'Taguatinga']);
+    await lia.getByLabel('Região da banda', { exact: true }).selectOption('Taguatinga');
+    await lia.getByRole('button', { name: 'Continuar' }).click();
 
-    // Passo 2: vagas por toque + integrante opcional
+    // Passo 2: vagas por toque (Nível de cada vaga) + integrante opcional
     await lia.getByRole('button', { name: 'Voz' }).click();
     await lia.getByRole('button', { name: 'Bateria' }).click();
+    assert.equal(await lia.getByLabel('Nível da vaga de Voz').inputValue(), 'Qualquer nível');
+    await lia.getByLabel('Nível da vaga de Voz').selectOption('Iniciante');
     await lia.getByRole('button', { name: /Quem já está na banda/ }).click();
     await lia.getByRole('button', { name: '+ Adicionar integrante' }).click();
     await lia.locator('.lista-editavel select').selectOption('Guitarra');
@@ -331,12 +341,47 @@ export function registrarJornadas(desktop: boolean) {
 
   // ---- Ticket 10: entrada por intenção e correções de UX ----
 
+  // Outra Banda no Mural, publicada pela API, para provar a ordem por Região sem depender de outra conta na tela.
+  async function publicarPelaApi({ email, nome, titulo, regiao }: { email: string; nome: string; titulo: string; regiao: string }) {
+    const json = { 'content-type': 'application/json' };
+    const cad = await fetch(base + '/api/cadastro', {
+      method: 'POST', headers: json,
+      body: JSON.stringify({ email, email2: email, senha: 'senha-segura', senha2: 'senha-segura', nome, instrumentos: ['Guitarra'], maiorIdade: true })
+    });
+    assert.equal(cad.status, 200);
+    const cookie = cad.headers.get('set-cookie')!.split(';')[0];
+    const pub = await fetch(base + '/api/anuncios', {
+      method: 'POST', headers: { ...json, cookie },
+      body: JSON.stringify({
+        titulo, estilos: ['Jazz'], regiao, vagas: ['Bateria'], formacao: [{ instrumento: 'Guitarra', nome }],
+        descricao: 'Banda de teste para a ordem do Mural.', objetivo: 'Tocar por diversão', frequencia: 'Semanal'
+      })
+    });
+    assert.equal(pub.status, 200);
+  }
+
   const alturaDe = async (p: Page, alvo: ReturnType<Page['getByRole']>) => (await alvo.first().boundingBox())!;
 
   test('iniciante: visitante entende o app, cria conta, escolhe "achar banda", cai no Mural e se candidata', async () => {
     const duda = await pessoa();
+    await publicarPelaApi({ email: 'caio@exemplo.com', nome: 'Caio', titulo: 'Jazz de Ceilândia', regiao: 'Ceilândia' });
     await duda.goto(base + '/mural');
     await duda.getByRole('region', { name: 'Sobre o Garage Rock' }).waitFor();
+
+    // visitante: sem Região, a Banda mais nova vem primeiro; escolhendo a Região, a da mesma Região sobe e nada some
+    const primeiroCartao = async () => (await duda.locator('a[href^="/anuncio/"]').first().textContent())!;
+    await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).waitFor();
+    assert.match(await primeiroCartao(), /Jazz de Ceilândia/);
+    assert.match(await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).textContent() ?? '', /Ceilândia/);
+    await duda.getByRole('button', { name: 'Sua Região' }).click();
+    await duda.getByLabel('Região', { exact: true }).selectOption('Taguatinga');
+    await duda.getByRole('button', { name: 'Pronto' }).click();
+    await duda.getByRole('link', { name: /Trio de garagem/ }).waitFor();
+    assert.match(await primeiroCartao(), /Trio de garagem/);
+    assert.equal(await duda.locator('a[href^="/anuncio/"]').count(), 2, 'nenhuma Banda some');
+    await duda.reload();
+    await duda.getByRole('button', { name: 'Taguatinga' }).waitFor();
+    assert.match(await primeiroCartao(), /Trio de garagem/);
 
     // visitante: só o que funciona sem conta
     const abas = duda.getByRole('navigation', { name: desktop ? 'Navegação lateral' : 'Navegação principal' });
@@ -356,8 +401,16 @@ export function registrarJornadas(desktop: boolean) {
       assert.ok(botao.y + botao.height <= (duda.viewportSize()!.height), `botão de ${rota} visível sem rolar`);
     }
 
-    await cadastrar(duda, { email: 'duda@exemplo.com', nome: 'Duda', instrumentos: ['Voz'], intencao: 'achar' });
+    await cadastrar(duda, { email: 'duda@exemplo.com', nome: 'Duda', instrumentos: ['Voz'], intencao: 'achar', regiao: 'Taguatinga', nivel: 'Iniciante' });
     assert.match(duda.url(), /\/mural$/);
+
+    // com Região e Nível na etapa de intenção: a Banda da Região vem primeiro e o cartão mostra Região e Nível das Vagas
+    await duda.getByRole('link', { name: /Trio de garagem/ }).waitFor();
+    assert.match(await primeiroCartao(), /Trio de garagem/);
+    const cartaoTrio = (await duda.getByRole('link', { name: /Trio de garagem/ }).textContent())!;
+    assert.match(cartaoTrio, /Taguatinga/);
+    assert.match(cartaoTrio, /Voz\s*· Iniciante/);
+    assert.match(await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).textContent() ?? '', /Bateria\s*· Qualquer nível/);
 
     await duda.getByRole('link', { name: /Trio de garagem/ }).click();
     await duda.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
@@ -374,8 +427,18 @@ export function registrarJornadas(desktop: boolean) {
       assert.ok(caixa.height >= 43.5, `${nome} com ${caixa.height}px de altura`);
     }
 
-    // mudar a intenção fica no perfil
+    // Região e Nível ficam no perfil, onde podem mudar
     await duda.goto(base + '/perfil');
+    assert.equal(await duda.getByLabel('Região', { exact: true }).inputValue(), 'Taguatinga');
+    assert.equal(await duda.getByRole('radio', { name: 'Iniciante', exact: true }).isChecked(), true);
+    await duda.getByLabel('Região', { exact: true }).selectOption('Gama');
+    await duda.locator('label', { has: duda.getByRole('radio', { name: 'Intermediário', exact: true }) }).click();
+    await duda.getByText('Pronto, anotei.').first().waitFor();
+    await duda.reload();
+    assert.equal(await duda.getByLabel('Região', { exact: true }).inputValue(), 'Gama');
+    assert.equal(await duda.getByRole('radio', { name: 'Intermediário', exact: true }).isChecked(), true);
+
+    // mudar a intenção fica no perfil
     await duda.getByRole('radio', { name: 'Organizar a minha' }).click();
     await duda.getByText('anotei o que você veio fazer').waitFor();
     await duda.reload();
@@ -479,6 +542,15 @@ export function registrarJornadas(desktop: boolean) {
     await velha.getByRole('heading', { name: 'Início' }).waitFor();
     await velha.reload();
     await velha.getByRole('heading', { name: 'Início' }).waitFor();
+
+    // sem Região nem Nível: um convite discreto leva ao perfil, e some quando os dois estão preenchidos
+    await velha.getByRole('link', { name: /Informe sua Região e seu Nível/ }).click();
+    await velha.getByLabel('Região', { exact: true }).selectOption('Gama');
+    await velha.locator('label', { has: velha.getByRole('radio', { name: 'Experiente', exact: true }) }).click();
+    await velha.getByText('Pronto, anotei.').first().waitFor();
+    await velha.goto(base + '/');
+    await velha.getByRole('heading', { name: 'Início' }).waitFor();
+    assert.equal(await velha.getByRole('link', { name: /Informe sua/ }).count(), 0);
     assert.deepEqual(erros, []);
   });
 }

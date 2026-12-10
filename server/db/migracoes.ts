@@ -217,5 +217,11 @@ export const MIGRACOES: string[] = [
   `,
   `
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS intencao TEXT CHECK (intencao IN ('achar', 'completar', 'organizar'));
+  `,
+  `
+  ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS regiao TEXT;
+  ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS nivel TEXT CHECK (nivel IN ('Iniciante', 'Intermediário', 'Experiente'));
+  ALTER TABLE anuncios ADD COLUMN IF NOT EXISTS regiao TEXT;
+  ALTER TABLE vagas ADD COLUMN IF NOT EXISTS nivel TEXT NOT NULL DEFAULT 'Qualquer nível' CHECK (nivel IN ('Qualquer nível', 'Iniciante', 'Intermediário', 'Experiente'));
   `
 ];

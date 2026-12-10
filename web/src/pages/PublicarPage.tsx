@@ -3,13 +3,14 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, ChevronLeft, Plus, Trash2 } from 'lucide-react';
-import { ESTILOS, INSTRUMENTOS } from '@shared/catalogo';
+import { ESTILOS, INSTRUMENTOS, NIVEIS_VAGA, NIVEL_QUALQUER, type NivelVaga, type Regiao } from '@shared/catalogo';
 import { editarAnuncioSchema, publicarAnuncioSchema } from '@shared/schemas';
 import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 import { CriarBandaFechada } from './CriarBandaFechadaPage.tsx';
 
@@ -34,7 +35,8 @@ function PublicarVagas() {
   const [estilos, setEstilos] = useState<string[]>([]);
   const [fechada, setFechada] = useState(false);
   const [formacaoAberta, setFormacaoAberta] = useState(false);
-  const [vagas, setVagas] = useState<string[]>([]);
+  const [regiao, setRegiao] = useState<Regiao | ''>(usuario?.regiao ?? '');
+  const [vagas, setVagas] = useState<{ instrumento: string; nivel: NivelVaga }[]>([]);
   const [mostrarFormacao, setMostrarFormacao] = useState(false);
   const [formacao, setFormacao] = useState<{ instrumento: string; nome: string }[]>([]);
   const [frequencia, setFrequencia] = useState('Semanal');
@@ -56,10 +58,14 @@ function PublicarVagas() {
 
   const toggleVaga = (inst: string) => {
     setVagas(prev => {
-      if (prev.includes(inst)) return prev.filter(x => x !== inst);
+      if (prev.some(v => v.instrumento === inst)) return prev.filter(x => x.instrumento !== inst);
       if (prev.length >= 10) { avisar('Máximo de 10 vagas.'); return prev; }
-      return [...prev, inst];
+      return [...prev, { instrumento: inst, nivel: NIVEL_QUALQUER }];
     });
+  };
+
+  const mudarNivelDaVaga = (inst: string, nivel: NivelVaga) => {
+    setVagas(prev => prev.map(v => v.instrumento === inst ? { ...v, nivel } : v));
   };
 
   const avancar = () => {
@@ -72,6 +78,11 @@ function PublicarVagas() {
       }
       if (estilos.length === 0) {
         setErro('Escolha ao menos um estilo musical.');
+        requestAnimationFrame(() => erroRef.current?.focus());
+        return;
+      }
+      if (!regiao) {
+        setErro('Escolha a Região onde a banda ensaia.');
         requestAnimationFrame(() => erroRef.current?.focus());
         return;
       }
@@ -98,6 +109,7 @@ function PublicarVagas() {
     const corpo = {
       titulo,
       estilos,
+      regiao: regiao || null,
       fechada,
       formacaoAberta: fechada ? false : formacaoAberta,
       vagas: (fechada || formacaoAberta) ? [] : vagas,
@@ -221,6 +233,8 @@ function PublicarVagas() {
               })}
             </div>
           </fieldset>
+
+          <SeletorRegiao rotulo="Região da banda" valor={regiao} aoMudar={setRegiao} vazio="Escolha a Região" ajuda="Onde vocês ensaiam. Aparece no anúncio e ajuda quem é da mesma Região a achar vocês." />
         </div>
       )}
 
@@ -276,7 +290,7 @@ function PublicarVagas() {
               </legend>
               <div className="grid grid-cols-2 gap-2">
                 {INSTRUMENTOS.map(inst => {
-                  const marcado = vagas.includes(inst);
+                  const marcado = vagas.some(v => v.instrumento === inst);
                   return (
                     <button
                       key={inst}
@@ -297,6 +311,23 @@ function PublicarVagas() {
                   );
                 })}
               </div>
+              {vagas.length > 0 && (
+                <ul aria-label="Nível de cada vaga" className="grid gap-2 pt-2">
+                  {vagas.map(v => (
+                    <li key={v.instrumento} className="flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie px-3 py-1.5">
+                      <span className="text-[0.88rem] font-semibold text-forte">{v.instrumento}</span>
+                      <select
+                        aria-label={`Nível da vaga de ${v.instrumento}`}
+                        value={v.nivel}
+                        onChange={e => mudarNivelDaVaga(v.instrumento, e.target.value as NivelVaga)}
+                        className="min-h-[44px] rounded-xl border border-borda bg-fundo px-2.5 text-[0.88rem] text-forte"
+                      >
+                        {NIVEIS_VAGA.map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </fieldset>
           ) : (
             <p className="rounded-xl border border-borda bg-superficie p-3.5 text-[0.88rem] text-suave">
@@ -483,12 +514,13 @@ function PublicarVagas() {
                 {[estilos.join(', '), frequencia, objetivo || 'Objetivo'].filter(Boolean).join(' · ')}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {(formacaoAberta ? ['Qualquer instrumento'] : vagas).map((v, i) => (
+                {(formacaoAberta ? ['Qualquer instrumento'] : vagas.map(v => v.nivel === NIVEL_QUALQUER ? v.instrumento : `${v.instrumento} · ${v.nivel}`)).map((v, i) => (
                   <span key={i} className="rounded-md bg-marca-tint px-2 py-0.5 text-[0.78rem] font-semibold text-marca-texto">
                     + {v}
                   </span>
                 ))}
               </div>
+              {regiao && <div className="text-[0.8rem] text-suave">{regiao}</div>}
             </div>
           </div>
         </div>
@@ -575,6 +607,7 @@ function FormularioEditar({
   const [estilos, setEstilos] = useState<string[]>(a.estilos);
   const [descricao, setDescricao] = useState(a.descricao);
   const [referencias, setReferencias] = useState<Referencia[]>(a.referencias);
+  const [regiao, setRegiao] = useState<Regiao | ''>(a.regiao ?? '');
   const [objetivo, setObjetivo] = useState(a.objetivo);
   const [frequencia, setFrequencia] = useState(a.frequencia);
   const [horarios, setHorarios] = useState(a.horarios === 'A combinar' ? '' : a.horarios);
@@ -607,7 +640,7 @@ function FormularioEditar({
           e.preventDefault();
           setErro('');
           const refsLimpas = referencias.map(r => ({ tipo: r.tipo, url: r.url.trim(), titulo: r.titulo.trim() })).filter(r => r.url);
-          const corpo = { titulo, estilos, descricao, objetivo, frequencia, horarios, referencias: refsLimpas };
+          const corpo = { titulo, estilos, regiao: regiao || null, descricao, objetivo, frequencia, horarios, referencias: refsLimpas };
           const valid = editarAnuncioSchema.safeParse(corpo);
           if (!valid.success) {
             setErro(valid.error.issues[0]?.message || 'Confira os campos.');
@@ -646,6 +679,8 @@ function FormularioEditar({
             })}
           </div>
         </fieldset>
+
+        <SeletorRegiao rotulo="Região da banda" valor={regiao} aoMudar={setRegiao} vazio="Sem Região" />
 
         <label className="grid gap-1.5">
           <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">O que querem tocar</span>

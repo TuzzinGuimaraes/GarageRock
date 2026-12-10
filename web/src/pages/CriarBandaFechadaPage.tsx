@@ -3,12 +3,13 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
-import { ESTILOS } from '@shared/catalogo';
+import { ESTILOS, type Regiao } from '@shared/catalogo';
 import { publicarAnuncioSchema } from '@shared/schemas';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
 
 export function CriarBandaFechada() {
   const navigate = useNavigate();
@@ -18,6 +19,7 @@ export function CriarBandaFechada() {
   const erroRef = useRef<HTMLParagraphElement>(null);
   const [titulo, setTitulo] = useState('');
   const [estilos, setEstilos] = useState<string[]>([]);
+  const [regiao, setRegiao] = useState<Regiao | ''>(usuario?.regiao ?? '');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [criada, setCriada] = useState<{ id: number; link: string | null } | null>(null);
@@ -40,6 +42,7 @@ export function CriarBandaFechada() {
     const corpo = {
       titulo,
       estilos,
+      regiao: regiao || null,
       fechada: true,
       formacaoAberta: false,
       vagas: [],
@@ -187,6 +190,8 @@ export function CriarBandaFechada() {
             })}
           </div>
         </fieldset>
+
+        <SeletorRegiao rotulo="Região da banda (opcional)" valor={regiao} aoMudar={setRegiao} vazio="Sem Região" />
 
         {erro && (
           <p ref={erroRef} tabIndex={-1} role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>

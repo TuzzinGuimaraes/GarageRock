@@ -7,8 +7,9 @@ import type { ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
 import type { CargaPush } from '../push.js';
 import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.js';
-import { editarAnuncioSchema, entrarBandaSchema, instrumentoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
-import type { AnuncioDetalhe, AnuncioResumo, ConviteBandaDetalhe, ConviteDetalhe, EstadoIntegrante, MeuAnuncio, PapelIntegrante, SituacaoAnuncio, Vinculo } from '../../shared/tipos.js';
+import { adicionarVagaSchema, editarAnuncioSchema, entrarBandaSchema, regiaoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
+import { CIDADE_PILOTO, REGIOES } from '../../shared/catalogo.js';
+import type { AnuncioDetalhe, AnuncioResumo, ConviteBandaDetalhe, ConviteDetalhe, EstadoIntegrante, MeuAnuncio, NivelVaga, PapelIntegrante, SituacaoAnuncio, Vinculo } from '../../shared/tipos.js';
 
 const DIA = 86_400_000;
 export const DIAS_PARA_CONFIRMAR = 30;
@@ -101,7 +102,8 @@ export function criarAnuncios({
       estilos: json<string[]>(a.estilos),
       objetivo: a.objetivo,
       frequencia: a.frequencia,
-      vagasAbertas: listaVagas.filter(x => x.aberta).map(x => ({ id: x.id, instrumento: x.instrumento })),
+      regiao: REGIOES.find(r => r === a.regiao) ?? null,
+      vagasAbertas: listaVagas.filter(x => x.aberta).map(x => ({ id: x.id, instrumento: x.instrumento, nivel: x.nivel as NivelVaga })),
       formacaoAberta: Boolean(a.formacaoAberta),
       jaTem: listaIntegrantes.map(i => i.instrumento),
       publicadoEm: a.publicadoEm,
@@ -135,9 +137,10 @@ export function criarAnuncios({
           autorId: ctx.usuario.id,
           tipo: 'musico',
           titulo: d.titulo,
-          cidade: '',
+          cidade: CIDADE_PILOTO,
           cidadeNorm: '',
           bairro: '',
+          regiao: d.regiao ?? null,
           estilos: JSON.stringify(d.estilos),
           descricao: d.descricao,
           objetivo: d.objetivo,
@@ -150,7 +153,7 @@ export function criarAnuncios({
           atualizadoEm: t
         }).returning({ id: anuncios.id });
         if (listaVagas.length) {
-          await tx.insert(vagas).values(listaVagas.map((inst, ordem) => ({ anuncioId: id, instrumento: inst, ordem })));
+          await tx.insert(vagas).values(listaVagas.map((v, ordem) => ({ anuncioId: id, instrumento: v.instrumento, nivel: v.nivel, ordem })));
         }
         if (d.formacao.length) {
           await tx.insert(integrantes).values(d.formacao.map((f, ordem) => ({ anuncioId: id, instrumento: f.instrumento, nome: f.nome, ordem })));
@@ -170,11 +173,15 @@ export function criarAnuncios({
         frequencia: d.frequencia,
         horarios: d.horarios,
         referencias: JSON.stringify(d.referencias),
+        ...(d.regiao !== undefined ? { regiao: d.regiao } : {}),
         atualizadoEm: agora()
       }).where(eq(anuncios.id, a.id));
     },
 
-    async buscar(filtros: { instrumento?: string | null; estilo?: string | null } = {}): Promise<AnuncioResumo[]> {
+    async buscar(filtros: { instrumento?: string | null; estilo?: string | null; regiao?: string | null; regiaoDeQuemVe?: string | null } = {}): Promise<AnuncioResumo[]> {
+      // A Região escolhida (visitante) vale mais que a do perfil; só ordena, nunca esconde.
+      const regiaoEscolhida = filtros.regiao ? validar(regiaoSchema, filtros.regiao) : null;
+      const regiaoDeReferencia = regiaoEscolhida ?? REGIOES.find(r => r === filtros.regiaoDeQuemVe) ?? null;
       const limite = agora() - (DIAS_PARA_CONFIRMAR + DIAS_DE_PRAZO) * DIA;
       const linhas = await db.orm.select({
         anuncio: anuncios,
@@ -193,7 +200,11 @@ export function criarAnuncios({
 
       const inst = filtros.instrumento || '';
       const estilo = filtros.estilo || '';
-      const candidatas = estilo ? linhas.filter(x => json<string[]>(x.anuncio.estilos).includes(estilo)) : linhas;
+      const porEstilo = estilo ? linhas.filter(x => json<string[]>(x.anuncio.estilos).includes(estilo)) : linhas;
+      // Sort estável: a mesma Região primeiro, sem mexer na ordem por recência dentro de cada grupo.
+      const candidatas = regiaoDeReferencia
+        ? [...porEstilo.filter(x => x.anuncio.regiao === regiaoDeReferencia), ...porEstilo.filter(x => x.anuncio.regiao !== regiaoDeReferencia)]
+        : porEstilo;
       if (!candidatas.length) return [];
 
       const ids = candidatas.map(x => x.anuncio.id);
@@ -252,7 +263,7 @@ export function criarAnuncios({
           estado: (souAutor || veABanda) ? (i.estado as EstadoIntegrante) : undefined,
           papel: (souAutor || veABanda) ? (i.papel as PapelIntegrante) : undefined
         })),
-        vagas: souAutor ? listaVagas.map(x => ({ id: x.id, instrumento: x.instrumento, aberta: Boolean(x.aberta) })) : undefined
+        vagas: souAutor ? listaVagas.map(x => ({ id: x.id, instrumento: x.instrumento, nivel: x.nivel as NivelVaga, aberta: Boolean(x.aberta) })) : undefined
       };
     },
 
@@ -284,21 +295,21 @@ export function criarAnuncios({
           ...situacaoCom(a, vs, autor),
           pausado: Boolean(a.pausado),
           removido: Boolean(a.removidoEm),
-          vagas: vs.map(x => ({ id: x.id, instrumento: x.instrumento, aberta: Boolean(x.aberta) })),
+          vagas: vs.map(x => ({ id: x.id, instrumento: x.instrumento, nivel: x.nivel as NivelVaga, aberta: Boolean(x.aberta) })),
           meuPapel,
           totalIntegrantes: Math.max(unicos.size, ints.length + 1)
         };
       });
     },
 
-    async adicionarVaga(ctx: ContextoSessao, id: unknown, instrumento: unknown) {
+    async adicionarVaga(ctx: ContextoSessao, id: unknown, entrada: unknown) {
       const a = await doAutor(ctx, id);
       exigir(!a.formacaoAberta, 'Este anúncio usa formação em aberto e não tem vagas específicas.');
-      const inst = validar(instrumentoSchema, instrumento);
+      const nova = validar(adicionarVagaSchema, entrada);
       await db.transacao(async tx => {
         const n = (await vagasDe(a.id)).length;
         exigir(n < 10, 'No máximo 10 vagas.');
-        await tx.insert(vagas).values({ anuncioId: a.id, instrumento: inst, ordem: n });
+        await tx.insert(vagas).values({ anuncioId: a.id, instrumento: nova.instrumento, nivel: nova.nivel, ordem: n });
         await tx.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
       });
     },

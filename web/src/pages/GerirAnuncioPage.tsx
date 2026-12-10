@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ExternalLink, Link2, Pause, Pencil, Play, Plus, UserPlus } from 'lucide-react';
-import { INSTRUMENTOS } from '@shared/catalogo';
+import { INSTRUMENTOS, NIVEL_QUALQUER, type NivelVaga } from '@shared/catalogo';
 import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -12,6 +12,7 @@ import { formatarDataCurta } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
 import { Capa } from '../components/Capa.tsx';
 import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
+import { SeletorNivel } from '../components/SeletorNivel.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { MenuAcoes, type ItemMenu } from '../components/MenuAcoes.tsx';
@@ -35,6 +36,7 @@ export function GerirAnuncioPage() {
   const candidatoUrl = params.get('candidato') || '';
   const setAba = (nova: AbaGestao) => setParams(nova === 'candidatos' ? {} : { aba: nova });
   const [abrirNovaVaga, setAbrirNovaVaga] = useState(false);
+  const [nivelNovaVaga, setNivelNovaVaga] = useState<NivelVaga>(NIVEL_QUALQUER);
   const [abrirNovoInt, setAbrirNovoInt] = useState(false);
   const [novoIntInst, setNovoIntInst] = useState('');
   const [novoIntNome, setNovoIntNome] = useState('');
@@ -391,6 +393,7 @@ export function GerirAnuncioPage() {
                           <IconeInstrumento nome={v.instrumento} className="h-4 w-4 flex-none text-marca-texto" />
                           {v.instrumento}
                         </div>
+                        <div className="text-[0.8rem] text-suave">{v.nivel}</div>
                         <div className={`text-[0.8rem] ${v.aberta ? 'text-ok' : 'text-suave'}`}>
                           {v.aberta
                             ? (cands.length ? `Aberta · ${cands.length} candidato${cands.length > 1 ? 's' : ''}` : 'Aberta no mural')
@@ -579,6 +582,9 @@ export function GerirAnuncioPage() {
       {/* Folha: Adicionar nova vaga por toque */}
       {abrirNovaVaga && (
         <Folha titulo="Adicionar vaga" compacta aoFechar={() => setAbrirNovaVaga(false)}>
+          <div className="mb-3">
+            <SeletorNivel rotulo="Nível da vaga" daVaga valor={nivelNovaVaga} aoMudar={n => setNivelNovaVaga(n as NivelVaga)} />
+          </div>
           <div className="grid grid-cols-2 gap-2">
             {INSTRUMENTOS.map(inst => (
               <button
@@ -586,7 +592,7 @@ export function GerirAnuncioPage() {
                 type="button"
                 onClick={() => {
                   setAbrirNovaVaga(false);
-                  executar(() => api.post(`/api/anuncios/${a.id}/vagas`, { instrumento: inst }), `Vaga de ${inst} adicionada.`);
+                  executar(() => api.post(`/api/anuncios/${a.id}/vagas`, { instrumento: inst, nivel: nivelNovaVaga }), `Vaga de ${inst} adicionada.`);
                 }}
                 className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-alta px-3 text-[0.88rem] font-semibold text-forte"
               >
