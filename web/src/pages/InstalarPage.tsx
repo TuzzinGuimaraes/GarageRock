@@ -18,7 +18,7 @@ export function InstalarPage() {
       <div className="grid gap-3 pt-6">
         <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Aplicativo instalado</h1>
         <p className="text-suave">Você já está usando o Garage Rock instalado neste celular.</p>
-        <Link to="/" className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
+        <Link to="/" className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
           Voltar ao mural
         </Link>
       </div>
@@ -38,7 +38,7 @@ export function InstalarPage() {
         <h2 className="text-[0.82rem] font-bold uppercase tracking-wider text-suave">Android</h2>
         {apk ? (
           <div className="grid gap-2.5">
-            <a href="/downloads/garage-rock.apk" download="garage-rock.apk" className="btn-tactil flex min-h-11 w-full items-center justify-center rounded-xl bg-marca px-4 font-bold text-sobre-marca no-underline">
+            <a href="/downloads/garage-rock.apk" download="garage-rock.apk" className="btn-tactil flex min-h-[44px] w-full items-center justify-center rounded-xl bg-marca px-4 font-bold text-sobre-marca no-underline">
               Baixar o APK oficial
             </a>
             <ol className="grid list-decimal gap-1.5 pl-5 text-[0.88rem] text-texto">

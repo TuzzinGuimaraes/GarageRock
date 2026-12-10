@@ -214,5 +214,8 @@ export const MIGRACOES: string[] = [
   ALTER TABLE avisos DROP CONSTRAINT IF EXISTS avisos_tipo_check;
   ALTER TABLE avisos ADD CONSTRAINT avisos_tipo_check CHECK (tipo IN ('interesse', 'mensagem', 'decisao', 'convite', 'ensaio'));
   ALTER TABLE avisos ADD COLUMN IF NOT EXISTS ensaio_id BIGINT REFERENCES ensaios(id) ON DELETE CASCADE;
+  `,
+  `
+  ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS intencao TEXT CHECK (intencao IN ('achar', 'completar', 'organizar'));
   `
 ];

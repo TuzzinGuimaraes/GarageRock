@@ -473,6 +473,11 @@ export function criarContatos({
         .where(inArray(interesses.contatoId, lista.map(x => x.contato.id)))
         .orderBy(asc(vagas.ordem), asc(interesses.id));
       const intsPor = agruparPor(todosInteresses, 'contatoId');
+      const comTryout = new Set((await db.orm.select({ contatoId: ensaioParticipantes.contatoId })
+        .from(ensaioParticipantes)
+        .innerJoin(ensaios, eq(ensaios.id, ensaioParticipantes.ensaioId))
+        .where(and(inArray(ensaioParticipantes.contatoId, lista.map(x => x.contato.id)), isNull(ensaios.canceladoEm))))
+        .map(r => r.contatoId));
 
       return lista.map(x => {
         const c = x.contato;
@@ -486,7 +491,8 @@ export function criarContatos({
           instrumentosOferecidos: json<string[]>(c.instrumentosOferecidos, []),
           decisao: c.decisao as DecisaoCandidatura,
           estadoCandidatura: estadoCandidatura(c, ativos, ultimoFim),
-          encerrado: Boolean(c.encerradoPor)
+          encerrado: Boolean(c.encerradoPor),
+          comTryout: comTryout.has(c.id)
         };
       });
     },

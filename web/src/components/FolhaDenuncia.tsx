@@ -50,7 +50,7 @@ export function FolhaDenuncia({ alvo, aoFechar }: { alvo: AlvoDenuncia; aoFechar
         <fieldset className="grid gap-2">
           <legend className="mb-1.5 text-[0.8rem] font-bold uppercase tracking-wider text-suave">Motivo</legend>
           {Object.entries(MOTIVOS_DENUNCIA).map(([k, t]) => (
-            <label key={k} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-2 text-forte">
+            <label key={k} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-2 text-forte">
               <input
                 type="radio"
                 name="motivo"
@@ -81,7 +81,7 @@ export function FolhaDenuncia({ alvo, aoFechar }: { alvo: AlvoDenuncia; aoFechar
             <legend className="mb-1 text-[0.8rem] font-bold uppercase tracking-wider text-suave">Anexar outras mensagens como contexto (opcional)</legend>
             <p className="text-[0.85rem] text-suave">A moderação vê só a mensagem denunciada e o que você marcar aqui.</p>
             {alvo.mensagensDeContexto.map(m => (
-              <label key={m.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-2">
+              <label key={m.id} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-2">
                 <input
                   type="checkbox"
                   checked={contexto.includes(m.id)}
@@ -99,14 +99,14 @@ export function FolhaDenuncia({ alvo, aoFechar }: { alvo: AlvoDenuncia; aoFechar
         <button
           type="submit"
           disabled={enviando}
-          className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50"
+          className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50"
         >
           Enviar denúncia
         </button>
         <button
           type="button"
           onClick={aoFechar}
-          className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
+          className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
         >
           Cancelar
         </button>

@@ -23,8 +23,18 @@ export const MOTIVOS_DENUNCIA = {
   outro: 'Outro motivo'
 } as const;
 
+// O que a pessoa veio fazer no app (ticket 10). Decide o primeiro caminho depois do cadastro.
+export const INTENCOES = ['achar', 'completar', 'organizar'] as const;
+
+export const ROTULOS_INTENCAO: Record<(typeof INTENCOES)[number], { titulo: string; texto: string }> = {
+  achar: { titulo: 'Achar banda', texto: 'Quero ver as bandas que procuram alguém para tocar.' },
+  completar: { titulo: 'Completar a minha', texto: 'Já tenho banda e faltam músicos. Vou abrir Vagas.' },
+  organizar: { titulo: 'Organizar a minha', texto: 'Já tocamos juntos. Quero marcar ensaios e chamar a banda.' }
+};
+
 export const DECISOES_CANDIDATURA = ['pendente', 'aprovado', 'recusado'] as const;
 
+export type Intencao = (typeof INTENCOES)[number];
 export type Instrumento = (typeof INSTRUMENTOS)[number];
 export type Estilo = (typeof ESTILOS)[number];
 export type TipoReferencia = (typeof TIPOS_REFERENCIA)[number];

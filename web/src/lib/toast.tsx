@@ -65,7 +65,7 @@ export function AppUiProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 disabled={ativando}
-                className="btn-tactil min-h-11 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50"
+                className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50"
                 onClick={async () => {
                   setAtivando(true);
                   try {
@@ -83,7 +83,7 @@ export function AppUiProvider({ children }: { children: ReactNode }) {
               </button>
               <button
                 type="button"
-                className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
+                className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-transparent px-4 font-semibold text-forte"
                 onClick={() => setPushMotivo(null)}
               >
                 Agora não

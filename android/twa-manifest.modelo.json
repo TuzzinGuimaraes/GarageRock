@@ -4,7 +4,7 @@
   "name": "Garage Rock",
   "launcherName": "Garage Rock",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "default",
   "themeColor": "#1B1F3B",
   "themeColorDark": "#1B1F3B",
   "navigationColor": "#1B1F3B",

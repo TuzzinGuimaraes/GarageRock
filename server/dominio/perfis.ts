@@ -6,7 +6,8 @@ import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
 import type { ServicoContatos } from './contatos.js';
 import { recusar, naoEncontrado, validar, validarId } from '../erros.js';
-import { editarPerfilSchema } from '../../shared/schemas.js';
+import { INTENCOES } from '../../shared/catalogo.js';
+import { editarPerfilSchema, intencaoSchema } from '../../shared/schemas.js';
 import type { PerfilMeu, PerfilPublico } from '../../shared/tipos.js';
 
 const TAMANHO_MAX_FOTO = 300 * 1024;
@@ -35,6 +36,7 @@ export function criarPerfis({
     descricao: usuarios.descricao,
     experiencia: usuarios.experiencia,
     referencias: usuarios.referencias,
+    intencao: usuarios.intencao,
     suspensoEm: usuarios.suspensoEm,
     temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
     fotoAtualizadaEm: usuarios.fotoAtualizadaEm
@@ -67,7 +69,7 @@ export function criarPerfis({
 
     async meu(ctx: ContextoSessao): Promise<PerfilMeu> {
       const u = (await porId(ctx.usuario.id));
-      return { ...publico(u), email: u.email };
+      return { ...publico(u), email: u.email, intencao: INTENCOES.find(i => i === u.intencao) ?? null };
     },
 
     async ver(ctx: ContextoSessao, id: unknown): Promise<PerfilPublico> {
@@ -87,6 +89,12 @@ export function criarPerfis({
         experiencia: d.experiencia,
         referencias: JSON.stringify(d.referencias)
       }).where(eq(usuarios.id, ctx.usuario.id));
+    },
+
+    async definirIntencao(ctx: ContextoSessao, entrada: unknown) {
+      const { intencao } = validar(intencaoSchema, entrada);
+      await db.orm.update(usuarios).set({ intencao }).where(eq(usuarios.id, ctx.usuario.id));
+      return { intencao };
     },
 
     async definirFoto(ctx: ContextoSessao, dataUrl: unknown) {

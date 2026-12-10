@@ -1,11 +1,15 @@
-// Tela Início (V2.2): Pós-ensaio compacto (janela de 4 dias) → Calendário mensal navegável → Próximo ensaio com Checklist/Pauta.
+// Tela Início: o próximo passo no topo (sem rolar) → Pós-ensaio compacto (janela de 4 dias) → Próximo ensaio com Checklist/Pauta → Calendário mensal.
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Check, Compass, MapPin, Plus } from 'lucide-react';
-import type { Ensaio, MeuAnuncio, StatusPresenca } from '@shared/tipos';
+import { CalendarDays, Check, ChevronDown, ChevronRight, Compass, MapPin, Plus } from 'lucide-react';
+import type { Intencao } from '@shared/catalogo';
+import type { ConversaResumo, Ensaio, MeuAnuncio, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
+import { useDesktop } from '../lib/desktop.ts';
+import { intencaoAdiada } from '../lib/intencao.ts';
+import { escolherProximoPasso, proximoEnsaioDe, type Passo } from '../lib/proximoPasso.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { CalendarioMensal } from '../components/CalendarioMensal.tsx';
 import { EstadoErro } from '../components/Estados.tsx';
@@ -24,14 +28,18 @@ export function InicioPage() {
   const { usuario, carregando } = useSessao();
   if (carregando) return <SkeletonPagina />;
   if (!usuario) return <MuralPage />;
-  return <InicioAutenticado />;
+  // Conta antiga, sem intenção: a pergunta aparece uma vez por aparelho (ticket 10).
+  if (!usuario.intencao && !intencaoAdiada()) return <Navigate to="/bem-vindo" replace />;
+  return <InicioAutenticado intencao={usuario.intencao} />;
 }
 
-function InicioAutenticado() {
+function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
   const hoje = useMemo(() => Date.now(), []);
   const [diaSel, setDiaSel] = useState(() => chaveDoDia(hoje));
+  const desktop = useDesktop();
+  const [calendarioAberto, setCalendarioAberto] = useState(false);
   const [abrirAgendar, setAbrirAgendar] = useState(false);
   const [dispensados, setDispensados] = useState<number[]>(dispensadosSalvos);
   const [textoPos, setTextoPos] = useState('');
@@ -46,6 +54,12 @@ function InicioAutenticado() {
   const bandasQuery = useQuery({
     queryKey: qk.meusAnuncios,
     queryFn: () => api.get<MeuAnuncio[]>('/api/meus-anuncios'),
+    staleTime: 15_000
+  });
+
+  const conversasQuery = useQuery({
+    queryKey: qk.conversas,
+    queryFn: () => api.get<ConversaResumo[]>('/api/conversas'),
     staleTime: 15_000
   });
 
@@ -65,10 +79,15 @@ function InicioAutenticado() {
   }, [lista, agoraMs, dispensados]);
 
   // 2. Próximo ensaio futuro (prioriza ensaio das minhas bandas; senão qualquer futuro confirmado)
-  const proximoEnsaio = useMemo(() => {
-    const futuros = lista.filter(e => e.dataInicio + e.duracaoMin * 60_000 >= agoraMs);
-    return futuros.find(e => e.podeGerir) || futuros.find(e => e.meuStatus !== 'recusado') || null;
-  }, [lista, agoraMs]);
+  const proximoEnsaio = useMemo(() => proximoEnsaioDe(lista, agoraMs), [lista, agoraMs]);
+
+  const dadosConversas = conversasQuery.data;
+  const passos = useMemo(() => escolherProximoPasso({
+    ensaios: lista,
+    conversas: dadosConversas || [],
+    bandas: bandasQuery.data || [],
+    agora: agoraMs
+  }), [lista, dadosConversas, bandasQuery.data, agoraMs]);
 
   const dispensarPos = (id: number) => {
     const novos = [...new Set([...dispensados, id])];
@@ -138,7 +157,7 @@ function InicioAutenticado() {
           <button
             type="button"
             onClick={() => setAbrirAgendar(true)}
-            className="btn-tactil inline-flex min-h-9 items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca"
+            className="btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Ensaio</span>
@@ -148,7 +167,17 @@ function InicioAutenticado() {
 
       {ensaiosQuery.error && <EstadoErro mensagem={erroDe(ensaiosQuery.error)} aoTentar={() => { void ensaiosQuery.refetch(); }} />}
 
-      {/* 1. CARTÃO COMPACTO PÓS-ENSAIO (acima do calendário, só para escrever e salvar) */}
+      <ProximoPasso
+        passo={passos.principal}
+        carregando={ensaiosQuery.isLoading || conversasQuery.isLoading || bandasQuery.isLoading}
+        intencao={intencao}
+        enviando={presencaMut.isPending}
+        aoResponder={(ensaioId, status) => presencaMut.mutate({ ensaioId, status })}
+        aoAgendar={() => setAbrirAgendar(true)}
+      />
+      <OutrosPassos passos={passos.outros} />
+
+      {/* 1. CARTÃO COMPACTO PÓS-ENSAIO (só para escrever e salvar) */}
       {ultimoPassado && (
         <article className="grid gap-2 rounded-2xl border border-ok bg-ok-tint/50 p-3">
           <div className="flex items-center justify-between gap-2">
@@ -158,7 +187,7 @@ function InicioAutenticado() {
             <button
               type="button"
               onClick={() => dispensarPos(ultimoPassado.id)}
-              className="text-[0.75rem] font-semibold text-suave hover:text-forte"
+              className="inline-flex min-h-[44px] items-center px-2 text-[0.82rem] font-semibold text-suave hover:text-forte"
             >
               Dispensar
             </button>
@@ -180,51 +209,18 @@ function InicioAutenticado() {
               value={textoPos}
               onChange={e => setTextoPos(e.target.value)}
               placeholder="Ex.: Ajustar virada na faixa 2..."
-              className="min-h-9 flex-1 rounded-xl border border-borda bg-superficie px-3 text-[0.84rem] text-forte"
+              className="min-h-[44px] flex-1 rounded-xl border border-borda bg-superficie px-3 text-[0.84rem] text-forte"
             />
             <button
               type="submit"
               disabled={notaMut.isPending || !textoPos.trim()}
-              className="btn-tactil min-h-9 rounded-xl border border-ok bg-ok-tint px-3 text-[0.8rem] font-bold text-ok disabled:opacity-50"
+              className="btn-tactil min-h-[44px] rounded-xl border border-ok bg-ok-tint px-3 text-[0.8rem] font-bold text-ok disabled:opacity-50"
             >
               Salvar
             </button>
           </form>
         </article>
       )}
-
-      {/* 2. CALENDÁRIO MENSAL DOS ENSAIOS */}
-      <div className="grid gap-2.5">
-        <CalendarioMensal ensaios={lista} diaSelecionado={diaSel} aoEscolherDia={setDiaSel} agoraMs={hoje} />
-
-        <div className="rounded-2xl border border-borda bg-superficie p-3.5">
-          {eventosDiaSel.length > 0 ? (
-            <div className="grid gap-2">
-              {eventosDiaSel.map(ev => {
-                                const passado = ev.dataInicio + ev.duracaoMin * 60_000 < agoraMs;
-                return (
-                  <div key={ev.id} className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-[0.86rem] font-bold text-forte">{ev.banda.titulo} · {ev.titulo}</p>
-                      <p className="truncate text-[0.76rem] text-suave">
-                        {formatarHora(ev.dataInicio)} ({formatarDuracao(ev.duracaoMin)}){ev.localTexto ? ` · ${ev.localTexto}` : ''}{passado ? ' · Realizado' : ''}
-                      </p>
-                    </div>
-                    <Link
-                      to={passado ? `/ensaios?aba=historico&ensaio=${ev.id}` : `/ensaios?ensaio=${ev.id}`}
-                      className="btn-tactil flex-none rounded-lg border border-borda bg-fundo px-2.5 py-1.5 text-[0.76rem] font-bold text-forte no-underline"
-                    >
-                      Abrir
-                    </Link>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-center text-[0.78rem] text-suave">Nenhum ensaio marcado neste dia.</p>
-          )}
-        </div>
-      </div>
 
       {/* 3. CHECKLIST / PAUTA DO PRÓXIMO ENSAIO */}
       {proximoEnsaio ? (
@@ -271,7 +267,7 @@ function InicioAutenticado() {
                       type="button"
                       disabled={!proximoEnsaio.podeGerir}
                       onClick={() => toggleNotaMut.mutate({ ensaioId: proximoEnsaio.id, notaId: item.id, concluido: !item.concluido })}
-                      className="flex w-full items-start gap-2 text-left text-[0.82rem] disabled:cursor-default"
+                      className="flex min-h-[44px] w-full items-center gap-2 text-left text-[0.82rem] disabled:cursor-default"
                     >
                       <span className={`mt-0.5 grid h-4 w-4 flex-none place-items-center rounded border ${
                         item.concluido ? 'border-ok bg-ok text-sobre-marca' : 'border-borda bg-superficie'
@@ -302,12 +298,12 @@ function InicioAutenticado() {
                   value={textoPauta}
                   onChange={e => setTextoPauta(e.target.value)}
                   placeholder="+ Adicionar item na pauta..."
-                  className="min-h-8 flex-1 rounded-lg border border-borda bg-superficie px-2.5 text-[0.8rem] text-forte"
+                  className="min-h-[44px] flex-1 rounded-lg border border-borda bg-superficie px-2.5 text-[0.8rem] text-forte"
                 />
                 <button
                   type="submit"
                   disabled={notaMut.isPending || !textoPauta.trim()}
-                  className="btn-tactil min-h-8 rounded-lg border border-borda bg-alta px-2.5 text-[0.76rem] font-bold text-forte disabled:opacity-50"
+                  className="btn-tactil min-h-[44px] min-w-[44px] rounded-lg border border-borda bg-alta px-2.5 text-[0.76rem] font-bold text-forte disabled:opacity-50"
                 >
                   Add
                 </button>
@@ -316,10 +312,11 @@ function InicioAutenticado() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {passos.principal.tipo !== 'responder-presenca' && (<>
             <button
               type="button"
               onClick={() => presencaMut.mutate({ ensaioId: proximoEnsaio.id, status: 'confirmado' })}
-              className={`btn-tactil min-h-8 rounded-lg border px-3 text-[0.78rem] font-bold ${
+              className={`btn-tactil min-h-[44px] rounded-lg border px-3 text-[0.78rem] font-bold ${
                 proximoEnsaio.meuStatus === 'confirmado'
                   ? 'border-ok bg-ok-tint text-ok'
                   : 'border-borda bg-fundo text-forte'
@@ -330,7 +327,7 @@ function InicioAutenticado() {
             <button
               type="button"
               onClick={() => presencaMut.mutate({ ensaioId: proximoEnsaio.id, status: 'recusado' })}
-              className={`btn-tactil min-h-8 rounded-lg border px-3 text-[0.78rem] font-bold ${
+              className={`btn-tactil min-h-[44px] rounded-lg border px-3 text-[0.78rem] font-bold ${
                 proximoEnsaio.meuStatus === 'recusado'
                   ? 'border-erro bg-erro-tint text-erro'
                   : 'border-borda bg-fundo text-suave'
@@ -338,57 +335,210 @@ function InicioAutenticado() {
             >
               ✕ Não vou
             </button>
+            </>)}
             <Link
-              to="/ensaios"
-              className="btn-tactil ml-auto rounded-lg border border-borda bg-fundo px-3 py-1.5 text-[0.78rem] font-bold text-forte no-underline"
+              to={`/ensaios?ensaio=${proximoEnsaio.id}`}
+              className="btn-tactil ml-auto inline-flex min-h-[44px] items-center rounded-lg border border-borda bg-fundo px-3 text-[0.78rem] font-bold text-forte no-underline"
             >
-              Gerenciar →
+              Abrir ensaio →
             </Link>
           </div>
         </article>
-      ) : (
-        <div className="grid justify-items-center gap-2.5 rounded-2xl border border-borda bg-superficie p-5 text-center">
-          <p className="font-bold text-forte">
-            {bandas.length > 0 ? 'Nenhum ensaio marcado ainda' : 'Comece criando sua banda ou explorando o Mural'}
-          </p>
-          <p className="text-[0.84rem] text-suave">
-            {bandas.length > 0
-              ? 'Agende o próximo ensaio para aparecer no calendário de todos os integrantes.'
-              : 'Monte uma banda fechada para organizar ensaios ou abra vagas para encontrar músicos.'}
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-1">
-            {bandas.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setAbrirAgendar(true)}
-                className="btn-tactil inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Agendar primeiro ensaio</span>
-              </button>
-            ) : (
-              <>
-                <Link
-                  to="/publicar"
-                  className="btn-tactil inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca no-underline"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>Nova banda</span>
-                </Link>
-                <Link
-                  to="/mural"
-                  className="btn-tactil inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-borda bg-fundo px-4 text-[0.86rem] font-bold text-forte no-underline"
-                >
-                  <Compass className="h-4 w-4" />
-                  <span>Ver Mural</span>
-                </Link>
-              </>
-            )}
-          </div>
+      ) : null}
+
+      {/* CALENDÁRIO MENSAL DOS ENSAIOS (fora da primeira dobra no celular) */}
+      <section aria-label="Calendário mensal" className="grid gap-2.5">
+        {!desktop && (
+          <button
+            type="button"
+            aria-expanded={calendarioAberto}
+            onClick={() => setCalendarioAberto(v => !v)}
+            className="btn-tactil flex min-h-[44px] items-center justify-between rounded-lg border border-borda bg-superficie px-3.5 text-[0.9rem] font-bold text-forte"
+          >
+            <span className="inline-flex items-center gap-2"><CalendarDays className="h-4 w-4" aria-hidden="true" />Calendário do mês</span>
+            <ChevronDown className={`h-4 w-4 text-suave transition-transform ${calendarioAberto ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+        )}
+        {(desktop || calendarioAberto) && <>
+        <CalendarioMensal ensaios={lista} diaSelecionado={diaSel} aoEscolherDia={setDiaSel} agoraMs={hoje} />
+
+        <div className="rounded-2xl border border-borda bg-superficie p-3.5">
+          {eventosDiaSel.length > 0 ? (
+            <div className="grid gap-2">
+              {eventosDiaSel.map(ev => {
+                                const passado = ev.dataInicio + ev.duracaoMin * 60_000 < agoraMs;
+                return (
+                  <div key={ev.id} className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[0.86rem] font-bold text-forte">{ev.banda.titulo} · {ev.titulo}</p>
+                      <p className="truncate text-[0.76rem] text-suave">
+                        {formatarHora(ev.dataInicio)} ({formatarDuracao(ev.duracaoMin)}){ev.localTexto ? ` · ${ev.localTexto}` : ''}{passado ? ' · Realizado' : ''}
+                      </p>
+                    </div>
+                    <Link
+                      to={passado ? `/ensaios?aba=historico&ensaio=${ev.id}` : `/ensaios?ensaio=${ev.id}`}
+                      className="btn-tactil inline-flex min-h-[44px] flex-none items-center rounded-lg border border-borda bg-fundo px-2.5 text-[0.76rem] font-bold text-forte no-underline"
+                    >
+                      Abrir
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-center text-[0.78rem] text-suave">Nenhum ensaio marcado neste dia.</p>
+          )}
         </div>
-      )}
+        </>}
+      </section>
 
       <FolhaAgendarEnsaio aberto={abrirAgendar} aoFechar={() => setAbrirAgendar(false)} />
     </div>
+  );
+}
+
+const FORMATO_CARTAO = 'cartaz grid gap-3 rounded-lg p-4';
+
+function ProximoPasso({ passo, carregando, intencao, enviando, aoResponder, aoAgendar }: {
+  passo: Passo;
+  carregando: boolean;
+  intencao: Intencao | null;
+  enviando: boolean;
+  aoResponder: (ensaioId: number, status: StatusPresenca) => void;
+  aoAgendar: () => void;
+}) {
+  if (carregando) {
+    return <div aria-hidden="true" className="h-[148px] animate-pulse rounded-lg border-2 border-borda bg-superficie" />;
+  }
+  const botaoPrimario = 'btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-marca px-4 text-[0.92rem] font-bold text-sobre-marca no-underline disabled:opacity-50';
+  const botaoSecundario = 'btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border-2 border-forte bg-transparent px-4 text-[0.92rem] font-bold text-forte no-underline';
+  const rotulo = <span className="selo-estado w-fit text-marca-texto">Próximo passo</span>;
+
+  switch (passo.tipo) {
+    case 'responder-presenca': {
+      const e = passo.ensaio;
+      return (
+        <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
+          {rotulo}
+          <div>
+            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">Você vai ao ensaio de {formatarDiaDaSemana(e.dataInicio)}?</h2>
+            <p className="mt-1 text-[0.86rem] text-suave">
+              {e.banda.titulo} · {formatarDataHora(e.dataInicio)}{e.localTexto ? ` · ${e.localTexto}` : ''}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={enviando} onClick={() => aoResponder(e.id, 'confirmado')} className={botaoPrimario}>✓ Vou</button>
+            <button type="button" disabled={enviando} onClick={() => aoResponder(e.id, 'recusado')} className={botaoSecundario}>✕ Não vou</button>
+          </div>
+        </section>
+      );
+    }
+    case 'aprovado':
+      return (
+        <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
+          {rotulo}
+          <div>
+            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">{passo.conversa.anuncio.titulo} aprovou você</h2>
+            <p className="mt-1 text-[0.86rem] text-suave">Combine o próximo passo, como um tryout, na Conversa com a banda.</p>
+          </div>
+          <Link to={`/conversa/${passo.conversa.id}`} className={botaoPrimario}>Abrir conversa</Link>
+        </section>
+      );
+    case 'triar':
+      return (
+        <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
+          {rotulo}
+          <div>
+            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">
+              {passo.quantidade === 1 ? '1 candidatura espera você' : `${passo.quantidade} candidaturas esperam você`}
+            </h2>
+            <p className="mt-1 text-[0.86rem] text-suave">Aprove quem você quer ouvir tocar com a banda.</p>
+          </div>
+          <Link to={passo.anuncioId ? `/meus-anuncios/${passo.anuncioId}` : '/meus-anuncios'} className={botaoPrimario}>Ver candidatos</Link>
+        </section>
+      );
+    case 'proximo-ensaio': {
+      const e = passo.ensaio;
+      const estaConfirmado = e.meuStatus === 'confirmado';
+      return (
+        <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
+          {rotulo}
+          <div>
+            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">{e.titulo}</h2>
+            <p className="mt-1 text-[0.86rem] text-suave">
+              {e.banda.titulo} · {formatarDataHora(e.dataInicio)}{e.localTexto ? ` · ${e.localTexto}` : ''}
+              {estaConfirmado ? ' · Você vai' : ' · Você disse que não vai'}
+            </p>
+          </div>
+          <Link to={`/ensaios?ensaio=${e.id}`} className={botaoPrimario}>Abrir ensaio</Link>
+        </section>
+      );
+    }
+    case 'marcar-ensaio':
+      return (
+        <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
+          {rotulo}
+          <div>
+            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">Marque o próximo ensaio</h2>
+            <p className="mt-1 text-[0.86rem] text-suave">{passo.banda.titulo} ainda não tem ensaio marcado. Quando marcar, todo mundo da banda recebe um aviso.</p>
+          </div>
+          <button type="button" onClick={aoAgendar} className={botaoPrimario}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Agendar ensaio</span>
+          </button>
+        </section>
+      );
+    case 'comecar':
+      return (
+        <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
+          {rotulo}
+          <div>
+            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">Comece pela sua banda ou pelo Mural</h2>
+            <p className="mt-1 text-[0.86rem] text-suave">Monte uma banda para organizar ensaios, ou veja quem procura músicos perto de você.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {intencao === 'achar' ? (
+              <>
+                <Link to="/mural" className={botaoPrimario}><Compass className="h-4 w-4" aria-hidden="true" /><span>Ver o Mural</span></Link>
+                <Link to="/publicar" className={botaoSecundario}><Plus className="h-4 w-4" aria-hidden="true" /><span>Nova banda</span></Link>
+              </>
+            ) : (
+              <>
+                <Link to={intencao === 'organizar' ? '/publicar?modo=fechada' : '/publicar'} className={botaoPrimario}><Plus className="h-4 w-4" aria-hidden="true" /><span>Nova banda</span></Link>
+                <Link to="/mural" className={botaoSecundario}><Compass className="h-4 w-4" aria-hidden="true" /><span>Ver o Mural</span></Link>
+              </>
+            )}
+          </div>
+        </section>
+      );
+  }
+}
+
+// Demais pendências que não coube no cartão principal, em linhas compactas.
+function OutrosPassos({ passos }: { passos: Passo[] }) {
+  if (passos.length === 0) return null;
+  return (
+    <ul className="grid gap-2" aria-label="Outras pendências">
+      {passos.map((p, i) => {
+        if (p.tipo === 'aprovado') {
+          return <LinhaPasso key={i} to={`/conversa/${p.conversa.id}`} texto={`${p.conversa.anuncio.titulo} aprovou você`} acao="Abrir conversa" />;
+        }
+        if (p.tipo === 'triar') {
+          return <LinhaPasso key={i} to={p.anuncioId ? `/meus-anuncios/${p.anuncioId}` : '/meus-anuncios'} texto={p.quantidade === 1 ? '1 candidatura espera você' : `${p.quantidade} candidaturas esperam você`} acao="Ver candidatos" />;
+        }
+        return null;
+      })}
+    </ul>
+  );
+}
+
+function LinhaPasso({ to, texto, acao }: { to: string; texto: string; acao: string }) {
+  return (
+    <li>
+      <Link to={to} className="btn-tactil flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-borda bg-superficie px-3.5 text-[0.88rem] font-semibold text-forte no-underline">
+        <span className="truncate">{texto}</span>
+        <span className="inline-flex flex-none items-center gap-1 text-marca-texto">{acao}<ChevronRight className="h-4 w-4" aria-hidden="true" /></span>
+      </Link>
+    </li>
   );
 }

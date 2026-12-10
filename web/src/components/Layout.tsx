@@ -2,7 +2,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, CalendarDays, Compass, Home, MessageSquare, Music2 } from 'lucide-react';
+import { Bell, CalendarDays, Compass, Home, LogIn, MessageSquare, Music2, UserPlus } from 'lucide-react';
 import { api, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { Avatar } from './Avatar.tsx';
@@ -11,6 +11,9 @@ import type { Contagens } from '@shared/tipos';
 
 // Páginas com lista e detalhe lado a lado usam a largura toda no desktop (ADR 0004); as demais ficam em coluna de leitura.
 const ROTAS_LARGAS = /^\/(ensaios|meus-anuncios\/[^/]+)\/?$/;
+
+// Formulários com rodapé de ação próprio: a barra de abas sai para não cobrir os botões (ADR 0004).
+const ROTAS_SEM_ABAS = /^\/(cadastro|entrar|publicar|bem-vindo)\/?$/;
 
 export function Layout() {
   const { usuario, trocaDeSenhaObrigatoria } = useSessao();
@@ -48,12 +51,15 @@ export function Layout() {
     if (p.startsWith('/conversa')) return 'conversas';
     if (p.startsWith('/meus-anuncios') || p === '/publicar' || p.endsWith('/editar')) return 'bandas';
     if (p.startsWith('/avisos')) return 'avisos';
+    if (p.startsWith('/entrar')) return 'entrar';
+    if (p.startsWith('/cadastro')) return 'cadastro';
     return null;
   })();
 
   if (trocaDeSenhaObrigatoria && location.pathname !== '/nova-senha') return <Navigate to="/nova-senha" replace />;
 
   const largo = ROTAS_LARGAS.test(location.pathname);
+  const semAbas = ROTAS_SEM_ABAS.test(location.pathname);
   const avisosBadge = contagens?.naoLidos || 0;
   const ensaiosBadge = contagens?.ensaiosPendentes || 0;
 
@@ -63,7 +69,7 @@ export function Layout() {
 
       <header className={`sticky top-0 z-20 border-b ${trocaDeSenhaObrigatoria ? '' : 'lg:hidden'} border-borda bg-nav/95 pb-2 pl-4 pr-3 pt-[max(8px,env(safe-area-inset-top))] backdrop-blur`}>
         <div className="mx-auto flex max-w-[520px] items-center justify-between gap-2">
-          <Link to="/" className="flex min-h-10 items-center gap-2 text-forte no-underline">
+          <Link to="/" className="flex min-h-[44px] items-center gap-2 text-forte no-underline">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-marca text-[0.78rem] font-extrabold tracking-tight text-sobre-marca">
               GR
             </span>
@@ -75,7 +81,7 @@ export function Layout() {
               <Link
                 to="/avisos"
                 aria-label={avisosBadge > 0 ? `Avisos (${avisosBadge} não lidos)` : 'Avisos'}
-                className={`btn-tactil relative grid h-9 w-9 place-items-center rounded-full border no-underline transition-colors ${
+                className={`btn-tactil relative grid h-[44px] w-[44px] place-items-center rounded-full border no-underline transition-colors ${
                   abaAtiva === 'avisos'
                     ? 'border-marca bg-marca-tint text-marca-texto'
                     : 'border-borda bg-superficie text-forte'
@@ -91,7 +97,7 @@ export function Layout() {
               <Link
                 to="/perfil"
                 aria-label={`Meu perfil (${usuario.nome})`}
-                className="btn-tactil flex min-h-9 items-center gap-2 rounded-full border border-borda bg-superficie py-0.5 pl-1 pr-3 text-[0.84rem] font-semibold text-forte no-underline"
+                className="btn-tactil flex min-h-[44px] items-center gap-2 rounded-full border border-borda bg-superficie py-0.5 pl-1.5 pr-3.5 text-[0.84rem] font-semibold text-forte no-underline"
               >
                 <Avatar pessoa={usuario} tamanho="pequeno" />
                 <span aria-hidden="true" className="max-w-[96px] truncate">{usuario.nome}</span>
@@ -100,7 +106,7 @@ export function Layout() {
           ) : (
             <Link
               to="/entrar"
-              className="btn-tactil flex min-h-9 items-center rounded-lg bg-marca px-3.5 text-[0.86rem] font-bold text-sobre-marca no-underline"
+              className="btn-tactil flex min-h-[44px] items-center rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline"
             >
               Entrar
             </Link>
@@ -111,7 +117,7 @@ export function Layout() {
       <main
         id="conteudo"
         tabIndex={-1}
-        className={`px-4 pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))] lg:px-8 lg:pb-10 ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}
+        className={`px-4 ${semAbas ? 'pb-[calc(120px+env(safe-area-inset-bottom))]' : 'pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))]'} lg:px-8 lg:pb-10 ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}
       >
         <div className={`mx-auto max-w-[520px] ${largo ? 'lg:max-w-[1200px]' : 'lg:max-w-[760px]'}`}>
           <Outlet />
@@ -123,18 +129,29 @@ export function Layout() {
         contagens={{ avisos: avisosBadge, ensaios: ensaiosBadge, conversas: contagens?.conversasNaoLidas || 0 }}
       />}
 
-      {!trocaDeSenhaObrigatoria && <nav
-        aria-label="Navegação principal"
-        className="fixed bottom-0 left-0 right-0 z-20 border-t border-borda bg-nav pb-[env(safe-area-inset-bottom)] lg:hidden"
-      >
-        <div className="mx-auto grid max-w-[520px] grid-cols-5">
-          <Aba to="/" ativa={abaAtiva === 'inicio'} icone={<Home className="h-[19px] w-[19px]" />} rotulo="Início" />
-          <Aba to="/ensaios" ativa={abaAtiva === 'ensaios'} icone={<CalendarDays className="h-[19px] w-[19px]" />} rotulo="Ensaios" badge={ensaiosBadge} />
-          <Aba to="/mural" ativa={abaAtiva === 'mural'} icone={<Compass className="h-[19px] w-[19px]" />} rotulo="Mural" />
-          <Aba to="/conversas" ativa={abaAtiva === 'conversas'} icone={<MessageSquare className="h-[19px] w-[19px]" />} rotulo="Conversas" badge={contagens?.conversasNaoLidas || 0} />
-          <Aba to="/meus-anuncios" ativa={abaAtiva === 'bandas'} icone={<Music2 className="h-[19px] w-[19px]" />} rotulo="Bandas" />
-        </div>
-      </nav>}
+      {!trocaDeSenhaObrigatoria && !semAbas && (
+        <nav
+          aria-label="Navegação principal"
+          className="fixed bottom-0 left-0 right-0 z-20 border-t border-borda bg-nav pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
+          {usuario ? (
+            <div className="mx-auto grid max-w-[520px] grid-cols-5">
+              <Aba to="/" ativa={abaAtiva === 'inicio'} icone={<Home className="h-[19px] w-[19px]" />} rotulo="Início" />
+              <Aba to="/ensaios" ativa={abaAtiva === 'ensaios'} icone={<CalendarDays className="h-[19px] w-[19px]" />} rotulo="Ensaios" badge={ensaiosBadge} />
+              <Aba to="/mural" ativa={abaAtiva === 'mural'} icone={<Compass className="h-[19px] w-[19px]" />} rotulo="Mural" />
+              <Aba to="/conversas" ativa={abaAtiva === 'conversas'} icone={<MessageSquare className="h-[19px] w-[19px]" />} rotulo="Conversas" badge={contagens?.conversasNaoLidas || 0} />
+              <Aba to="/meus-anuncios" ativa={abaAtiva === 'bandas'} icone={<Music2 className="h-[19px] w-[19px]" />} rotulo="Bandas" />
+            </div>
+          ) : (
+            // Visitante: só o que funciona sem conta (Mural) e os dois caminhos para ter uma.
+            <div className="mx-auto grid max-w-[520px] grid-cols-3">
+              <Aba to="/mural" ativa={abaAtiva === 'mural'} icone={<Compass className="h-[19px] w-[19px]" />} rotulo="Mural" />
+              <Aba to="/entrar" ativa={abaAtiva === 'entrar'} icone={<LogIn className="h-[19px] w-[19px]" />} rotulo="Entrar" />
+              <Aba to="/cadastro" ativa={abaAtiva === 'cadastro'} icone={<UserPlus className="h-[19px] w-[19px]" />} rotulo="Criar conta" />
+            </div>
+          )}
+        </nav>
+      )}
     </>
   );
 }
@@ -145,16 +162,16 @@ type ContagensBarra = { avisos: number; ensaios: number; conversas: number };
 function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contagens: ContagensBarra }) {
   const { usuario } = useSessao();
   const itens: { to: string; id: string; rotulo: string; icone: ReactNode; badge?: number; logado?: boolean }[] = [
-    { to: '/', id: 'inicio', rotulo: 'Início', icone: <Home className="h-5 w-5" /> },
-    { to: '/ensaios', id: 'ensaios', rotulo: 'Ensaios', icone: <CalendarDays className="h-5 w-5" />, badge: contagens.ensaios },
+    { to: '/', id: 'inicio', rotulo: 'Início', icone: <Home className="h-5 w-5" />, logado: true },
+    { to: '/ensaios', id: 'ensaios', rotulo: 'Ensaios', icone: <CalendarDays className="h-5 w-5" />, badge: contagens.ensaios, logado: true },
     { to: '/mural', id: 'mural', rotulo: 'Mural', icone: <Compass className="h-5 w-5" /> },
-    { to: '/conversas', id: 'conversas', rotulo: 'Conversas', icone: <MessageSquare className="h-5 w-5" />, badge: contagens.conversas },
-    { to: '/meus-anuncios', id: 'bandas', rotulo: 'Minha banda', icone: <Music2 className="h-5 w-5" /> },
+    { to: '/conversas', id: 'conversas', rotulo: 'Conversas', icone: <MessageSquare className="h-5 w-5" />, badge: contagens.conversas, logado: true },
+    { to: '/meus-anuncios', id: 'bandas', rotulo: 'Minha banda', icone: <Music2 className="h-5 w-5" />, logado: true },
     { to: '/avisos', id: 'avisos', rotulo: 'Avisos', icone: <Bell className="h-5 w-5" />, badge: contagens.avisos, logado: true }
   ];
   return (
     <aside className="fixed bottom-0 left-0 top-0 z-20 hidden w-[var(--lateral)] flex-col gap-1 border-r border-borda bg-nav px-3 py-4 lg:flex">
-      <Link to="/" className="mb-4 flex min-h-10 items-center gap-2 px-2 text-forte no-underline">
+      <Link to="/" className="mb-4 flex min-h-[44px] items-center gap-2 px-2 text-forte no-underline">
         <span className="grid h-8 w-8 place-items-center rounded-lg bg-marca text-[0.8rem] font-extrabold tracking-tight text-sobre-marca">GR</span>
         <span className="text-[1.1rem] font-bold tracking-tight">Garage Rock</span>
       </Link>
@@ -164,7 +181,7 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
             key={i.id}
             to={i.to}
             aria-current={abaAtiva === i.id ? 'page' : undefined}
-            className={`relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-[0.92rem] no-underline transition-colors ${
+            className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[0.92rem] no-underline transition-colors ${
               abaAtiva === i.id ? 'bg-marca-tint font-bold text-marca-texto' : 'font-medium text-suave hover:bg-alta hover:text-forte'
             }`}
           >
@@ -184,15 +201,20 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
           <Link
             to="/perfil"
             aria-label={`Meu perfil (${usuario.nome})`}
-            className="btn-tactil flex min-h-11 items-center gap-2 rounded-xl border border-borda bg-superficie px-2 text-[0.88rem] font-semibold text-forte no-underline"
+            className="btn-tactil flex min-h-[44px] items-center gap-2 rounded-xl border border-borda bg-superficie px-2 text-[0.88rem] font-semibold text-forte no-underline"
           >
             <Avatar pessoa={usuario} tamanho="pequeno" />
             <span aria-hidden="true" className="truncate">{usuario.nome}</span>
           </Link>
         ) : (
-          <Link to="/entrar" className="btn-tactil flex min-h-11 items-center justify-center rounded-xl bg-marca px-3.5 text-[0.9rem] font-bold text-sobre-marca no-underline">
-            Entrar
-          </Link>
+          <div className="grid gap-2">
+            <Link to="/entrar" className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl bg-marca px-3.5 text-[0.9rem] font-bold text-sobre-marca no-underline">
+              Entrar
+            </Link>
+            <Link to="/cadastro" className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-superficie px-3.5 text-[0.9rem] font-bold text-forte no-underline">
+              Criar conta
+            </Link>
+          </div>
         )}
       </div>
     </aside>

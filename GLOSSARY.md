@@ -67,6 +67,10 @@ _Avoid_: chat, contato
 Oferta de um músico sem Banda, com instrumento, Nível, Região e uma frase, para que Bandas o convidem. Não é um diretório de pessoas.
 _Avoid_: procuro banda, perfil público
 
+**Intenção**:
+O que a pessoa veio fazer no app, escolhido logo depois do cadastro: achar banda, completar a minha ou organizar a minha. Decide o primeiro caminho (Mural, Banda com Vagas ou Banda fechada) e muda no perfil. Contas antigas ficam sem Intenção até responderem.
+_Avoid_: objetivo, perfil de uso
+
 **Região**:
 Onde o músico mora ou a Banda ensaia, escolhida numa lista fechada: as Regiões Administrativas do DF, o Entorno (GO) ou Fora do DF.
 _Avoid_: bairro, cidade

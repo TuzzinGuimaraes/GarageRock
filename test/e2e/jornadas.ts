@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { eq } from 'drizzle-orm';
 import { usuarios } from '../../server/db/schema.js';
+import { ROTULOS_INTENCAO, type Intencao } from '../../shared/catalogo.js';
 import { abrirPglite, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
 import { criarPush } from '../../server/push.js';
@@ -32,7 +33,8 @@ export function registrarJornadas(desktop: boolean) {
     return pagina;
   }
 
-  async function cadastrar(p: Page, { email, nome, instrumentos }: { email: string; nome: string; instrumentos: string[] }) {
+  // Cadastro pela tela, com as validações do formulário. `intencao: null` responde "Agora não" à pergunta que vem em seguida.
+  async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar' }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null }) {
     await p.goto(base + '/cadastro');
     await p.locator('input[name=email]').fill(email);
     await p.locator('input[name=email2]').fill(email);
@@ -47,6 +49,14 @@ export function registrarJornadas(desktop: boolean) {
     await p.locator('[role=alert]', { hasText: /18 anos/ }).waitFor();
     await p.getByLabel('Declaro que tenho 18 anos ou mais.').check();
     await p.getByRole('button', { name: 'Criar conta' }).click();
+    await p.getByRole('heading', { name: 'O que você veio fazer?' }).waitFor();
+    if (intencao) {
+      await p.getByRole('radio', { name: new RegExp(ROTULOS_INTENCAO[intencao].titulo) }).check({ force: true });
+      await p.getByRole('button', { name: 'Continuar' }).click();
+    } else {
+      await p.getByRole('button', { name: 'Agora não' }).click();
+    }
+    await p.waitForURL(url => !/\/bem-vindo$/.test(url.pathname));
     await p.getByRole('link', { name: /Meu perfil/ }).waitFor();
   }
 
@@ -65,8 +75,10 @@ export function registrarJornadas(desktop: boolean) {
   test('Lia cria conta e publica anúncio da banda em 3 passos com duas vagas', async () => {
     await lia.goto(base + '/');
     await lia.getByText('Nenhum anúncio publicado ainda').waitFor();
-    await cadastrar(lia, { email: 'lia@exemplo.com', nome: 'Lia', instrumentos: ['Guitarra'] });
-    await lia.goto(base + '/publicar');
+    await cadastrar(lia, { email: 'lia@exemplo.com', nome: 'Lia', instrumentos: ['Guitarra'], intencao: 'completar' });
+    // "completar a minha" leva à criação da Banda com Vagas
+    await lia.getByRole('heading', { name: 'Sua banda e estilo' }).waitFor();
+    assert.match(lia.url(), /\/publicar$/);
 
     // Passo 1: nome e estilo
     await lia.getByLabel('Nome da banda ou título').fill('Trio de garagem');
@@ -282,7 +294,8 @@ export function registrarJornadas(desktop: boolean) {
     if (desktop) {
       await lia.getByRole('heading', { name: 'Conversa com Rui' }).waitFor();
       await lia.getByLabel('Mensagem para Rui').waitFor();
-      await lia.getByRole('link', { name: 'Conversar' }).click();
+      await lia.getByRole('button', { name: 'Mais ações de Rui' }).click();
+      await lia.getByRole('menuitem', { name: 'Conversar' }).click();
       assert.match(lia.url(), /candidato=\d+/);
       await lia.getByRole('heading', { name: 'Conversa com Rui' }).waitFor();
     } else {
@@ -302,7 +315,7 @@ export function registrarJornadas(desktop: boolean) {
     const nova = await pessoa();
     nova.on('response', r => baixados.push(r.url()));
     await nova.goto(base + '/mural');
-    await nova.getByRole('link', { name: 'Entrar' }).waitFor();
+    await nova.getByRole('link', { name: 'Entrar' }).first().waitFor();
     assert.equal(baixados.some(u => /AdminPage/.test(u)), false);
     // identidade: fontes servidas pelo próprio app e carregadas, e capa gerada em cada Banda do Mural
     await nova.waitForFunction(() => {
@@ -313,6 +326,159 @@ export function registrarJornadas(desktop: boolean) {
     await nova.locator('a[href^="/anuncio/"] svg').first().waitFor();
     const manifesto = await (await fetch(base + '/manifest.webmanifest')).json() as Record<string, unknown>;
     assert.equal('orientation' in manifesto, false);
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 10: entrada por intenção e correções de UX ----
+
+  const alturaDe = async (p: Page, alvo: ReturnType<Page['getByRole']>) => (await alvo.first().boundingBox())!;
+
+  test('iniciante: visitante entende o app, cria conta, escolhe "achar banda", cai no Mural e se candidata', async () => {
+    const duda = await pessoa();
+    await duda.goto(base + '/mural');
+    await duda.getByRole('region', { name: 'Sobre o Garage Rock' }).waitFor();
+
+    // visitante: só o que funciona sem conta
+    const abas = duda.getByRole('navigation', { name: desktop ? 'Navegação lateral' : 'Navegação principal' });
+    assert.equal(await abas.getByRole('link', { name: 'Mural' }).count(), 1);
+    await duda.getByRole('link', { name: /Criar conta/ }).first().waitFor();
+    for (const fechado of ['Ensaios', 'Conversas', 'Bandas', 'Minha banda', 'Início']) {
+      assert.equal(await abas.getByRole('link', { name: fechado, exact: true }).count(), 0, `visitante não deve ver ${fechado}`);
+    }
+    const entrar = await alturaDe(duda, duda.getByRole('link', { name: 'Entrar', exact: true }));
+    assert.ok(entrar.height >= 43.5, `Entrar com ${entrar.height}px de altura`);
+
+    // formulários de cadastro e entrar: sem a barra de abas e com o botão de ação sempre à vista
+    for (const rota of ['/cadastro', '/entrar']) {
+      await duda.goto(base + rota);
+      assert.equal(await duda.getByRole('navigation', { name: 'Navegação principal' }).count(), 0, `sem abas em ${rota}`);
+      const botao = await alturaDe(duda, duda.locator('button[type=submit]'));
+      assert.ok(botao.y + botao.height <= (duda.viewportSize()!.height), `botão de ${rota} visível sem rolar`);
+    }
+
+    await cadastrar(duda, { email: 'duda@exemplo.com', nome: 'Duda', instrumentos: ['Voz'], intencao: 'achar' });
+    assert.match(duda.url(), /\/mural$/);
+
+    await duda.getByRole('link', { name: /Trio de garagem/ }).click();
+    await duda.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    await duda.getByRole('button', { name: /Voz/ }).click();
+    await duda.getByRole('button', { name: /Candidatar-se para Voz/ }).click();
+    await duda.locator('dialog[open]').getByRole('button', { name: /Enviar candidatura/ }).click();
+    await duda.getByText(/Candidatura enviada: Voz/).waitFor();
+    const pushDlg = duda.locator('dialog[open]', { hasText: /avisado no celular/ });
+    if (await pushDlg.isVisible().catch(() => false)) await pushDlg.getByRole('button', { name: 'Agora não' }).click();
+
+    // sino e perfil com área de toque de 44 px
+    for (const nome of [/^Avisos/, /Meu perfil/]) {
+      const caixa = await alturaDe(duda, duda.getByRole('link', { name: nome }));
+      assert.ok(caixa.height >= 43.5, `${nome} com ${caixa.height}px de altura`);
+    }
+
+    // mudar a intenção fica no perfil
+    await duda.goto(base + '/perfil');
+    await duda.getByRole('radio', { name: 'Organizar a minha' }).click();
+    await duda.getByText('anotei o que você veio fazer').waitFor();
+    await duda.reload();
+    assert.equal(await duda.getByRole('radio', { name: 'Organizar a minha' }).isChecked(), true);
+    assert.deepEqual(erros, []);
+  });
+
+  test('triagem: uma ação principal por estado; Candidato aprovado vê o próximo passo no topo do Início', async () => {
+    await lia.goto(base + '/meus-anuncios');
+    await lia.getByRole('link', { name: /Trio de garagem/ }).click();
+    await lia.getByRole('tab', { name: /Candidatos/ }).click();
+
+    // Duda (em análise): Aprovar; Recusar fica no menu
+    const cartaDuda = lia.getByRole('listitem').filter({ hasText: 'Duda' });
+    await cartaDuda.getByRole('button', { name: 'Aprovar Duda' }).waitFor();
+    assert.equal(await cartaDuda.getByRole('button', { name: /^Recusar/ }).count(), 0);
+    await cartaDuda.getByRole('button', { name: 'Mais ações de Duda' }).click();
+    await cartaDuda.getByRole('menuitem', { name: 'Recusar' }).waitFor();
+    await lia.keyboard.press('Escape');
+
+    // Rui (aprovado, com tryout marcado): Efetivar
+    const cartaRui = lia.getByRole('listitem').filter({ hasText: 'Rui' });
+    await cartaRui.getByRole('button', { name: 'Efetivar Rui' }).waitFor();
+    assert.equal(await cartaRui.getByRole('button', { name: /Agendar tryout/ }).count(), 0);
+
+    await cartaDuda.getByRole('button', { name: 'Aprovar Duda' }).click();
+    await cartaDuda.getByRole('button', { name: 'Agendar tryout' }).waitFor();
+    assert.equal(await cartaDuda.getByRole('button', { name: 'Aprovar Duda' }).count(), 0);
+
+    // Duda abre o Início e vê a aprovação sem rolar
+    const duda = await pessoa();
+    await duda.goto(base + '/entrar');
+    await duda.locator('input[name=email]').fill('duda@exemplo.com');
+    await duda.locator('input[name=senha]').fill('senha-segura');
+    await duda.getByRole('button', { name: 'Entrar' }).click();
+    const passo = duda.getByRole('region', { name: 'Próximo passo' });
+    await passo.getByRole('heading', { name: 'Trio de garagem aprovou você' }).waitFor();
+    const caixa = (await passo.boundingBox())!;
+    assert.ok(caixa.y + caixa.height <= duda.viewportSize()!.height, 'o próximo passo cabe na primeira tela');
+    await passo.getByRole('link', { name: 'Abrir conversa' }).click();
+    await duda.getByLabel('Mensagem para Lia').waitFor();
+    assert.deepEqual(erros, []);
+  });
+
+  test('Líder e Integrante: o próximo ensaio e a resposta vêm antes do calendário, na primeira tela', async () => {
+    await lia.goto(base + '/');
+    const passo = lia.getByRole('region', { name: 'Próximo passo' });
+    await passo.waitFor();
+    const caixa = (await passo.boundingBox())!;
+    assert.ok(caixa.y + caixa.height <= lia.viewportSize()!.height, 'o próximo passo cabe na primeira tela');
+    if (desktop) {
+      const calendario = (await lia.getByRole('region', { name: 'Calendário de ensaios' }).boundingBox())!;
+      assert.ok(calendario.y > caixa.y, 'o calendário fica abaixo do próximo passo');
+    } else {
+      // no celular o calendário mensal sai da primeira dobra: fica recolhido atrás de um botão
+      assert.equal(await lia.getByRole('region', { name: 'Calendário de ensaios' }).count(), 0);
+      const botao = lia.getByRole('button', { name: 'Calendário do mês' });
+      assert.equal(await botao.getAttribute('aria-expanded'), 'false');
+      await botao.click();
+      await lia.getByRole('region', { name: 'Calendário de ensaios' }).waitFor();
+    }
+  });
+
+  test('organizar a minha: cadastro, Banda fechada em poucos passos e Link da banda', async () => {
+    const beto = await pessoa();
+    await cadastrar(beto, { email: 'beto@exemplo.com', nome: 'Beto', instrumentos: ['Baixo'], intencao: 'organizar' });
+    await beto.getByRole('heading', { name: 'Sua banda e estilo' }).waitFor();
+    assert.equal(await beto.getByRole('navigation', { name: 'Navegação principal' }).count(), 0);
+    assert.equal(await beto.getByText(/Vagas específicas/).count(), 0, 'sem escolher Vagas');
+
+    await beto.getByLabel('Nome da banda ou título').fill('Garagem do Beto');
+    await beto.locator('.marcador', { hasText: /^Rock$/ }).click();
+    await beto.getByRole('button', { name: 'Criar banda' }).click();
+
+    await beto.getByRole('heading', { name: 'Chame a banda' }).waitFor();
+    assert.match(await beto.getByLabel('Link da banda').inputValue(), /\/entrar-banda\/.+/);
+    await beto.getByRole('button', { name: 'Ir para a banda' }).click();
+    await beto.getByRole('heading', { name: 'Garagem do Beto' }).waitFor();
+
+    // Banda fechada: não aparece no Mural
+    await rui.goto(base + '/mural');
+    await rui.getByText(/anúncio/).first().waitFor();
+    assert.equal(await rui.getByRole('link', { name: /Garagem do Beto/ }).count(), 0);
+    assert.deepEqual(erros, []);
+  });
+
+  test('conta antiga sem intenção: o app pergunta uma vez e respeita "Agora não"', async () => {
+    await contas.cadastrar({
+      email: 'velha@exemplo.com', email2: 'velha@exemplo.com', senha: 'senha-segura', senha2: 'senha-segura',
+      nome: 'Velha Guarda', instrumentos: ['Violão'], maiorIdade: true
+    });
+    const velha = await pessoa();
+    await velha.goto(base + '/entrar');
+    await velha.locator('input[name=email]').fill('velha@exemplo.com');
+    await velha.locator('input[name=senha]').fill('senha-segura');
+    await velha.getByRole('button', { name: 'Entrar' }).click();
+    await velha.getByRole('heading', { name: 'O que você veio fazer?' }).waitFor();
+    await velha.getByRole('button', { name: 'Continuar' }).click();
+    await velha.getByRole('alert').filter({ hasText: /Escolha uma das três/ }).waitFor();
+    await velha.getByRole('button', { name: 'Agora não' }).click();
+    await velha.getByRole('heading', { name: 'Início' }).waitFor();
+    await velha.reload();
+    await velha.getByRole('heading', { name: 'Início' }).waitFor();
     assert.deepEqual(erros, []);
   });
 }

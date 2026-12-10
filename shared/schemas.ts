@@ -5,7 +5,8 @@ import {
   ESTILOS,
   TIPOS_REFERENCIA,
   MOTIVOS_DENUNCIA,
-  DECISOES_CANDIDATURA
+  DECISOES_CANDIDATURA,
+  INTENCOES
 } from './catalogo.js';
 
 const limpar = (s: string) => s.trim().replace(/\r\n/g, '\n');
@@ -111,6 +112,10 @@ export const editarPerfilSchema = z.object({
   descricao: campoTexto('Descrição', { max: 600 }).optional().default(''),
   experiencia: campoTexto('Experiência', { max: 600 }).optional().default(''),
   referencias: referenciasSchema
+});
+
+export const intencaoSchema = z.object({
+  intencao: z.enum(INTENCOES, { errorMap: () => ({ message: 'Escolha o que você veio fazer.' }) })
 });
 
 export const integranteSchema = z.object({

@@ -24,6 +24,7 @@ export const usuarios = pgTable('usuarios', {
   suspensoEm: bigint('suspenso_em', { mode: 'number' }),
   senhaTempHash: text('senha_temp_hash'),
   senhaTempExpira: bigint('senha_temp_expira', { mode: 'number' }),
+  intencao: text('intencao'),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 

@@ -114,13 +114,13 @@ export function AvisosPage() {
                     <Link
                       to={`/perfil/${n.de.id}`}
                       onClick={() => marcarUm(n.id)}
-                      className="btn-tactil flex min-h-10 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.85rem] font-bold text-forte no-underline"
+                      className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.85rem] font-bold text-forte no-underline"
                     >
                       Ver perfil
                     </Link>
                     <Link
                       to={`/conversa/${n.contatoId}`}
-                      className="btn-tactil flex min-h-10 items-center justify-center rounded-xl bg-marca px-3 text-[0.85rem] font-bold text-sobre-marca no-underline"
+                      className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl bg-marca px-3 text-[0.85rem] font-bold text-sobre-marca no-underline"
                     >
                       Conversar
                     </Link>
@@ -199,7 +199,7 @@ export function AvisosPage() {
                         type="button"
                         disabled={presencaMut.isPending}
                         onClick={() => presencaMut.mutate({ ensaioId: ens.id, status: 'confirmado' })}
-                        className="btn-tactil min-h-10 rounded-xl bg-marca px-3 text-[0.84rem] font-bold text-sobre-marca"
+                        className="btn-tactil min-h-[44px] rounded-xl bg-marca px-3 text-[0.84rem] font-bold text-sobre-marca"
                       >
                         Confirmar presença
                       </button>
@@ -207,7 +207,7 @@ export function AvisosPage() {
                         type="button"
                         disabled={presencaMut.isPending}
                         onClick={() => presencaMut.mutate({ ensaioId: ens.id, status: 'recusado' })}
-                        className="btn-tactil min-h-10 rounded-xl border border-borda bg-fundo px-3 text-[0.84rem] font-bold text-erro"
+                        className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.84rem] font-bold text-erro"
                       >
                         Não vou
                       </button>
@@ -217,7 +217,7 @@ export function AvisosPage() {
                       <Link
                         to="/ensaios"
                         onClick={() => marcarUm(n.id)}
-                        className="btn-tactil flex min-h-9 flex-1 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline"
+                        className="btn-tactil flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline"
                       >
                         Ver em Ensaios
                       </Link>
@@ -225,7 +225,7 @@ export function AvisosPage() {
                         <Link
                           to={`/conversa/${n.contatoId}`}
                           onClick={() => marcarUm(n.id)}
-                          className="btn-tactil flex min-h-9 flex-1 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline"
+                          className="btn-tactil flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline"
                         >
                           Abrir conversa
                         </Link>

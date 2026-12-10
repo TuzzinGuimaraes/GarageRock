@@ -49,3 +49,38 @@ test('o perfil do candidato só aparece para o autor do anúncio que recebeu a c
   assert.match(fotoComV.headers.get('cache-control')!, /max-age=86400/);
   assert.equal((await ana.get('/api/perfis/' + rui.id)).status, 404);
 });
+
+test('a intenção começa vazia, é gravada, lida na sessão e no perfil e pode mudar', async () => {
+  const nova = await novaConta(app, { nome: 'Bia' });
+  assert.equal((await nova.get('/api/sessao')).dados.usuario.intencao, null);
+  assert.equal((await nova.get('/api/perfil')).dados.intencao, null);
+
+  const r = await nova.put('/api/perfil/intencao', { intencao: 'organizar' });
+  assert.equal(r.status, 200);
+  assert.equal(r.dados.intencao, 'organizar');
+  assert.equal((await nova.get('/api/sessao')).dados.usuario.intencao, 'organizar');
+  assert.equal((await nova.get('/api/perfil')).dados.intencao, 'organizar');
+
+  assert.equal((await nova.put('/api/perfil/intencao', { intencao: 'achar' })).status, 200);
+  assert.equal((await nova.get('/api/perfil')).dados.intencao, 'achar');
+  // editar o resto do perfil não apaga a intenção
+  await nova.put('/api/perfil', { nome: 'Bia', instrumentos: ['Voz'] });
+  assert.equal((await nova.get('/api/perfil')).dados.intencao, 'achar');
+});
+
+test('intenção fora da lista ou ausente dá 400 e visitante não grava', async () => {
+  const nova = await novaConta(app, { nome: 'Caco' });
+  assert.equal((await nova.put('/api/perfil/intencao', { intencao: 'dominar o mundo' })).status, 400);
+  assert.equal((await nova.put('/api/perfil/intencao', {})).status, 400);
+  assert.equal((await nova.put('/api/perfil/intencao', { intencao: null })).status, 400);
+  assert.equal((await nova.get('/api/perfil')).dados.intencao, null);
+  assert.equal((await app.cliente().put('/api/perfil/intencao', { intencao: 'achar' })).status, 401);
+});
+
+test('o perfil de outra pessoa não expõe a intenção', async () => {
+  await rui.put('/api/perfil/intencao', { intencao: 'achar' });
+  await rui.post(`/api/anuncios/${trio.id}/interesse`, { vagas: [trio.vagasAbertas[0].id] });
+  const p = await lia.get('/api/perfis/' + rui.id);
+  assert.equal(p.status, 200);
+  assert.equal(p.dados.intencao, undefined);
+});

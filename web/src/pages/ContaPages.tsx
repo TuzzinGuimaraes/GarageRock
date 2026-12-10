@@ -12,6 +12,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { ehAppInstalado } from '../lib/formato.ts';
 import { ativarPush, desativarPush, pushAtivoNesteAparelho, suportePush } from '../lib/push.ts';
 import { SeletorTema } from '../components/SeletorTema.tsx';
+import { RodapeAcao } from '../components/RodapeAcao.tsx';
 
 function destinoSeguro(params: URLSearchParams): string {
   const v = params.get('volta') || '/';
@@ -47,6 +48,7 @@ export function EntrarPage() {
       </div>
 
       <form
+        id="form-entrar"
         className="grid gap-3.5"
         onSubmit={async e => {
           e.preventDefault();
@@ -72,7 +74,7 @@ export function EntrarPage() {
             required
             value={email}
             onChange={e => setEmail(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte"
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte"
           />
         </label>
         <label className="grid gap-1.5">
@@ -84,16 +86,13 @@ export function EntrarPage() {
             required
             value={senha}
             onChange={e => setSenha(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte"
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte"
           />
         </label>
 
         {erro && <p role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>}
 
-        <button type="submit" disabled={enviando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
-          Entrar
-        </button>
-        <Link to={`/cadastro${voltaQuery}`} className="btn-tactil flex min-h-11 items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
+        <Link to={`/cadastro${voltaQuery}`} className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl border border-borda bg-superficie px-4 font-bold text-forte no-underline">
           Criar conta
         </Link>
       </form>
@@ -103,7 +102,7 @@ export function EntrarPage() {
           type="button"
           aria-expanded={perdi}
           onClick={() => setPerdi(v => !v)}
-          className="min-h-11 text-center text-[0.88rem] font-semibold text-marca-texto underline"
+          className="min-h-[44px] text-center text-[0.88rem] font-semibold text-marca-texto underline"
         >
           Perdi o acesso
         </button>
@@ -121,6 +120,12 @@ export function EntrarPage() {
           </div>
         )}
       </section>
+
+      <RodapeAcao>
+        <button type="submit" form="form-entrar" disabled={enviando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
+          Entrar
+        </button>
+      </RodapeAcao>
     </div>
   );
 }
@@ -175,12 +180,12 @@ export function NovaSenhaPage() {
         <label className="grid gap-1.5">
           <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Senha nova (mín. 8 caracteres)</span>
           <input type="password" name="senha" autoComplete="new-password" minLength={8} required value={senha} onChange={e => setSenha(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
         <label className="grid gap-1.5">
           <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Confirme a senha nova</span>
           <input type="password" name="senha2" autoComplete="new-password" minLength={8} required value={senha2} onChange={e => setSenha2(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
         {erro && <p ref={erroRef} tabIndex={-1} role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>}
@@ -198,7 +203,7 @@ export function NovaSenhaPage() {
               navigate('/entrar', { replace: true });
             } catch (ex) { avisar(erroDe(ex), true); }
           }}
-          className="btn-tactil min-h-11 rounded-xl border border-borda bg-superficie px-4 font-bold text-forte"
+          className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-superficie px-4 font-bold text-forte"
         >
           Sair
         </button>
@@ -245,6 +250,7 @@ export function CadastroPage() {
       </div>
 
       <form
+        id="form-cadastro"
         noValidate
         className="grid gap-3.5"
         onSubmit={async e => {
@@ -270,7 +276,8 @@ export function CadastroPage() {
             const r = await api.post<{ usuario: UsuarioPublico }>('/api/cadastro', corpo);
             await atualizarSessao(r.usuario);
             avisar('Conta criada! Bem-vindo ao Garage Rock.');
-            navigate(destinoSeguro(params), { replace: true });
+            // Quem veio de um convite volta a ele; as demais pessoas respondem a pergunta de intenção.
+            navigate(params.get('volta') ? destinoSeguro(params) : '/bem-vindo', { replace: true });
           } catch (ex) {
             setErro(erroDe(ex));
             setEnviando(false);
@@ -281,31 +288,31 @@ export function CadastroPage() {
         <label className="grid gap-1.5">
           <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">E-mail</span>
           <input type="email" name="email" autoComplete="email" inputMode="email" required value={email} onChange={e => setEmail(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
         <label className="grid gap-1.5">
           <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Confirme o e-mail</span>
           <input type="email" name="email2" autoComplete="off" inputMode="email" required value={email2} onChange={e => setEmail2(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
         <label className="grid gap-1.5">
           <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Senha (mín. 8 caracteres)</span>
           <input type="password" name="senha" autoComplete="new-password" minLength={8} required value={senha} onChange={e => setSenha(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
         <label className="grid gap-1.5">
           <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Confirme a senha</span>
           <input type="password" name="senha2" autoComplete="new-password" minLength={8} required value={senha2} onChange={e => setSenha2(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
         <label className="grid gap-1.5">
           <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Nome de exibição</span>
           <input type="text" name="nome" autoComplete="nickname" maxLength={40} required value={nome} onChange={e => setNome(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
+            className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
         </label>
 
         <fieldset className="grid gap-2">
@@ -316,7 +323,7 @@ export function CadastroPage() {
               return (
                 <label key={i} className="marcador relative cursor-pointer">
                   <input type="checkbox" checked={marcado} onChange={() => toggleInst(i)} className="sr-only" />
-                  <span className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-[0.86rem] font-semibold ${
+                  <span className={`inline-flex min-h-[44px] items-center rounded-lg border px-3 text-[0.86rem] font-semibold ${
                     marcado ? 'border-marca bg-marca text-sobre-marca' : 'border-borda bg-superficie text-texto'
                   }`}>
                     {marcado ? '✓ ' : ''}{i}
@@ -334,11 +341,14 @@ export function CadastroPage() {
 
         {erro && <p ref={erroRef} tabIndex={-1} role="alert" className="rounded-xl bg-erro-tint px-3.5 py-2.5 text-[0.88rem] font-semibold text-erro">{erro}</p>}
 
-        <button type="submit" disabled={enviando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
+        <Link to={`/entrar${voltaQuery}`} className="flex min-h-[44px] items-center justify-center text-[0.88rem] font-semibold text-marca-texto underline">Já tenho conta</Link>
+      </form>
+
+      <RodapeAcao>
+        <button type="submit" form="form-cadastro" disabled={enviando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
           Criar conta
         </button>
-        <Link to={`/entrar${voltaQuery}`} className="text-center text-[0.88rem] font-semibold text-marca-texto underline">Já tenho conta</Link>
-      </form>
+      </RodapeAcao>
     </div>
   );
 }
@@ -368,7 +378,7 @@ export function ContaPage() {
   return (
     <div className="grid gap-4 pb-6">
       <div className="pt-2">
-        <Link to="/perfil" className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+        <Link to="/perfil" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           <span>Meu perfil</span>
         </Link>
@@ -379,7 +389,7 @@ export function ContaPage() {
 
       <section className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-4">
         <h2 className="text-[0.88rem] font-bold text-forte">Notificações</h2>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-2 text-[0.88rem] text-forte">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-2 text-[0.88rem] text-forte">
           <input
             type="checkbox"
             checked={ativo}
@@ -428,7 +438,7 @@ export function ContaPage() {
                       avisar('Desbloqueado.');
                     } catch (ex) { avisar(erroDe(ex), true); }
                   }}
-                  className="btn-tactil min-h-9 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte"
+                  className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte"
                 >
                   Desbloquear
                 </button>
@@ -444,7 +454,7 @@ export function ContaPage() {
         <section className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-4">
           <h2 className="text-[0.88rem] font-bold text-forte">Aplicativo</h2>
           <p className="text-[0.84rem] text-suave">Adicione o Garage Rock na tela inicial para abrir mais rápido e receber notificações.</p>
-          <Link to="/instalar" className="btn-tactil flex min-h-10 w-full items-center justify-center rounded-xl border border-borda bg-fundo px-4 text-[0.86rem] font-bold text-forte no-underline">
+          <Link to="/instalar" className="btn-tactil flex min-h-[44px] w-full items-center justify-center rounded-xl border border-borda bg-fundo px-4 text-[0.86rem] font-bold text-forte no-underline">
             Instalar no celular
           </Link>
         </section>
@@ -461,7 +471,7 @@ export function ContaPage() {
             navigate('/', { replace: true });
           } catch (ex) { avisar(erroDe(ex), true); }
         }}
-        className="btn-tactil min-h-11 w-full rounded-xl border border-erro/40 bg-erro-tint px-4 font-bold text-erro"
+        className="btn-tactil min-h-[44px] w-full rounded-xl border border-erro/40 bg-erro-tint px-4 font-bold text-erro"
       >
         Sair da conta
       </button>

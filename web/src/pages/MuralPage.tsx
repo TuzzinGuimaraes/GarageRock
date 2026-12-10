@@ -62,6 +62,13 @@ export function MuralPage() {
     <div className="grid gap-3 pt-3.5 pb-14">
       <h1 className="sr-only" tabIndex={-1} data-foco="">Mural</h1>
 
+      {!usuario && (
+        <section aria-label="Sobre o Garage Rock" className="cartaz grid gap-1 rounded-lg p-4">
+          <p className="font-display text-[1.15rem] font-semibold leading-snug text-forte">Ache ou forme uma banda para tocar junto, ao vivo.</p>
+          <p className="text-[0.86rem] text-suave">O Mural abaixo é aberto a todos. Com uma conta você se candidata, conversa com a banda e marca ensaios.</p>
+        </section>
+      )}
+
       {/* Barra superior enxuta: contagem/contexto + botão único Filtros */}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 text-[0.82rem] text-suave">
@@ -100,7 +107,7 @@ export function MuralPage() {
             type="button"
             aria-label={qtdFiltros ? `Filtros (${qtdFiltros} ativos)` : 'Filtros'}
             onClick={() => setFiltrosAberto(true)}
-            className={`btn-tactil inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-[0.82rem] font-semibold ${
+            className={`btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[0.82rem] font-semibold ${
               qtdFiltros
                 ? 'border-marca bg-marca-tint text-marca-texto'
                 : 'border-borda bg-superficie text-texto'
@@ -151,7 +158,7 @@ export function MuralPage() {
             <button
               type="button"
               onClick={() => { setInstrumento(''); setEstilo(''); }}
-              className="btn-tactil mt-1 min-h-11 rounded-lg bg-marca-tint px-4 text-[0.88rem] font-bold text-marca-texto"
+              className="btn-tactil mt-1 min-h-[44px] rounded-lg bg-marca-tint px-4 text-[0.88rem] font-bold text-marca-texto"
             >
               Ver todas as bandas
             </button>
@@ -165,18 +172,20 @@ export function MuralPage() {
         </p>
       )}
 
-      {/* Botão flutuante "+ Nova banda" */}
-      <div className="pointer-events-none fixed bottom-[calc(var(--abas)+14px+env(safe-area-inset-bottom))] left-0 right-0 z-10">
-        <div className="mx-auto flex max-w-[520px] justify-end px-4">
-          <Link
-            to={usuario ? '/publicar' : '/entrar?volta=%2Fpublicar'}
-            className="btn-tactil pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline shadow-lg"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Nova banda</span>
-          </Link>
+      {/* Botão flutuante "+ Nova banda": só com conta (o visitante tem "Criar conta" na navegação). */}
+      {usuario && (
+        <div className="pointer-events-none fixed bottom-[calc(var(--abas)+14px+env(safe-area-inset-bottom))] left-0 right-0 z-10">
+          <div className="mx-auto flex max-w-[520px] justify-end px-4">
+            <Link
+              to="/publicar"
+              className="btn-tactil pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline shadow-lg"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Nova banda</span>
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Folha única de Filtros (Instrumento + Estilo) */}
       {filtrosAberto && (
@@ -193,7 +202,7 @@ export function MuralPage() {
                       type="button"
                       aria-pressed={ativo}
                       onClick={() => setInstrumento(inst)}
-                      className={`btn-tactil min-h-9 rounded-lg border px-3 text-[0.85rem] font-semibold ${
+                      className={`btn-tactil min-h-[44px] rounded-lg border px-3 text-[0.85rem] font-semibold ${
                         ativo
                           ? 'border-marca bg-marca text-sobre-marca'
                           : 'border-borda bg-alta text-forte'
@@ -217,7 +226,7 @@ export function MuralPage() {
                       type="button"
                       aria-pressed={ativo}
                       onClick={() => setEstilo(est)}
-                      className={`btn-tactil min-h-9 rounded-lg border px-3 text-[0.85rem] font-semibold ${
+                      className={`btn-tactil min-h-[44px] rounded-lg border px-3 text-[0.85rem] font-semibold ${
                         ativo
                           ? 'border-marca bg-marca text-sobre-marca'
                           : 'border-borda bg-alta text-forte'
@@ -234,14 +243,14 @@ export function MuralPage() {
               <button
                 type="button"
                 onClick={() => { setInstrumento(''); setEstilo(''); setFiltrosAberto(false); }}
-                className="btn-tactil min-h-11 rounded-xl border border-borda bg-transparent font-semibold text-forte"
+                className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-transparent font-semibold text-forte"
               >
                 Limpar
               </button>
               <button
                 type="button"
                 onClick={() => setFiltrosAberto(false)}
-                className="btn-tactil min-h-11 rounded-xl bg-marca font-bold text-sobre-marca"
+                className="btn-tactil min-h-[44px] rounded-xl bg-marca font-bold text-sobre-marca"
               >
                 Ver resultados
               </button>

@@ -62,7 +62,7 @@ export function EntrarBandaPage() {
           <p className="text-[0.9rem] text-texto">Você já faz parte desta banda.</p>
           <Link
             to={`/meus-anuncios/${d.anuncio.id}`}
-            className="btn-tactil flex min-h-11 items-center justify-center rounded-xl bg-marca px-4 text-[0.9rem] font-bold text-sobre-marca no-underline"
+            className="btn-tactil flex min-h-[44px] items-center justify-center rounded-xl bg-marca px-4 text-[0.9rem] font-bold text-sobre-marca no-underline"
           >
             Abrir banda
           </Link>
@@ -81,7 +81,7 @@ export function EntrarBandaPage() {
               required
               value={instrumento}
               onChange={e => setInstrumento(e.target.value)}
-              className="min-h-11 rounded-xl border border-borda bg-fundo px-3 text-[0.92rem] text-forte"
+              className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.92rem] text-forte"
             >
               <option value="">Escolha seu instrumento</option>
               {INSTRUMENTOS.map(i => <option key={i} value={i}>{i}</option>)}
@@ -93,7 +93,7 @@ export function EntrarBandaPage() {
           <button
             type="submit"
             disabled={!instrumento || entrarMut.isPending}
-            className="btn-tactil min-h-11 rounded-xl bg-marca px-4 text-[0.92rem] font-bold text-sobre-marca disabled:opacity-50"
+            className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 text-[0.92rem] font-bold text-sobre-marca disabled:opacity-50"
           >
             {entrarMut.isPending ? 'Entrando...' : `Entrar em ${d.anuncio.titulo}`}
           </button>

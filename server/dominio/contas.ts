@@ -5,6 +5,7 @@ import { and, eq, gt, isNotNull, lt, sql } from 'drizzle-orm';
 import { usuarios, sessoes, tentativas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import { recusar, proibido, naoEncontrado, ErroHttp, validar } from '../erros.js';
+import { INTENCOES } from '../../shared/catalogo.js';
 import { cadastroSchema, entrarSchema, novaSenhaSchema } from '../../shared/schemas.js';
 import type { UsuarioPublico } from '../../shared/tipos.js';
 
@@ -24,6 +25,7 @@ export interface UsuarioSessao {
   nome: string;
   instrumentos: string;
   papel: string;
+  intencao: string | null;
   suspensoEm: number | null;
   temFoto: boolean;
   fotoAtualizadaEm: number;
@@ -54,6 +56,7 @@ export function usuarioPublico(u: UsuarioSessao): UsuarioPublico {
     id: u.id,
     nome: u.nome,
     papel: u.papel === 'admin' ? 'admin' : 'usuario',
+    intencao: INTENCOES.find(i => i === u.intencao) ?? null,
     instrumentos: JSON.parse(u.instrumentos),
     temFoto: Boolean(u.temFoto),
     fotoVersao: u.fotoAtualizadaEm || 0
@@ -68,6 +71,7 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
     nome: usuarios.nome,
     instrumentos: usuarios.instrumentos,
     papel: usuarios.papel,
+    intencao: usuarios.intencao,
     suspensoEm: usuarios.suspensoEm,
     temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
     fotoAtualizadaEm: usuarios.fotoAtualizadaEm

@@ -1,6 +1,6 @@
 // Tipos de resposta da API compartilhados entre servidor e cliente React.
-import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, SituacaoAnuncio, TipoReferencia } from './catalogo.js';
-export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, SituacaoAnuncio, TipoReferencia };
+import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, SituacaoAnuncio, TipoReferencia } from './catalogo.js';
+export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, SituacaoAnuncio, TipoReferencia };
 
 export interface Referencia {
   tipo: TipoReferencia;
@@ -18,6 +18,8 @@ export interface UsuarioCurto {
 
 export interface UsuarioPublico extends UsuarioCurto {
   papel: 'usuario' | 'admin';
+  /** Vazia em contas antigas: o app pergunta uma vez. */
+  intencao: Intencao | null;
 }
 
 export interface RespostaSessao {
@@ -35,6 +37,7 @@ export interface PerfilPublico extends UsuarioCurto {
 
 export interface PerfilMeu extends PerfilPublico {
   email: string;
+  intencao: Intencao | null;
 }
 
 export interface VagaAberta {
@@ -131,6 +134,8 @@ export interface CandidatoResumo {
   decisao: DecisaoCandidatura;
   estadoCandidatura: EstadoCandidatura;
   encerrado: boolean;
+  /** Há um Ensaio de Tryout marcado e não cancelado para este Candidato. */
+  comTryout: boolean;
 }
 
 export type EventoConversa =

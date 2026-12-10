@@ -43,7 +43,7 @@ export function CalendarioMensal({ ensaios, diaSelecionado, aoEscolherDia, agora
           type="button"
           aria-label="Mês anterior"
           onClick={() => mudarMes(-1)}
-          className="btn-tactil grid h-8 w-8 place-items-center rounded-lg border border-borda bg-fundo text-forte"
+          className="btn-tactil grid h-[44px] w-[44px] place-items-center rounded-lg border border-borda bg-fundo text-forte"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -54,7 +54,7 @@ export function CalendarioMensal({ ensaios, diaSelecionado, aoEscolherDia, agora
           type="button"
           aria-label="Próximo mês"
           onClick={() => mudarMes(1)}
-          className="btn-tactil grid h-8 w-8 place-items-center rounded-lg border border-borda bg-fundo text-forte"
+          className="btn-tactil grid h-[44px] w-[44px] place-items-center rounded-lg border border-borda bg-fundo text-forte"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -80,7 +80,7 @@ export function CalendarioMensal({ ensaios, diaSelecionado, aoEscolherDia, agora
               onClick={() => aoEscolherDia(k)}
               aria-pressed={sel}
               aria-label={`Dia ${dia}${evs.length ? `, ${evs.length} ensaio${evs.length > 1 ? 's' : ''}` : ''}`}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border text-[0.8rem] font-semibold transition-colors ${grande ? 'h-14' : 'h-9'} ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border text-[0.8rem] font-semibold transition-colors ${grande ? 'h-14' : 'h-[44px]'} ${
                 sel
                   ? 'border-marca bg-marca text-sobre-marca'
                   : ehHoje

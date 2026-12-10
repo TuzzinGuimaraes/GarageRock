@@ -202,6 +202,7 @@ export function criarApp({
     await perfis.editar(s, c.get('corpo'));
     return c.json(await perfis.meu(s));
   });
+  app.put('/api/perfil/intencao', async c => c.json(await perfis.definirIntencao(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/foto', async c => {
     await perfis.definirFoto(exigirSessao(c), c.get('corpo').foto);
     return c.json({ ok: true });

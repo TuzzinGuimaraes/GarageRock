@@ -82,7 +82,7 @@ export function MeusAnunciosPage() {
         <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Bandas</h1>
         <Link
           to="/publicar"
-          className="btn-tactil inline-flex min-h-9 items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca no-underline"
+          className="btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca no-underline"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Nova banda</span>
@@ -134,7 +134,7 @@ export function MeusAnunciosPage() {
         <EstadoVazio titulo="Você ainda não publicou nenhuma banda" texto="Crie um anúncio em 3 passos simples para encontrar músicos.">
           <Link
             to="/publicar"
-            className="btn-tactil mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline"
+            className="btn-tactil mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Criar meu primeiro anúncio</span>
@@ -154,7 +154,7 @@ export function MeusAnunciosPage() {
                     {v.estado === 'aceito' ? 'Aguardando confirmação de quem publicou' : 'Vínculo confirmado'}
                   </p>
                 </div>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-1.5 text-[0.88rem]">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-1.5 text-[0.88rem]">
                   <input
                     type="checkbox"
                     checked={v.aparecer}
@@ -166,7 +166,7 @@ export function MeusAnunciosPage() {
                 <button
                   type="button"
                   onClick={() => setRetirarAlvo(v)}
-                  className="btn-tactil min-h-10 rounded-xl border border-erro/40 bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
+                  className="btn-tactil min-h-[44px] rounded-xl border border-erro/40 bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
                 >
                   Retirar meu vínculo
                 </button>

@@ -186,7 +186,7 @@ export function EnsaiosPage() {
               <button
                 type="button"
                 onClick={() => presencaMut.mutate({ id: e.id, status: 'confirmado' })}
-                className={`btn-tactil min-h-9 rounded-xl border px-3 text-[0.8rem] font-bold ${
+                className={`btn-tactil min-h-[44px] rounded-xl border px-3 text-[0.8rem] font-bold ${
                   e.meuStatus === 'confirmado' ? 'border-ok bg-ok-tint text-ok' : 'border-borda bg-fundo text-forte'
                 }`}
               >
@@ -195,7 +195,7 @@ export function EnsaiosPage() {
               <button
                 type="button"
                 onClick={() => presencaMut.mutate({ id: e.id, status: 'recusado' })}
-                className={`btn-tactil min-h-9 rounded-xl border px-3 text-[0.8rem] font-bold ${
+                className={`btn-tactil min-h-[44px] rounded-xl border px-3 text-[0.8rem] font-bold ${
                   e.meuStatus === 'recusado' ? 'border-erro bg-erro-tint text-erro' : 'border-borda bg-fundo text-suave'
                 }`}
               >
@@ -205,7 +205,7 @@ export function EnsaiosPage() {
                 <button
                   type="button"
                   onClick={() => setCancelarAlvo(e)}
-                  className="btn-tactil ml-auto min-h-9 rounded-xl border border-borda px-3 text-[0.8rem] font-bold text-erro"
+                  className="btn-tactil ml-auto min-h-[44px] rounded-xl border border-borda px-3 text-[0.8rem] font-bold text-erro"
                 >
                   Cancelar
                 </button>
@@ -246,12 +246,12 @@ export function EnsaiosPage() {
                   value={textoNota[e.id] || ''}
                   onChange={ev => setTextoNota(prev => ({ ...prev, [e.id]: ev.target.value }))}
                   placeholder="+ Adicionar feedback prático deste ensaio..."
-                  className="min-h-9 flex-1 rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] text-forte"
+                  className="min-h-[44px] flex-1 rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] text-forte"
                 />
                 <button
                   type="submit"
                   disabled={notaPosMut.isPending || !(textoNota[e.id] || '').trim()}
-                  className="btn-tactil min-h-9 rounded-xl border border-borda bg-alta px-3 text-[0.78rem] font-bold text-forte disabled:opacity-50"
+                  className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-alta px-3 text-[0.78rem] font-bold text-forte disabled:opacity-50"
                 >
                   Salvar
                 </button>
@@ -274,7 +274,7 @@ export function EnsaiosPage() {
           <button
             type="button"
             onClick={() => setAbrirNovo(true)}
-            className="btn-tactil inline-flex min-h-9 items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca"
+            className="btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-marca px-3.5 text-[0.84rem] font-bold text-sobre-marca"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Novo</span>
@@ -286,7 +286,7 @@ export function EnsaiosPage() {
         <button
           type="button"
           onClick={() => setParams({})}
-          className={`min-h-9 rounded-lg text-[0.82rem] font-bold transition-colors ${
+          className={`min-h-[44px] rounded-lg text-[0.82rem] font-bold transition-colors ${
             aba === 'proximos' ? 'bg-superficie text-forte shadow-xs' : 'text-suave'
           }`}
         >
@@ -295,7 +295,7 @@ export function EnsaiosPage() {
         <button
           type="button"
           onClick={() => setParams({ aba: 'historico' })}
-          className={`min-h-9 rounded-lg text-[0.82rem] font-bold transition-colors ${
+          className={`min-h-[44px] rounded-lg text-[0.82rem] font-bold transition-colors ${
             aba === 'historico' ? 'bg-superficie text-forte shadow-xs' : 'text-suave'
           }`}
         >
@@ -345,7 +345,7 @@ export function EnsaiosPage() {
             <button
               type="button"
               onClick={voltarParaLista}
-              className="btn-tactil inline-flex min-h-10 items-center gap-1 justify-self-start text-[0.9rem] font-semibold text-forte"
+              className="btn-tactil inline-flex min-h-[44px] items-center gap-1 justify-self-start text-[0.9rem] font-semibold text-forte"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               <span>Ensaios</span>
@@ -368,7 +368,7 @@ export function EnsaiosPage() {
             <button
               type="button"
               onClick={() => setAbrirNovo(true)}
-              className="btn-tactil mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca"
+              className="btn-tactil mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca"
             >
               <Plus className="h-4 w-4" />
               <span>Agendar ensaio</span>
