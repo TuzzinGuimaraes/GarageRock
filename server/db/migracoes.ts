@@ -223,5 +223,54 @@ export const MIGRACOES: string[] = [
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS nivel TEXT CHECK (nivel IN ('Iniciante', 'Intermediário', 'Experiente'));
   ALTER TABLE anuncios ADD COLUMN IF NOT EXISTS regiao TEXT;
   ALTER TABLE vagas ADD COLUMN IF NOT EXISTS nivel TEXT NOT NULL DEFAULT 'Qualquer nível' CHECK (nivel IN ('Qualquer nível', 'Iniciante', 'Intermediário', 'Experiente'));
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS estou_disponivel (
+    id BIGSERIAL PRIMARY KEY,
+    usuario_id BIGINT NOT NULL UNIQUE REFERENCES usuarios(id) ON DELETE CASCADE,
+    instrumentos TEXT NOT NULL,
+    nivel TEXT NOT NULL CHECK (nivel IN ('Iniciante', 'Intermediário', 'Experiente')),
+    regiao TEXT NOT NULL,
+    frase TEXT NOT NULL DEFAULT '',
+    pausado SMALLINT NOT NULL DEFAULT 0,
+    confirmado_em BIGINT NOT NULL,
+    criado_em BIGINT NOT NULL
+  );
+  ALTER TABLE contatos ADD COLUMN IF NOT EXISTS origem TEXT NOT NULL DEFAULT 'candidatura' CHECK (origem IN ('candidatura', 'convite'));
+  `,
+  `
+  ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS alerta_vagas SMALLINT NOT NULL DEFAULT 0;
+  ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ultimo_push_vagas_em BIGINT;
+  CREATE INDEX IF NOT EXISTS usuarios_alerta_vagas ON usuarios(regiao) WHERE alerta_vagas = 1;
+  ALTER TABLE avisos ADD COLUMN IF NOT EXISTS vaga_id BIGINT REFERENCES vagas(id) ON DELETE CASCADE;
+  ALTER TABLE avisos DROP CONSTRAINT IF EXISTS avisos_tipo_check;
+  ALTER TABLE avisos ADD CONSTRAINT avisos_tipo_check CHECK (tipo IN ('interesse', 'mensagem', 'decisao', 'convite', 'ensaio', 'vaga'));
+  `,
+  `
+  ALTER TABLE avisos ADD COLUMN IF NOT EXISTS evento TEXT;
+  ALTER TABLE avisos ADD COLUMN IF NOT EXISTS dados TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE avisos ALTER COLUMN resumo SET DEFAULT '';
+  ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS lembrete_enviado_em BIGINT;
+  CREATE INDEX IF NOT EXISTS ensaios_sem_lembrete ON ensaios(data_inicio) WHERE lembrete_enviado_em IS NULL AND cancelado_em IS NULL;
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS ensaio_series (
+    id BIGSERIAL PRIMARY KEY,
+    anuncio_id BIGINT NOT NULL REFERENCES anuncios(id) ON DELETE CASCADE,
+    criador_id BIGINT NOT NULL REFERENCES usuarios(id),
+    titulo TEXT NOT NULL,
+    inicio BIGINT NOT NULL,
+    duracao_min INTEGER NOT NULL DEFAULT 120,
+    local_texto TEXT NOT NULL DEFAULT '',
+    observacoes TEXT NOT NULL DEFAULT '',
+    ativa SMALLINT NOT NULL DEFAULT 1,
+    criado_em BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ensaio_series_ativas ON ensaio_series(anuncio_id) WHERE ativa = 1;
+  ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS serie_id BIGINT REFERENCES ensaio_series(id) ON DELETE SET NULL;
+  ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS serie_ordem INTEGER;
+  CREATE UNIQUE INDEX IF NOT EXISTS ensaios_serie_ordem ON ensaios(serie_id, serie_ordem) WHERE serie_id IS NOT NULL;
+  ALTER TABLE ensaio_notas ADD COLUMN IF NOT EXISTS trazida_de BIGINT REFERENCES ensaio_notas(id) ON DELETE SET NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS ensaio_notas_trazida ON ensaio_notas(ensaio_id, trazida_de) WHERE trazida_de IS NOT NULL;
   `
 ];

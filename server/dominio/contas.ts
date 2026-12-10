@@ -28,6 +28,7 @@ export interface UsuarioSessao {
   intencao: string | null;
   regiao: string | null;
   nivel: string | null;
+  alertaVagas: number;
   suspensoEm: number | null;
   temFoto: boolean;
   fotoAtualizadaEm: number;
@@ -61,6 +62,7 @@ export function usuarioPublico(u: UsuarioSessao): UsuarioPublico {
     intencao: INTENCOES.find(i => i === u.intencao) ?? null,
     regiao: REGIOES.find(r => r === u.regiao) ?? null,
     nivel: NIVEIS.find(n => n === u.nivel) ?? null,
+    alertaVagas: Boolean(u.alertaVagas),
     instrumentos: JSON.parse(u.instrumentos),
     temFoto: Boolean(u.temFoto),
     fotoVersao: u.fotoAtualizadaEm || 0
@@ -78,6 +80,7 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
     intencao: usuarios.intencao,
     regiao: usuarios.regiao,
     nivel: usuarios.nivel,
+    alertaVagas: usuarios.alertaVagas,
     suspensoEm: usuarios.suspensoEm,
     temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
     fotoAtualizadaEm: usuarios.fotoAtualizadaEm

@@ -1,11 +1,12 @@
 // Anúncios de banda/projeto (1+ integrante), vagas, formação/convites e mural público.
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
-import { anuncios, avisos, bloqueios, contatos, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
+import { anuncios, bloqueios, contatos, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
-import type { CargaPush } from '../push.js';
+import type { ServicoAlertaDeVagas } from './alerta-de-vagas.js';
+import type { ServicoAvisos } from './avisos.js';
 import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.js';
 import { adicionarVagaSchema, editarAnuncioSchema, entrarBandaSchema, regiaoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
 import { CIDADE_PILOTO, REGIOES } from '../../shared/catalogo.js';
@@ -35,12 +36,14 @@ export function criarAnuncios({
   db,
   agora,
   banda: servicoBanda,
-  notificar = () => {}
+  alerta,
+  avisos: servicoAvisos
 }: {
   db: Banco;
   agora: () => number;
   banda: ServicoBanda;
-  notificar?: (usuarioId: number, carga: CargaPush) => void;
+  alerta: ServicoAlertaDeVagas;
+  avisos: ServicoAvisos;
 }) {
   const porId = async (id: number) => (await db.orm.select().from(anuncios).where(eq(anuncios.id, id)).limit(1))[0];
   const vagasDe = (id: number) => db.orm.select().from(vagas).where(eq(vagas.anuncioId, id)).orderBy(asc(vagas.ordem), asc(vagas.id));
@@ -81,6 +84,27 @@ export function criarAnuncios({
 
   const situacao = async (a: LinhaAnuncio, listaVagas?: LinhaVaga[]) =>
     situacaoCom(a, listaVagas ?? await vagasDe(a.id), await autorDe(a.autorId));
+
+  /** Vagas abertas de um Anúncio que está no Mural agora. */
+  async function vagasNoMural(id: number): Promise<LinhaVaga[]> {
+    const a = await porId(id);
+    const lista = await vagasDe(id);
+    return (await situacao(a, lista)).visivel ? lista.filter(v => v.aberta) : [];
+  }
+
+  /**
+   * Faz a mudança e, na mesma transação, avisa as Vagas que entraram no Mural com ela: Vaga nova ou reaberta, e as
+   * Vagas abertas de um Anúncio que volta ao Mural depois de pausa ou expiração (alerta de vaga, ticket 13).
+   */
+  function comAlerta<T>(id: number, mudar: () => Promise<T>): Promise<T> {
+    return db.transacao(async () => {
+      const antes = new Set((await vagasNoMural(id)).map(v => v.id));
+      const resultado = await mudar();
+      const novas = (await vagasNoMural(id)).filter(v => !antes.has(v.id));
+      if (novas.length) await alerta.vagasAbertas(await porId(id), novas);
+      return resultado;
+    });
+  }
 
   async function carregar(id: unknown): Promise<LinhaAnuncio> {
     const a = await porId(validarId(id, 'Anúncio'));
@@ -124,8 +148,17 @@ export function criarAnuncios({
     return linhas.some(a => situacaoCom(a, vagasPor.get(a.id) || [], autorPor.get(a.autorId)).visivel);
   }
 
+  /** Banda de um Link da banda válido; link trocado, Banda removida ou Líder suspenso dão a mesma resposta. */
+  async function bandaDoLink(token: unknown) {
+    const hash = sha256(String(token ?? ''));
+    const [a] = await db.orm.select().from(anuncios).where(eq(anuncios.conviteBandaHash, hash)).limit(1);
+    const autor = a && !a.removidoEm ? await autorDe(a.autorId) : undefined;
+    if (!a || !autor || autor.suspensoEm) throw naoEncontrado('Link da banda inválido ou desativado.');
+    return { a, autor };
+  }
+
   return {
-    situacao, carregar, vagasDe,
+    situacao, carregar, vagasDe, bandaDoLink,
 
     async publicar(ctx: ContextoSessao, entrada: unknown) {
       const d = validar(publicarAnuncioSchema, entrada);
@@ -158,6 +191,8 @@ export function criarAnuncios({
         if (d.formacao.length) {
           await tx.insert(integrantes).values(d.formacao.map((f, ordem) => ({ anuncioId: id, instrumento: f.instrumento, nome: f.nome, ordem })));
         }
+        const abertas = await vagasNoMural(id);
+        if (abertas.length) await alerta.vagasAbertas(await porId(id), abertas);
         return { id };
       });
     },
@@ -165,7 +200,8 @@ export function criarAnuncios({
     async editar(ctx: ContextoSessao, id: unknown, entrada: unknown) {
       const a = await doAutor(ctx, id);
       const d = validar(editarAnuncioSchema, entrada);
-      await db.orm.update(anuncios).set({
+      // Editar confirma o Anúncio: o expirado volta ao Mural.
+      await comAlerta(a.id, () => db.orm.update(anuncios).set({
         titulo: d.titulo,
         estilos: JSON.stringify(d.estilos),
         descricao: d.descricao,
@@ -175,7 +211,7 @@ export function criarAnuncios({
         referencias: JSON.stringify(d.referencias),
         ...(d.regiao !== undefined ? { regiao: d.regiao } : {}),
         atualizadoEm: agora()
-      }).where(eq(anuncios.id, a.id));
+      }).where(eq(anuncios.id, a.id)));
     },
 
     async buscar(filtros: { instrumento?: string | null; estilo?: string | null; regiao?: string | null; regiaoDeQuemVe?: string | null } = {}): Promise<AnuncioResumo[]> {
@@ -306,11 +342,11 @@ export function criarAnuncios({
       const a = await doAutor(ctx, id);
       exigir(!a.formacaoAberta, 'Este anúncio usa formação em aberto e não tem vagas específicas.');
       const nova = validar(adicionarVagaSchema, entrada);
-      await db.transacao(async tx => {
+      await comAlerta(a.id, async () => {
         const n = (await vagasDe(a.id)).length;
         exigir(n < 10, 'No máximo 10 vagas.');
-        await tx.insert(vagas).values({ anuncioId: a.id, instrumento: nova.instrumento, nivel: nova.nivel, ordem: n });
-        await tx.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
+        await db.orm.insert(vagas).values({ anuncioId: a.id, instrumento: nova.instrumento, nivel: nova.nivel, ordem: n });
+        await db.orm.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
       });
     },
 
@@ -321,26 +357,26 @@ export function criarAnuncios({
       const [vaga] = await db.orm.select().from(vagas).where(and(eq(vagas.id, vid), eq(vagas.anuncioId, a.id))).limit(1);
       if (!vaga) throw naoEncontrado('Vaga não encontrada.');
       const t = agora();
-      await db.transacao(async tx => {
-        await tx.update(vagas).set({ aberta: aberta ? 1 : 0 }).where(eq(vagas.id, vaga.id));
+      await comAlerta(a.id, async () => {
+        await db.orm.update(vagas).set({ aberta: aberta ? 1 : 0 }).where(eq(vagas.id, vaga.id));
         if (!aberta) {
-          await tx.update(interesses)
+          await db.orm.update(interesses)
             .set({ ativo: 0, encerradoEm: t, motivoFim: 'vaga-fechada' })
             .where(and(eq(interesses.vagaId, vaga.id), eq(interesses.ativo, 1)));
         }
-        await tx.update(anuncios).set({ atualizadoEm: t }).where(eq(anuncios.id, a.id));
+        await db.orm.update(anuncios).set({ atualizadoEm: t }).where(eq(anuncios.id, a.id));
       });
     },
 
     async pausar(ctx: ContextoSessao, id: unknown, pausado: unknown) {
       const a = await doAutor(ctx, id);
       exigir(typeof pausado === 'boolean', 'Indique se o anúncio fica pausado.');
-      await db.orm.update(anuncios).set({ pausado: pausado ? 1 : 0 }).where(eq(anuncios.id, a.id));
+      await comAlerta(a.id, () => db.orm.update(anuncios).set({ pausado: pausado ? 1 : 0 }).where(eq(anuncios.id, a.id)));
     },
 
     async confirmar(ctx: ContextoSessao, id: unknown) {
       const a = await doAutor(ctx, id);
-      await db.orm.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id));
+      await comAlerta(a.id, () => db.orm.update(anuncios).set({ atualizadoEm: agora() }).where(eq(anuncios.id, a.id)));
     },
 
     async adicionarIntegrante(ctx: ContextoSessao, id: unknown, dados: unknown) {
@@ -406,20 +442,9 @@ export function criarAnuncios({
           .where(and(eq(integrantes.id, i.id), eq(integrantes.conviteHash, hash)))
           .returning({ id: integrantes.id });
         if (atualizados.length !== 1) throw naoEncontrado('Convite inválido ou já usado.');
-        await tx.insert(avisos).values({
-          usuarioId: a.autorId,
-          tipo: 'convite',
-          contatoId: null,
-          anuncioId: a.id,
-          deId: ctx.usuario.id,
-          resumo: `aceitou o convite como ${i.instrumento}`,
-          criadoEm: agora()
-        });
-        db.depois(() => notificar(a.autorId, {
-          titulo: 'Convite de formação aceito',
-          corpo: `${ctx.usuario.nome} aceitou aparecer como ${i.instrumento} em ${a.titulo}. Confirme o vínculo.`,
-          url: `/meus-anuncios/${a.id}`
-        }));
+        await servicoAvisos.emitir([{
+          evento: 'convite-de-formacao-aceito', para: a.autorId, de: ctx.usuario.id, anuncioId: a.id, instrumento: i.instrumento
+        }]);
         return { anuncioId: a.id };
       });
     },
@@ -483,30 +508,23 @@ export function criarAnuncios({
       return token;
     },
 
-    async verConviteBanda(ctx: ContextoSessao, token: unknown): Promise<ConviteBandaDetalhe> {
-      const hash = sha256(String(token ?? ''));
-      const [a] = await db.orm.select().from(anuncios).where(eq(anuncios.conviteBandaHash, hash)).limit(1);
-      if (!a || a.removidoEm) throw naoEncontrado('Link de convite da banda inválido ou desativado.');
-      const autor = await autorDe(a.autorId);
-      if (autor?.suspensoEm) throw naoEncontrado('Link de convite da banda inválido.');
-      if (await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível entrar nesta banda.');
-      const [existente] = await db.orm.select({ id: integrantes.id }).from(integrantes)
-        .where(and(eq(integrantes.anuncioId, a.id), eq(integrantes.usuarioId, ctx.usuario.id))).limit(1);
+    async verConviteBanda(ctx: ContextoSessao | null, token: unknown): Promise<ConviteBandaDetalhe> {
+      const { a, autor } = await bandaDoLink(token);
+      if (ctx && await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível entrar nesta banda.');
+      const lista = await integrantesDe(a.id);
+      const eu = ctx?.usuario.id;
       return {
-        anuncio: { id: a.id, titulo: a.titulo, estilos: json<string[]>(a.estilos) },
+        anuncio: { id: a.id, titulo: a.titulo, estilos: json<string[]>(a.estilos), regiao: REGIOES.find(r => r === a.regiao) ?? null },
         autor: autor.nome,
-        souAutor: ctx.usuario.id === a.autorId,
-        jaIntegrante: Boolean(existente) || ctx.usuario.id === a.autorId
+        formacao: lista.map(i => ({ instrumento: i.instrumento, nome: i.nome })),
+        souAutor: eu === a.autorId,
+        jaIntegrante: eu !== undefined && (eu === a.autorId || lista.some(i => i.usuarioId === eu))
       };
     },
 
     async entrarComConviteBanda(ctx: ContextoSessao, token: unknown, entrada: unknown) {
       const d = validar(entrarBandaSchema, entrada);
-      const hash = sha256(String(token ?? ''));
-      const [a] = await db.orm.select().from(anuncios).where(eq(anuncios.conviteBandaHash, hash)).limit(1);
-      if (!a || a.removidoEm) throw naoEncontrado('Link de convite da banda inválido ou desativado.');
-      const autor = await autorDe(a.autorId);
-      if (autor?.suspensoEm) throw naoEncontrado('Link de convite da banda inválido.');
+      const { a } = await bandaDoLink(token);
       if (a.autorId === ctx.usuario.id) throw recusar('Você já é líder desta banda.');
       if (await temBloqueio(ctx.usuario.id, a.autorId)) throw proibido('Não é possível entrar nesta banda.');
 
@@ -526,20 +544,9 @@ export function criarAnuncios({
           aparecer: 1,
           ordem: atuais.length
         });
-        await tx.insert(avisos).values({
-          usuarioId: a.autorId,
-          tipo: 'convite',
-          contatoId: null,
-          anuncioId: a.id,
-          deId: ctx.usuario.id,
-          resumo: `entrou na banda como ${d.instrumento}`,
-          criadoEm: agora()
-        });
-        db.depois(() => notificar(a.autorId, {
-          titulo: `Novo integrante em ${a.titulo}`,
-          corpo: `${ctx.usuario.nome} entrou na banda como ${d.instrumento}.`,
-          url: `/meus-anuncios/${a.id}`
-        }));
+        await servicoAvisos.emitir([{
+          evento: 'entrou-pelo-link-da-banda', para: a.autorId, de: ctx.usuario.id, anuncioId: a.id, instrumento: d.instrumento
+        }]);
         return { anuncioId: a.id };
       });
     },
@@ -579,20 +586,9 @@ export function criarAnuncios({
           aparecer: 1,
           ordem: atuais.length
         });
-        await tx.insert(avisos).values({
-          usuarioId: cand.id,
-          tipo: 'convite',
-          contatoId: c.id,
-          anuncioId: a.id,
-          deId: ctx.usuario.id,
-          resumo: `adicionou você como integrante (${instrumento})`,
-          criadoEm: agora()
-        });
-        db.depois(() => notificar(cand.id, {
-          titulo: `Você entrou em ${a.titulo}!`,
-          corpo: `${ctx.usuario.nome} adicionou você como integrante (${instrumento}). Agora você vê a agenda e os ensaios da banda.`,
-          url: `/meus-anuncios/${a.id}`
-        }));
+        await servicoAvisos.emitir([{
+          evento: 'efetivado', para: cand.id, de: ctx.usuario.id, anuncioId: a.id, contatoId: c.id, instrumento
+        }]);
       });
     },
 

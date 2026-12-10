@@ -20,12 +20,14 @@
     "admin": "tsx server/cli.ts",
     "metricas": "tsx server/metricas.ts",
     "icones": "node scripts/gerar-icones.js",
+    "previa-padrao": "tsx scripts/gerar-previa-padrao.ts",
     "apk": "bash scripts/build-apk.sh",
     "migrar": "tsx scripts/migrar.ts",
     "test:unidade": "TZ=UTC vitest run --dir test/unidade"
   },
   "dependencies": {
     "@hono/node-server": "^1.14.0",
+    "@resvg/resvg-js": "^2.6.2",
     "@vercel/functions": "^3.12.2",
     "drizzle-orm": "^0.41.0",
     "hono": "^4.7.0",

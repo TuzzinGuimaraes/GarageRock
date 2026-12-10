@@ -12,8 +12,11 @@ import { intencaoAdiada } from '../lib/intencao.ts';
 import { escolherProximoPasso, proximoEnsaioDe, type Passo } from '../lib/proximoPasso.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { CalendarioMensal } from '../components/CalendarioMensal.tsx';
+import { CartaoEstouDisponivel, useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 import { EstadoErro } from '../components/Estados.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
+import { PendenciasDaPauta } from '../components/PendenciasDaPauta.tsx';
+import { SeloSerie } from '../components/SeloSerie.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 import { chaveDoDia, formatarDataHora, formatarDiaDaSemana, formatarDuracao, formatarHora } from '@shared/tempo';
 import { MuralPage } from './MuralPage.tsx';
@@ -82,6 +85,10 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
   const proximoEnsaio = useMemo(() => proximoEnsaioDe(lista, agoraMs), [lista, agoraMs]);
 
   const dadosConversas = conversasQuery.data;
+  const ofertaQuery = useEstouDisponivel();
+  // "Achar banda" sem Banda: o cartão convida a dizer que está disponível; quem já publicou gere a oferta aqui.
+  const mostrarDisponivel = !bandasQuery.isLoading && !ofertaQuery.isLoading
+    && (Boolean(ofertaQuery.data) || (intencao === 'achar' && bandas.length === 0));
   const passos = useMemo(() => escolherProximoPasso({
     ensaios: lista,
     conversas: dadosConversas || [],
@@ -176,6 +183,7 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
         aoAgendar={() => setAbrirAgendar(true)}
       />
       <OutrosPassos passos={passos.outros} />
+      {mostrarDisponivel && <CartaoEstouDisponivel oferta={ofertaQuery.data ?? null} />}
       <ConviteLocalizacao />
 
       {/* 1. CARTÃO COMPACTO PÓS-ENSAIO (só para escrever e salvar) */}
@@ -240,7 +248,10 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
           </div>
 
           <div>
-            <h2 className="text-[1.02rem] font-bold text-forte">{proximoEnsaio.titulo}</h2>
+            <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[1.02rem] font-bold text-forte">
+              {proximoEnsaio.titulo}
+              {proximoEnsaio.repete && <SeloSerie />}
+            </h2>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[0.8rem] text-suave">
               <span className="inline-flex items-center gap-1">
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
@@ -283,6 +294,7 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
             ) : (
               <p className="text-[0.78rem] text-suave">Nenhum item na pauta ainda.</p>
             )}
+            <PendenciasDaPauta ensaio={proximoEnsaio} />
 
             {proximoEnsaio.podeGerir && (
               <form
@@ -371,7 +383,10 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
                 return (
                   <div key={ev.id} className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-[0.86rem] font-bold text-forte">{ev.banda.titulo} · {ev.titulo}</p>
+                      <p className="flex items-center gap-1.5 text-[0.86rem] font-bold text-forte">
+                        <span className="truncate">{ev.banda.titulo} · {ev.titulo}</span>
+                        {ev.repete && <SeloSerie />}
+                      </p>
                       <p className="truncate text-[0.76rem] text-suave">
                         {formatarHora(ev.dataInicio)} ({formatarDuracao(ev.duracaoMin)}){ev.localTexto ? ` · ${ev.localTexto}` : ''}{passado ? ' · Realizado' : ''}
                       </p>
@@ -447,17 +462,25 @@ function ProximoPasso({ passo, carregando, intencao, enviando, aoResponder, aoAg
         </section>
       );
     }
-    case 'aprovado':
+    case 'aprovado': {
+      const convite = passo.conversa.origem === 'convite';
       return (
         <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
           {rotulo}
           <div>
-            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">{passo.conversa.anuncio.titulo} aprovou você</h2>
-            <p className="mt-1 text-[0.86rem] text-suave">Combine o próximo passo, como um tryout, na Conversa com a banda.</p>
+            <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-forte">
+              {passo.conversa.anuncio.titulo} {convite ? 'convidou você' : 'aprovou você'}
+            </h2>
+            <p className="mt-1 text-[0.86rem] text-suave">
+              {convite
+                ? 'A banda viu seu Estou disponível. Responda na Conversa ou diga que não tem interesse.'
+                : 'Combine o próximo passo, como um tryout, na Conversa com a banda.'}
+            </p>
           </div>
           <Link to={`/conversa/${passo.conversa.id}`} className={botaoPrimario}>Abrir conversa</Link>
         </section>
       );
+    }
     case 'triar':
       return (
         <section aria-label="Próximo passo" className={FORMATO_CARTAO}>
@@ -535,7 +558,7 @@ function OutrosPassos({ passos }: { passos: Passo[] }) {
     <ul className="grid gap-2" aria-label="Outras pendências">
       {passos.map((p, i) => {
         if (p.tipo === 'aprovado') {
-          return <LinhaPasso key={i} to={`/conversa/${p.conversa.id}`} texto={`${p.conversa.anuncio.titulo} aprovou você`} acao="Abrir conversa" />;
+          return <LinhaPasso key={i} to={`/conversa/${p.conversa.id}`} texto={`${p.conversa.anuncio.titulo} ${p.conversa.origem === 'convite' ? 'convidou' : 'aprovou'} você`} acao="Abrir conversa" />;
         }
         if (p.tipo === 'triar') {
           return <LinhaPasso key={i} to={p.anuncioId ? `/meus-anuncios/${p.anuncioId}` : '/meus-anuncios'} texto={p.quantidade === 1 ? '1 candidatura espera você' : `${p.quantidade} candidaturas esperam você`} acao="Ver candidatos" />;

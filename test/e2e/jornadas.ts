@@ -3,13 +3,16 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import { eq } from 'drizzle-orm';
-import { usuarios } from '../../server/db/schema.js';
+import { and, eq, sql } from 'drizzle-orm';
+import { ensaios, usuarios } from '../../server/db/schema.js';
 import { ROTULOS_INTENCAO, type Intencao } from '../../shared/catalogo.js';
 import { abrirPglite, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
 import { criarPush } from '../../server/push.js';
 import { lerConfig } from '../../server/config.js';
+import { chaveDoDia, formatarHora, partesDoInstante } from '../../shared/tempo.js';
+
+const SEGREDO_DA_ROTINA = 'segredo-da-rotina-e2e';
 
 export function registrarJornadas(desktop: boolean) {
   let servidor: ReturnType<typeof criarApp>['servidor'];
@@ -34,8 +37,9 @@ export function registrarJornadas(desktop: boolean) {
   }
 
   // Cadastro pela tela, com as validações do formulário. `intencao: null` responde "Agora não" à pergunta que vem em seguida.
-  async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar', regiao, nivel }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null; regiao?: string; nivel?: string }) {
-    await p.goto(base + '/cadastro');
+  // `naTela`: a pessoa já está no formulário (veio de um link com volta).
+  async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar', regiao, nivel, naTela = false }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null; regiao?: string; nivel?: string; naTela?: boolean }) {
+    if (!naTela) await p.goto(base + '/cadastro');
     await p.locator('input[name=email]').fill(email);
     await p.locator('input[name=email2]').fill(email);
     await p.locator('input[name=senha]').fill('senha-segura');
@@ -65,7 +69,7 @@ export function registrarJornadas(desktop: boolean) {
   before(async () => {
     db = await abrirPglite();
     const push = criarPush({ db, agora: Date.now, chaves: { publicKey: 'BAAA', privateKey: 'x' }, assunto: 'mailto:t@t', enviar: async () => {} });
-    const config = { ...lerConfig({}) };
+    const config = { ...lerConfig({ ROTINA_SEGREDO: SEGREDO_DA_ROTINA }) };
     ({ servidor, servicos: { contas } } = criarApp({ db, config, push }));
     await new Promise<void>(r => servidor.listen(0, '127.0.0.1', () => r()));
     base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
@@ -558,7 +562,8 @@ export function registrarJornadas(desktop: boolean) {
     await secao.waitFor();
     await velha.waitForFunction(() => {
       const r = document.getElementById('regiao-e-nivel')!.getBoundingClientRect();
-      return r.top >= 0 && r.top < window.innerHeight / 2;
+      // tolera o arredondamento de subpixel quando a seção encosta no topo
+      return r.top > -1 && r.top < window.innerHeight / 2;
     });
     await velha.getByLabel('Região', { exact: true }).selectOption('Gama');
     await velha.locator('label', { has: velha.getByRole('radio', { name: 'Experiente', exact: true }) }).click();
@@ -566,6 +571,283 @@ export function registrarJornadas(desktop: boolean) {
     await velha.goto(base + '/');
     await velha.getByRole('heading', { name: 'Início' }).waitFor();
     assert.equal(await velha.getByRole('link', { name: /Informe sua/ }).count(), 0);
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 12: Estou disponível ----
+
+  test('Estou disponível: o iniciante publica, a Líder o vê na Vaga e convida, e ele recebe o Aviso e responde na Conversa', async () => {
+    const nina = await pessoa();
+    await cadastrar(nina, { email: 'nina@exemplo.com', nome: 'Nina', instrumentos: ['Bateria'], intencao: 'achar', regiao: 'Taguatinga', nivel: 'Iniciante' });
+    assert.match(nina.url(), /\/mural$/);
+
+    // O atalho do Mural leva a um fluxo curto, sem abas e sem passar pela criação de Banda
+    await nina.getByRole('link', { name: /Não achou\? Diga que está disponível/ }).click();
+    await nina.getByRole('heading', { name: 'Estou disponível' }).waitFor();
+    assert.equal(await nina.getByRole('navigation', { name: 'Navegação principal' }).count(), 0);
+    // instrumento, Região e Nível vêm do perfil
+    assert.equal(await nina.getByRole('checkbox', { name: /Bateria/ }).isChecked(), true);
+    assert.equal(await nina.getByLabel('Região', { exact: true }).inputValue(), 'Taguatinga');
+    assert.equal(await nina.getByRole('radio', { name: 'Iniciante', exact: true }).isChecked(), true);
+    await nina.getByLabel(/Uma frase/).fill('Comecei este ano e quero tocar rock.');
+    const publicar = await alturaDe(nina, nina.getByRole('button', { name: 'Publicar Estou disponível' }));
+    assert.ok(publicar.y + publicar.height <= nina.viewportSize()!.height, 'o botão de publicar fica à vista');
+    await nina.getByRole('button', { name: 'Publicar Estou disponível' }).click();
+    await nina.getByRole('heading', { name: 'Pronto, você está disponível' }).waitFor();
+    await nina.getByRole('button', { name: 'Ir para o Início' }).click();
+    const pushDlg = nina.locator('dialog[open]', { hasText: /avisado no celular/ });
+    if (await pushDlg.isVisible().catch(() => false)) await pushDlg.getByRole('button', { name: 'Agora não' }).click();
+    const cartao = nina.getByRole('region', { name: 'Estou disponível' });
+    await cartao.getByRole('heading', { name: 'Você está disponível' }).waitFor();
+    assert.match((await cartao.textContent())!, /Taguatinga · Iniciante/);
+    // com a oferta publicada, o atalho do Mural sai
+    await nina.goto(base + '/mural');
+    await nina.getByRole('link', { name: /Trio de garagem/ }).waitFor();
+    assert.equal(await nina.getByRole('link', { name: /Não achou\?/ }).count(), 0);
+
+    // A Líder reabre a Vaga de Bateria e vê Nina entre os músicos disponíveis, da Região da banda
+    await lia.goto(base + '/meus-anuncios');
+    await lia.getByRole('link', { name: /Trio de garagem/ }).click();
+    await lia.getByRole('tab', { name: /Vagas/ }).click();
+    await lia.getByRole('switch', { name: 'Reabrir vaga de Bateria' }).click();
+    await lia.getByRole('switch', { name: 'Fechar vaga de Bateria' }).waitFor();
+    await lia.getByRole('button', { name: 'Músicos disponíveis para Bateria' }).click();
+    assert.match(lia.url(), /aba=vagas&vaga=\d+/);
+    const lista = lia.getByRole('region', { name: 'Músicos disponíveis para Bateria' });
+    const itemNina = lista.getByRole('listitem').filter({ hasText: 'Nina' });
+    assert.match((await itemNina.textContent())!, /Bateria · Iniciante.*Taguatinga · Região da banda.*Comecei este ano/s);
+    await itemNina.getByRole('button', { name: 'Convidar Nina' }).click();
+    await lia.getByText(/Convite enviado para Nina/).waitFor();
+    await itemNina.getByRole('link', { name: 'Abrir conversa' }).waitFor();
+
+    // Nina recebe o Aviso, abre a Conversa, que explica o convite, e responde
+    await nina.goto(base + '/avisos');
+    const aviso = nina.locator('.aviso.decisao', { hasText: 'Convite para tocar' });
+    assert.match((await aviso.textContent())!, /Trio de garagem viu seu Estou disponível e convidou você/);
+    await aviso.click();
+    await nina.getByText('A banda convidou você para tocar Bateria').waitFor();
+    await nina.getByRole('button', { name: 'Não tenho interesse' }).waitFor();
+    await nina.getByLabel('Mensagem para Lia').fill('Oi! Topo sim, quando é o ensaio?');
+    await nina.getByRole('button', { name: 'Enviar' }).click();
+    await nina.locator('.mensagens li.minha', { hasText: 'Topo sim' }).waitFor();
+    await nina.goto(base + '/');
+    await nina.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Trio de garagem convidou você' }).waitFor();
+
+    // Para a Líder, Nina já é Candidata aprovada: o próximo passo é o mesmo da Candidatura
+    await lia.getByRole('tab', { name: /Candidatos/ }).click();
+    const cartaNina = lia.getByRole('listitem').filter({ hasText: 'Nina' }).filter({ has: lia.getByRole('button', { name: 'Agendar tryout' }) });
+    await cartaNina.waitFor();
+    assert.match((await cartaNina.textContent())!, /convidado pela banda/);
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 13: Alerta de vaga nova ----
+
+  test('Alerta de vaga: o músico liga "Avise-me de vagas" ao escolher achar banda, a Líder abre uma Vaga compatível e ele vê o Aviso', async () => {
+    const otto = await pessoa();
+    await cadastrar(otto, { email: 'otto@exemplo.com', nome: 'Otto', instrumentos: ['Teclado'], intencao: null });
+    await otto.goto(base + '/bem-vindo');
+    await otto.getByRole('radio', { name: /Achar banda/ }).check({ force: true });
+    // o alerta começa desligado e só liga com Região e Nível
+    const alerta = otto.getByRole('switch', { name: 'Avise-me de vagas' });
+    assert.equal(await alerta.getAttribute('aria-checked'), 'false');
+    await alerta.click();
+    await otto.getByRole('button', { name: 'Continuar' }).click();
+    await otto.getByRole('alert').filter({ hasText: /escolha sua Região e seu Nível/ }).waitFor();
+    await otto.getByLabel('Região', { exact: true }).selectOption('Taguatinga');
+    await otto.locator('label', { has: otto.getByRole('radio', { name: 'Intermediário', exact: true }) }).click();
+    await otto.getByRole('button', { name: 'Continuar' }).click();
+    await otto.waitForURL(/\/mural$/);
+    await otto.goto(base + '/perfil');
+    assert.equal(await otto.getByRole('switch', { name: 'Avise-me de vagas' }).getAttribute('aria-checked'), 'true');
+
+    // A Líder abre uma Vaga de Teclado para Intermediário na Banda de Taguatinga
+    await lia.goto(base + '/meus-anuncios');
+    await lia.getByRole('link', { name: /Trio de garagem/ }).click();
+    await lia.getByRole('tab', { name: /Vagas/ }).click();
+    await lia.getByRole('button', { name: /Adicionar outra vaga/ }).click();
+    const folha = lia.locator('dialog[open]');
+    await folha.locator('label', { has: lia.getByRole('radio', { name: 'Intermediário', exact: true }) }).click();
+    await folha.getByRole('button', { name: '+ Teclado' }).click();
+    await lia.getByText('Vaga de Teclado adicionada.').waitFor();
+
+    // Otto vê o Aviso da Vaga e chega ao Anúncio
+    await otto.goto(base + '/avisos');
+    const aviso = otto.locator('.aviso.vaga', { hasText: 'Vaga nova' });
+    assert.match((await aviso.textContent())!, /Trio de garagem.*Teclado · Intermediário.*Taguatinga/s);
+    await aviso.getByRole('link', { name: /Ver a vaga/ }).click();
+    await otto.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    assert.match(otto.url(), /\/anuncio\/\d+$/);
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 14: Link da banda aberto sem conta ----
+
+  test('Link da banda: o visitante vê a Banda sem conta, cria conta, passa pela intenção e volta ao convite para entrar', async () => {
+    await lia.goto(base + '/meus-anuncios');
+    await lia.getByRole('link', { name: /Trio de garagem/ }).click();
+    await lia.getByRole('tab', { name: 'Banda' }).click();
+    await lia.getByRole('button', { name: 'Gerar link' }).click();
+    const folha = lia.locator('dialog[open]');
+    await folha.getByText(/Quem abrir vê a banda, mesmo sem conta/).waitFor();
+    const link = await folha.getByLabel('Link da banda').inputValue();
+    assert.match(link, /\/entrar-banda\/[\w-]+$/);
+    await folha.getByRole('button', { name: 'Fechar' }).click();
+
+    // Sem conta: a Banda aparece com nome, estilos, Região e Formação, e os dois caminhos para entrar
+    const vera = await pessoa();
+    await vera.goto(link);
+    await vera.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    const convite = vera.getByRole('region', { name: 'Convite para a banda' });
+    assert.match((await convite.textContent())!, /Rock.*Taguatinga.*Líder: Lia/s);
+    assert.match((await vera.getByRole('list', { name: 'Formação' }).textContent())!, /Lia.*Guitarra/s);
+    const comoEntrar = vera.getByRole('region', { name: 'Como entrar na banda' });
+    assert.match((await comoEntrar.getByRole('link', { name: 'Entrar', exact: true }).getAttribute('href'))!, /^\/entrar\?volta=%2Fentrar-banda%2F/);
+    await comoEntrar.getByRole('link', { name: 'Criar conta e entrar' }).click();
+    await vera.waitForURL(/\/cadastro\?volta=/);
+
+    // Conta nova: passa pela pergunta de intenção e volta ao convite, não ao caminho da intenção
+    await cadastrar(vera, { email: 'vera@exemplo.com', nome: 'Vera', instrumentos: ['Teclado'], intencao: 'organizar', naTela: true });
+    await vera.waitForURL(url => url.pathname === new URL(link).pathname);
+    await vera.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    assert.equal(await vera.getByLabel('Qual instrumento você toca na banda?').inputValue(), 'Teclado');
+    await vera.getByRole('button', { name: 'Entrar em Trio de garagem' }).click();
+    await vera.waitForURL(/\/meus-anuncios\/\d+/);
+    await vera.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+
+    // De volta ao link, já faz parte; um link trocado mostra o erro claro
+    await vera.goto(link);
+    await vera.getByText('Você já faz parte desta banda.').waitFor();
+    const outra = await pessoa();
+    await outra.goto(base + '/entrar-banda/link-trocado');
+    await outra.getByRole('heading', { name: 'Este link não funciona mais' }).waitFor();
+    await outra.getByRole('link', { name: 'Ver o Mural' }).waitFor();
+    assert.deepEqual(erros, []);
+  });
+
+  test('Link do Mural de uma Região: o visitante abre /mural?regiao= e a Região fica escolhida neste aparelho', async () => {
+    const escola = await pessoa();
+    await escola.goto(base + '/mural?regiao=' + encodeURIComponent('Taguatinga'));
+    const botao = escola.getByRole('button', { name: /Taguatinga/ });
+    await botao.waitFor();
+    await escola.getByText(/Taguatinga · sua Região/).first().waitFor();
+    assert.doesNotMatch(escola.url(), /regiao=/, 'a escolha sai da URL e fica no aparelho');
+    await escola.reload();
+    await escola.getByRole('button', { name: /Taguatinga/ }).waitFor();
+    // Região fora da lista não muda nada
+    await escola.goto(base + '/mural?regiao=Atlantida');
+    await escola.getByRole('button', { name: /Taguatinga/ }).waitFor();
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 15: Lembrete na véspera ----
+
+  test('Lembrete na véspera: a rotina avisa o Integrante do Ensaio de daqui a 3 horas, e ele responde a Presença pelo Aviso', async () => {
+    // Lia marca pela tela um Ensaio que começa em cerca de 3 horas (na hora do aparelho, como a folha usa).
+    const cincoMin = 5 * 60_000;
+    const inicio = Math.ceil((Date.now() + 3 * 3_600_000) / cincoMin) * cincoMin;
+    await lia.goto(base + '/ensaios');
+    await lia.getByRole('button', { name: 'Novo' }).click();
+    const folha = lia.locator('dialog[open]');
+    await folha.getByLabel('Título do ensaio').fill('Ensaio de véspera');
+    await folha.getByLabel('Data', { exact: true }).fill(chaveDoDia(inicio));
+    await folha.getByLabel('Horário', { exact: true }).fill(formatarHora(inicio));
+    await folha.getByRole('button', { name: 'Confirmar agendamento' }).click();
+    await lia.getByText('Ensaio de véspera').first().waitFor();
+
+    // A rotina de hora em hora roda (o cron-job.org, em produção)
+    const r = await fetch(base + '/api/rotina', { method: 'POST', headers: { authorization: `Bearer ${SEGREDO_DA_ROTINA}` } });
+    assert.equal(r.status, 200);
+    assert.equal(((await r.json()) as { ensaios: number }).ensaios, 1);
+
+    // Vera, Integrante desde o Link da banda, vê o lembrete e responde direto dele
+    const vera = await pessoa();
+    await vera.goto(base + '/entrar');
+    await vera.locator('input[name=email]').fill('vera@exemplo.com');
+    await vera.locator('input[name=senha]').fill('senha-segura');
+    await vera.getByRole('button', { name: 'Entrar' }).click();
+    await vera.getByRole('link', { name: /Meu perfil/ }).waitFor();
+    await vera.goto(base + '/avisos');
+    const lembrete = vera.locator('.aviso.ensaio', { hasText: 'Lembrete de ensaio' });
+    assert.match((await lembrete.textContent())!, /Trio de garagem.*"Ensaio de véspera" começa \d{2}\/\d{2} às \d{2}:\d{2}\./s);
+    await lembrete.getByRole('button', { name: 'Confirmar presença' }).click();
+    await lembrete.getByText('✓ Vou').waitFor();
+    await lembrete.getByRole('link', { name: 'Ver o ensaio' }).click();
+    await vera.waitForURL(/\/ensaios\?ensaio=\d+/);
+    await vera.getByRole('heading', { name: 'Ensaio de véspera' }).first().waitFor();
+    assert.deepEqual(erros, []);
+  });
+
+  // ---- Ticket 16: Ensaio que se repete e pendências na Pauta ----
+
+  test('Ensaio que se repete: o Líder marca toda semana, vê as próximas, cancela só uma e traz uma pendência para a Pauta da seguinte', async () => {
+    // Beto, Líder da Garagem do Beto (Banda fechada, ainda sem Ensaio), marca toda sexta às 19:00.
+    const beto = await pessoa();
+    await beto.goto(base + '/entrar');
+    await beto.locator('input[name=email]').fill('beto@exemplo.com');
+    await beto.locator('input[name=senha]').fill('senha-segura');
+    await beto.getByRole('button', { name: 'Entrar' }).click();
+    await beto.getByRole('link', { name: /Meu perfil/ }).waitFor();
+    let sexta = Date.now() + 86_400_000;
+    while (partesDoInstante(sexta).diaSemana !== 5) sexta += 86_400_000;
+    // Abre uma ocorrência: ao lado da lista no desktop, numa tela própria no celular.
+    const abrir = async (link: ReturnType<Page['getByRole']>) => {
+      const destino = (await link.getAttribute('href'))!;
+      await link.click();
+      await beto.waitForURL(u => u.pathname + u.search === destino);
+      if (!desktop) await beto.getByRole('button', { name: 'Ensaios', exact: true }).waitFor();
+    };
+
+    await beto.goto(base + '/ensaios');
+    await beto.getByRole('button', { name: 'Novo' }).click();
+    const folha = beto.locator('dialog[open]');
+    await folha.getByLabel('Título do ensaio').fill('Ensaio de sexta');
+    await folha.getByLabel('Data', { exact: true }).fill(chaveDoDia(sexta));
+    await folha.getByLabel('Horário', { exact: true }).fill('19:00');
+    await folha.getByLabel(/Primeira anotação/).fill('Fechar o arranjo de "Rua 7"');
+    await folha.getByLabel(/Repetir toda semana/).check();
+    await folha.getByText('toda sexta às 19:00, já marcado para as próximas 8 semanas.').waitFor();
+    await folha.getByRole('button', { name: 'Confirmar agendamento' }).click();
+    await beto.getByText('Ensaio marcado toda sexta às 19:00! A banda foi avisada.').waitFor();
+
+    // As próximas 8 sextas já estão marcadas, cada uma com o selo "toda semana".
+    await beto.getByRole('button', { name: 'Próximos (8)' }).waitFor();
+    const ocorrencias = beto.getByRole('link', { name: /Ensaio de sexta/ });
+    assert.equal(await ocorrencias.count(), 8);
+    assert.match((await ocorrencias.first().textContent())!, desktop ? /toda semana/ : /Ensaio de sexta/);
+    assert.ok(await beto.getByText('toda semana').count() >= 8);
+
+    // Cancela só a segunda sexta (um feriado, por exemplo).
+    await abrir(ocorrencias.nth(1));
+    await beto.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    const cancelar = beto.locator('dialog[open]');
+    await cancelar.getByText(/se repete toda sexta às 19:00/).waitFor();
+    await cancelar.getByRole('button', { name: 'Só este' }).click();
+    await beto.getByText('Ensaio cancelado. Participantes notificados.').waitFor();
+    await beto.goto(base + '/ensaios');
+    await beto.getByRole('button', { name: 'Próximos (7)' }).waitFor();
+
+    // Uma semana depois: a primeira sexta já passou, com o item da Pauta sem concluir.
+    await db.orm.update(ensaios).set({ dataInicio: sql`${ensaios.dataInicio} - ${7 * 86_400_000}` })
+      .where(and(eq(ensaios.titulo, 'Ensaio de sexta'), eq(ensaios.serieOrdem, 0)));
+    await beto.reload();
+    await beto.getByRole('button', { name: 'Histórico (1)' }).waitFor();
+    await beto.getByRole('button', { name: 'Próximos (6)' }).waitFor();
+
+    // A sexta seguinte à cancelada é o próximo Ensaio: mostra o que ficou da última e traz para a Pauta.
+    await abrir(ocorrencias.first());
+    const pendencias = beto.getByRole('region', { name: 'Pendências do último ensaio' });
+    await pendencias.waitFor();
+    await pendencias.getByRole('button', { name: 'Trazer para esta Pauta: Fechar o arranjo de "Rua 7"' }).click();
+    await beto.getByText('Item trazido para esta Pauta.').waitFor();
+    await pendencias.waitFor({ state: 'detached' });
+    await beto.getByText('Pauta (1)').waitFor();
+    assert.equal(await beto.getByText('Fechar o arranjo de "Rua 7"').count(), 1);
+
+    // No Início, o próximo Ensaio também mostra o selo e a Pauta trazida.
+    await beto.goto(base + '/');
+    await beto.getByRole('heading', { name: 'Ensaio de sexta toda semana' }).waitFor();
+    await beto.getByRole('button', { name: /Fechar o arranjo de "Rua 7"/ }).waitFor();
     assert.deepEqual(erros, []);
   });
 }

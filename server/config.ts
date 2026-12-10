@@ -18,6 +18,8 @@ export interface Config {
   vapid: { publica: string; privada: string; assunto: string };
   android: { pacote: string; impressoes: string[] };
   appRoleBanco: string;
+  /** Segredo da rotina de hora em hora (`POST /api/rotina`). Vazio, a rota fica desligada (503). */
+  rotinaSegredo: string;
 }
 
 export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -43,6 +45,7 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
       pacote: env.ANDROID_PACKAGE || '',
       impressoes: (env.ANDROID_CERT_SHA256 || '').split(',').map(s => s.trim()).filter(Boolean)
     },
-    appRoleBanco: env.APP_DB_ROLE || ''
+    appRoleBanco: env.APP_DB_ROLE || '',
+    rotinaSegredo: env.ROTINA_SEGREDO || ''
   };
 }

@@ -46,6 +46,17 @@ DATABASE_OWNER_URL='…' APP_DB_ROLE=garage_rock_app npm run migrar
 npx vercel deploy --prod
 ```
 
+### Rotina de hora em hora (séries e lembrete na véspera)
+
+`POST /api/rotina` faz duas coisas. Primeiro, cada Ensaio que se repete ganha as ocorrências que faltam para ter sempre as das próximas 8 semanas. Depois, sai o lembrete, como Aviso e push, dos Ensaios que começam nas próximas 24 horas e ainda não tiveram lembrete. Chamar de novo não repete nada; o que não couber numa chamada (lotes de 20 Ensaios, até uns 8 s) sai na próxima. A resposta diz quantos saíram e quantas ocorrências foram criadas: `{"ensaios": 1, "lembretes": 4, "ocorrencias": 1}`.
+
+- **Variável `ROTINA_SEGREDO`** (Vercel › Environment Variables, só em Production): segredo longo e aleatório, por exemplo `openssl rand -base64 32`. Sem ela, a rota responde 503 (desligada).
+- **Chamada:** o cron-job.org chama a rota toda hora, no minuto 0, com o cabeçalho `Authorization: Bearer <ROTINA_SEGREDO>`. Segredo errado ou ausente dá 401. A rota não lê corpo nem cookie.
+
+```bash
+curl --max-time 30 -X POST -H "Authorization: Bearer $ROTINA_SEGREDO" https://garage-rock.vercel.app/api/rotina
+```
+
 ## APK Android (sem lojas)
 
 ```bash

@@ -1,10 +1,10 @@
 // Gestão de anúncio em 3 abas limpas (Candidatos · Vagas · Banda) com updates otimistas e switches táteis.
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ExternalLink, Link2, Pause, Pencil, Play, Plus, UserPlus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Link2, MapPin, Pause, Pencil, Play, Plus, UserPlus, Users } from 'lucide-react';
 import { INSTRUMENTOS, NIVEL_QUALQUER, type NivelVaga } from '@shared/catalogo';
-import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio } from '@shared/tipos';
+import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio, MusicoDisponivel, VagaGestao } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { juntar } from '../lib/formato.ts';
@@ -17,7 +17,8 @@ import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { MenuAcoes, type ItemMenu } from '../components/MenuAcoes.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
-import { SkeletonPagina } from '../components/Skeleton.tsx';
+import { SkeletonLista, SkeletonPagina } from '../components/Skeleton.tsx';
+import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { useDesktop } from '../lib/desktop.ts';
 import { Conversa } from './ConversaPage.tsx';
 import { LinhaSituacao } from './MeusAnunciosPage.tsx';
@@ -40,7 +41,7 @@ export function GerirAnuncioPage() {
   const [abrirNovoInt, setAbrirNovoInt] = useState(false);
   const [novoIntInst, setNovoIntInst] = useState('');
   const [novoIntNome, setNovoIntNome] = useState('');
-  const [conviteModal, setConviteModal] = useState<{ nome: string; link: string } | null>(null);
+  const [conviteModal, setConviteModal] = useState<{ nome: string; link: string; daBanda?: boolean } | null>(null);
   const [recusarAlvo, setRecusarAlvo] = useState<CandidatoResumo | null>(null);
   const [tryoutAlvo, setTryoutAlvo] = useState<{ contatoId: number; instrumentos: string[] } | null>(null);
   const [abrirEnsaioBanda, setAbrirEnsaioBanda] = useState(false);
@@ -233,6 +234,10 @@ export function GerirAnuncioPage() {
   const porVaga = !a.formacaoAberta;
   const abertasCount = a.vagas.filter(x => x.aberta).length;
   const candidatosNa = (vagaId: number) => interessados.filter(i => i.decisao !== 'recusado' && i.ativos.some(x => x.vagaId === vagaId));
+  // Vaga escolhida na URL; no desktop a primeira Vaga aberta já abre ao lado, com os músicos disponíveis.
+  const vagasAbertas = a.removido ? [] : a.vagas.filter(v => v.aberta);
+  const vagaSelecionada = vagasAbertas.find(v => String(v.id) === params.get('vaga')) || (desktop ? vagasAbertas[0] : undefined);
+  const escolherVaga = (vagaId: number | null) => setParams(vagaId ? { aba: 'vagas', vaga: String(vagaId) } : { aba: 'vagas' });
 
   const executar = async (fn: () => Promise<unknown>, msg: string) => {
     try { await fn(); avisar(msg); recarregarTudo(); } catch (e) { avisar(erroDe(e), true); }
@@ -329,7 +334,7 @@ export function GerirAnuncioPage() {
                         <Avatar pessoa={i.usuario} />
                         <span className="grid min-w-0">
                           <strong className="truncate text-[0.95rem] text-forte">{i.usuario.nome}</strong>
-                          <span className="truncate text-[0.82rem] font-semibold text-marca-texto">{sobre}</span>
+                          <span className="truncate text-[0.82rem] font-semibold text-marca-texto">{sobre}{i.origem === 'convite' ? ' · convidado pela banda' : ''}</span>
                         </span>
                       </span>
                       {i.decisao === 'pendente' && i.estadoCandidatura === 'pendente'
@@ -360,7 +365,7 @@ export function GerirAnuncioPage() {
           ) : (
             <div className="rounded-xl border border-borda bg-superficie p-6 text-center">
               <p className="font-bold text-forte">Nenhum candidato ainda</p>
-              <p className="mt-1 text-[0.84rem] text-suave">Quando alguém se candidatar pelo mural, vai aparecer aqui.</p>
+              <p className="mt-1 text-[0.84rem] text-suave">Quando alguém se candidatar pelo mural, vai aparecer aqui. Na aba Vagas você vê quem está disponível e pode convidar.</p>
             </div>
           )}
          </div>
@@ -372,9 +377,10 @@ export function GerirAnuncioPage() {
         </section>
       )}
 
-      {/* ABA 2: VAGAS (com switches táteis!) */}
+      {/* ABA 2: VAGAS (com switches táteis!) e, em cada Vaga aberta, os músicos com Estou disponível */}
       {aba === 'vagas' && (
-        <section className="grid gap-3">
+        <section className={`grid gap-3 ${desktop && vagaSelecionada ? 'items-start lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] lg:gap-5' : ''}`}>
+         <div className="grid gap-3">
           {porVaga ? (
             <>
               <p className="text-[0.82rem] text-suave">
@@ -383,11 +389,13 @@ export function GerirAnuncioPage() {
               <ul className="grid gap-2">
                 {a.vagas.map(v => {
                   const cands = candidatosNa(v.id);
+                  const selecionada = vagaSelecionada?.id === v.id;
                   return (
+                    <Fragment key={v.id}>
                     <li
-                      key={v.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie px-3.5 py-3"
+                      className={`grid gap-2 rounded-xl border bg-superficie px-3.5 py-3 ${selecionada ? 'border-marca' : 'border-borda'}`}
                     >
+                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className={`flex items-center gap-1.5 text-[0.95rem] font-bold text-forte ${v.aberta ? '' : 'line-through opacity-55'}`}>
                           <IconeInstrumento nome={v.instrumento} className="h-4 w-4 flex-none text-marca-texto" />
@@ -417,7 +425,27 @@ export function GerirAnuncioPage() {
                           </span>
                         </button>
                       )}
+                     </div>
+                      {v.aberta && !a.removido && (
+                        <button
+                          type="button"
+                          aria-expanded={selecionada}
+                          aria-controls="musicos-disponiveis"
+                          onClick={() => escolherVaga(selecionada && !desktop ? null : v.id)}
+                          className="btn-tactil flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-borda bg-fundo px-3 text-[0.86rem] font-bold text-marca-texto"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Users className="h-4 w-4" aria-hidden="true" />
+                            Músicos disponíveis para {v.instrumento}
+                          </span>
+                          <ChevronRight className={`h-4 w-4 flex-none transition-transform ${selecionada && !desktop ? 'rotate-90' : ''}`} aria-hidden="true" />
+                        </button>
+                      )}
                     </li>
+                    {!desktop && selecionada && (
+                      <li><MusicosDisponiveis banda={a} vaga={v} /></li>
+                    )}
+                    </Fragment>
                   );
                 })}
               </ul>
@@ -440,6 +468,12 @@ export function GerirAnuncioPage() {
               </p>
             </div>
           )}
+         </div>
+         {desktop && vagaSelecionada && (
+           <div className="lg:sticky lg:top-4">
+             <MusicosDisponiveis key={vagaSelecionada.id} banda={a} vaga={vagaSelecionada} />
+           </div>
+         )}
         </section>
       )}
 
@@ -482,7 +516,7 @@ export function GerirAnuncioPage() {
                     try {
                       const { token } = await api.post<{ token: string }>(`/api/anuncios/${a.id}/convite-banda`);
                       const link = `${location.origin}/entrar-banda/${token}`;
-                      setConviteModal({ nome: a.titulo, link });
+                      setConviteModal({ nome: a.titulo, link, daBanda: true });
                     } catch (ex) { avisar(erroDe(ex), true); }
                   }}
                   className="btn-tactil inline-flex min-h-[44px] flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
@@ -651,19 +685,23 @@ export function GerirAnuncioPage() {
       {conviteModal && (
         <Folha titulo={`Convite para ${conviteModal.nome}`} compacta aoFechar={() => setConviteModal(null)}>
           <div className="grid gap-2.5">
-            <p className="text-[0.88rem] text-suave">Envie este link só para essa pessoa. Ele vale uma vez; gerar outro invalida este.</p>
+            <p className="text-[0.88rem] text-suave">
+              {conviteModal.daBanda
+                ? 'Mande no grupo da banda. Quem abrir vê a banda, mesmo sem conta, e entra escolhendo o instrumento. Gerar outro desativa este.'
+                : 'Envie este link só para essa pessoa. Ele vale uma vez; gerar outro invalida este.'}
+            </p>
             <input
               type="text"
               readOnly
               value={conviteModal.link}
-              aria-label="Link do convite"
+              aria-label={conviteModal.daBanda ? 'Link da banda' : 'Link do convite'}
               onFocus={e => e.currentTarget.select()}
               className="min-h-[44px] w-full rounded-xl border border-borda bg-fundo px-3 text-[0.85rem] text-forte"
             />
             {typeof navigator.share === 'function' && (
               <button
                 type="button"
-                onClick={() => navigator.share({ title: 'Convite', url: conviteModal.link }).catch(() => {})}
+                onClick={() => navigator.share({ title: conviteModal.daBanda ? conviteModal.nome : 'Convite', url: conviteModal.link }).catch(() => {})}
                 className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 font-bold text-sobre-marca"
               >
                 Compartilhar
@@ -765,5 +803,93 @@ function AcoesCandidato({ candidato: i, desktop, aprovar, desfazer, reabrir, rec
       {botao}
       <MenuAcoes rotulo={`Mais ações de ${nome}`} itens={itens} />
     </div>
+  );
+}
+
+
+// Estou disponível na Vaga (ADR 0006): só o Líder vê, a mesma Região da Banda primeiro. Convidar abre a Conversa
+// com a Candidatura já aprovada; quem já tem Conversa com a Banda mostra o atalho para ela.
+function MusicosDisponiveis({ banda, vaga }: { banda: MeuAnuncio; vaga: VagaGestao }) {
+  const qc = useQueryClient();
+  const { avisar } = useAppUi();
+  const desktop = useDesktop();
+  const chave = qk.disponiveis(banda.id, vaga.id);
+  const lista = useQuery({
+    queryKey: chave,
+    queryFn: () => api.get<MusicoDisponivel[]>(`/api/anuncios/${banda.id}/vagas/${vaga.id}/disponiveis`),
+    staleTime: 15_000
+  });
+  const convidar = useMutation({
+    mutationFn: (m: MusicoDisponivel) => api.post<{ contatoId: number }>(`/api/anuncios/${banda.id}/vagas/${vaga.id}/convidar`, { usuarioId: m.usuario.id }),
+    onSuccess: ({ contatoId }, m) => {
+      qc.setQueryData<MusicoDisponivel[]>(chave, antes => antes?.map(x => x.usuario.id === m.usuario.id ? { ...x, contatoId } : x));
+      void qc.invalidateQueries({ queryKey: qk.interessados(banda.id) });
+      void qc.invalidateQueries({ queryKey: qk.conversas });
+      avisar(`Convite enviado para ${m.usuario.nome}. A Conversa já está aberta.`);
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
+  const musicos = lista.data || [];
+  return (
+    <section id="musicos-disponiveis" aria-label={`Músicos disponíveis para ${vaga.instrumento}`} className="cartaz grid gap-3 rounded-lg p-4">
+      <div>
+        <h2 className="flex items-center gap-1.5 font-display text-[1.15rem] font-semibold leading-tight text-forte">
+          <IconeInstrumento nome={vaga.instrumento} className="h-4 w-4 flex-none text-marca-texto" />
+          Músicos disponíveis para {vaga.instrumento}
+        </h2>
+        <p className="mt-1 text-[0.82rem] text-suave">
+          Quem disse que está disponível para tocar {vaga.instrumento}{banda.regiao ? `, com ${banda.regiao} primeiro` : ''}.
+          Só você, Líder da banda, vê esta lista. Convidar abre a Conversa com a Candidatura já aprovada.
+        </p>
+      </div>
+      {lista.isLoading ? (
+        <SkeletonLista n={2} />
+      ) : lista.error ? (
+        <EstadoErro mensagem={erroDe(lista.error)} aoTentar={() => { void lista.refetch(); }} />
+      ) : musicos.length > 0 ? (
+        <ul className="grid gap-2.5">
+          {musicos.map(m => (
+            <li key={m.usuario.id} className="grid gap-2.5 rounded-xl border border-borda bg-fundo p-3">
+              <Link to={`/perfil/${m.usuario.id}`} className="flex min-h-[44px] items-start gap-2.5 text-inherit no-underline">
+                <Avatar pessoa={m.usuario} />
+                <span className="grid min-w-0 gap-0.5">
+                  <strong className="truncate text-[0.95rem] text-forte">{m.usuario.nome}</strong>
+                  <span className="text-[0.82rem] font-semibold text-marca-texto">{m.instrumentos.join(' · ')} · {m.nivel}</span>
+                  <span className="inline-flex items-center gap-1 text-[0.8rem] text-texto">
+                    <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                    {m.regiao}{banda.regiao && m.regiao === banda.regiao ? ' · Região da banda' : ''}
+                  </span>
+                  {m.frase && <span className="text-[0.84rem] italic text-suave">“{m.frase}”</span>}
+                </span>
+              </Link>
+              {m.contatoId ? (
+                <Link
+                  to={desktop ? `?candidato=${m.contatoId}` : `/conversa/${m.contatoId}`}
+                  className="btn-tactil flex min-h-[44px] items-center justify-center rounded-lg border-2 border-forte px-3 text-[0.9rem] font-bold text-forte no-underline"
+                >
+                  Abrir conversa
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled={convidar.isPending}
+                  onClick={() => convidar.mutate(m)}
+                  className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-marca px-3 text-[0.92rem] font-bold text-sobre-marca disabled:opacity-50"
+                >
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  <span>Convidar {m.usuario.nome}</span>
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EstadoVazio
+          titulo={`Ninguém disponível para ${vaga.instrumento} agora`}
+          texto="Quando alguém disser que está disponível para esse instrumento, aparece aqui. As Candidaturas pelo Mural continuam chegando."
+        />
+      )}
+    </section>
   );
 }

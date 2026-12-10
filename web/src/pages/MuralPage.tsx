@@ -1,9 +1,9 @@
 // Mural público em lista única ordenada: compatíveis com seu perfil no topo + Filtros em folha + FAB "+ Nova banda".
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { MapPin, Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { ESTILOS, INSTRUMENTOS, NIVEL_QUALQUER, type Regiao } from '@shared/catalogo';
+import { ChevronRight, MapPin, Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ESTILOS, INSTRUMENTOS, NIVEL_QUALQUER, REGIOES, type Regiao } from '@shared/catalogo';
 import type { AnuncioResumo } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
@@ -19,9 +19,11 @@ import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
+import { useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 
 export function MuralPage() {
-  const { usuario } = useSessao();
+  const { usuario, carregando } = useSessao();
+  const ofertaQuery = useEstouDisponivel(Boolean(usuario));
   const [instrumento, setInstrumento] = useState('');
   const [estilo, setEstilo] = useState('');
   const [filtrosAberto, setFiltrosAberto] = useState(false);
@@ -29,6 +31,20 @@ export function MuralPage() {
   const [regiaoVisitante, setRegiaoVisitante] = useState<Regiao | ''>(regiaoDoVisitante);
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const [params, setParams] = useSearchParams();
+  const regiaoDoLink = params.get('regiao');
+
+  // Link da Escola parceira (/mural?regiao=...): o visitante passa a ver primeiro aquela Região, guardada neste aparelho.
+  // Quem tem conta segue com a Região do perfil. O parâmetro sai da URL para a escolha seguinte valer.
+  useEffect(() => {
+    if (carregando || regiaoDoLink === null) return;
+    const valida = REGIOES.find(r => r === regiaoDoLink);
+    if (valida && !usuario) {
+      guardarRegiaoDoVisitante(valida);
+      setRegiaoVisitante(valida);
+    }
+    setParams(p => { p.delete('regiao'); return p; }, { replace: true });
+  }, [carregando, regiaoDoLink, usuario, setParams]);
   // A Região só ordena o Mural: quem tem conta usa a do perfil; o visitante, a que escolheu e ficou neste aparelho.
   const regiaoDeReferencia: Regiao | '' = usuario ? (usuario.regiao ?? '') : regiaoVisitante;
 
@@ -178,6 +194,20 @@ export function MuralPage() {
             </button>
           )}
         </EstadoVazio>
+      )}
+
+      {/* Atalho para quem não achou uma Vaga: Estou disponível (só aparece para quem ainda não publicou). */}
+      {!isLoading && !error && (!usuario || (ofertaQuery.isSuccess && !ofertaQuery.data)) && (
+        <Link
+          to={usuario ? '/estou-disponivel' : '/cadastro?volta=%2Festou-disponivel'}
+          className="cartaz btn-tactil flex min-h-[44px] items-center justify-between gap-3 rounded-lg p-3.5 text-inherit no-underline"
+        >
+          <span className="grid gap-0.5">
+            <span className="font-display text-[1.05rem] font-semibold leading-snug text-forte">Não achou? Diga que está disponível</span>
+            <span className="text-[0.84rem] text-suave">Bandas com Vaga no seu instrumento veem seu Nível e Região e podem convidar você.</span>
+          </span>
+          <ChevronRight className="h-5 w-5 flex-none text-marca-texto" aria-hidden="true" />
+        </Link>
       )}
 
       {!ehAppInstalado() && (

@@ -132,6 +132,11 @@ export const localizacaoSchema = z.object({
   nivel: nivelSchema.nullish()
 });
 
+// "Avise-me de vagas": ligar exige Região, Nível e instrumento no perfil (conferido no servidor).
+export const alertaVagasSchema = z.object({
+  ligado: z.boolean({ invalid_type_error: 'Indique se o alerta fica ligado.', required_error: 'Indique se o alerta fica ligado.' })
+});
+
 // Vaga: só o instrumento (Qualquer nível) ou instrumento com Nível.
 export const vagaNovaSchema = z.union([
   instrumentoSchema.transform(instrumento => ({ instrumento, nivel: NIVEL_QUALQUER as (typeof NIVEIS_VAGA)[number] })),
@@ -146,6 +151,18 @@ export const adicionarVagaSchema = z.object({
 export const integranteSchema = z.object({
   instrumento: instrumentoSchema,
   nome: campoTexto('Nome do integrante', { min: 1, max: 40 })
+});
+
+// Estou disponível: Região e Nível obrigatórios (vêm do perfil como sugestão); a frase é opcional.
+export const estouDisponivelSchema = z.object({
+  instrumentos: listaInstrumentos(1, 3),
+  nivel: nivelSchema,
+  regiao: regiaoSchema,
+  frase: campoTexto('Frase', { max: 140 }).optional().default('')
+});
+
+export const convidarDisponivelSchema = z.object({
+  usuarioId: z.number({ invalid_type_error: 'Músico inválido.', required_error: 'Escolha o músico.' }).int().positive('Músico inválido.')
 });
 
 const camposAnuncio = {
@@ -225,15 +242,28 @@ export const criarEnsaioSchema = z.object({
   localTexto: campoTexto('Local', { max: 160 }).optional().default(''),
   observacoes: campoTexto('Observações', { max: 500 }).optional().default(''),
   pautaInicial: campoTexto('Pauta inicial', { max: 200 }).optional().default(''),
-  candidatos: z.array(candidatoEnsaioSchema).max(10, 'No máximo 10 candidatos por ensaio.').optional().default([])
-});
+  candidatos: z.array(candidatoEnsaioSchema).max(10, 'No máximo 10 candidatos por ensaio.').optional().default([]),
+  /** "Repetir toda semana": cria as ocorrências das próximas 8 semanas. */
+  repetir: z.boolean({ invalid_type_error: 'Indique se o ensaio se repete toda semana.' }).optional().default(false)
+}).refine(d => !(d.repetir && d.candidatos.length), { message: 'Tryout não se repete: marque o Ensaio com Candidatos uma vez só.', path: ['repetir'] });
+
+const alcanceEnsaioSchema = z.enum(['so-este', 'este-e-proximos'], { errorMap: () => ({ message: 'Escolha "Só este" ou "Este e os próximos".' }) });
 
 export const editarEnsaioSchema = z.object({
   titulo: campoTexto('Título do ensaio', { min: 2, max: 80 }).optional(),
   dataInicio: z.coerce.number().int().positive('Informe a data e o horário do ensaio.').optional(),
   duracaoMin: z.coerce.number().int().min(30).max(480).optional(),
   localTexto: campoTexto('Local', { max: 160 }).optional(),
-  observacoes: campoTexto('Observações', { max: 500 }).optional()
+  observacoes: campoTexto('Observações', { max: 500 }).optional(),
+  alcance: alcanceEnsaioSchema.optional().default('so-este')
+});
+
+export const cancelarEnsaioSchema = z.object({
+  alcance: alcanceEnsaioSchema.optional().default('so-este')
+});
+
+export const trazerPendenciaSchema = z.object({
+  notaId: z.number({ invalid_type_error: 'Item de Pauta inválido.', required_error: 'Item de Pauta inválido.' }).int().positive('Item de Pauta inválido.')
 });
 
 export const presencaEnsaioSchema = z.object({

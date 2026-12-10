@@ -19,6 +19,7 @@ import { ConversaPage } from './pages/ConversaPage.tsx';
 import { EditarPerfilPage, MeuPerfilPage, VerPerfilPage } from './pages/PerfilPages.tsx';
 import { CadastroPage, ContaPage, EntrarPage, NovaSenhaPage } from './pages/ContaPages.tsx';
 import { IntencaoPage } from './pages/IntencaoPage.tsx';
+import { EstouDisponivelPage } from './pages/EstouDisponivelPage.tsx';
 import { ConvitePage } from './pages/ConvitePage.tsx';
 import { InstalarPage } from './pages/InstalarPage.tsx';
 import { SkeletonPagina } from './components/Skeleton.tsx';
@@ -57,7 +58,7 @@ export function App() {
                 <Route path="/" element={<InicioPage />} />
                 <Route path="/mural" element={<MuralPage />} />
                 <Route path="/ensaios" element={<RequireAuth><EnsaiosPage /></RequireAuth>} />
-                <Route path="/entrar-banda/:token" element={<RequireAuth><EntrarBandaPage /></RequireAuth>} />
+                <Route path="/entrar-banda/:token" element={<EntrarBandaPage />} />
                 <Route path="/anuncio/:id" element={<AnuncioPage />} />
                 <Route path="/anuncio/:id/editar" element={<RequireAuth><EditarAnuncioPage /></RequireAuth>} />
                 <Route path="/publicar" element={<RequireAuth><PublicarPage /></RequireAuth>} />
@@ -70,6 +71,7 @@ export function App() {
                 <Route path="/perfil/editar" element={<RequireAuth><EditarPerfilPage /></RequireAuth>} />
                 <Route path="/perfil/:id" element={<RequireAuth><VerPerfilPage /></RequireAuth>} />
                 <Route path="/conta" element={<RequireAuth><ContaPage /></RequireAuth>} />
+                <Route path="/estou-disponivel" element={<RequireAuth><EstouDisponivelPage /></RequireAuth>} />
                 <Route path="/entrar" element={<EntrarPage />} />
                 <Route path="/nova-senha" element={<RequireAuth><NovaSenhaPage /></RequireAuth>} />
                 <Route path="/cadastro" element={<CadastroPage />} />

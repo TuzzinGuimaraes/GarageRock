@@ -1,21 +1,23 @@
-// Candidaturas, triagem (em análise / aprovado / não selecionado), conversas, avisos e bloqueios.
+// Candidaturas, triagem (em análise / aprovado / não selecionado), conversas, contagem de Avisos e bloqueios.
 import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { anuncios, avisos, bloqueios, contatos, ensaioParticipantes, ensaios, interesses, mensagens, usuarios, vagas } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
 import type { ServicoBanda } from './banda.js';
+import type { ServicoEstouDisponivel } from './estou-disponivel.js';
+import type { ServicoAvisos } from './avisos.js';
 import type { CargaPush } from '../push.js';
 import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.js';
 import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
-import { candidaturaSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
+import { candidaturaSchema, convidarDisponivelSchema, decisaoSchema, mensagemSchema } from '../../shared/schemas.js';
 import type {
-  Aviso, Bloqueado, CandidatoResumo, Contagens, ConversaDetalhe,
-  ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, ProximoEnsaioResumo, StatusPresenca, UsuarioCurto
+  Bloqueado, CandidatoResumo, Contagens, ConversaDetalhe,
+  ConversaResumo, DecisaoCandidatura, EstadoCandidatura, EventoConversa, MeuContato, OrigemCandidatura, ProximoEnsaioResumo, StatusPresenca, UsuarioCurto
 } from '../../shared/tipos.js';
 
-const juntar = (xs: string[]) => xs.length < 2 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1);
 const json = <T>(s: string, padrao: T): T => { try { return JSON.parse(s) as T; } catch { return padrao; } };
+const origemDe = (c: { origem: string }): OrigemCandidatura => (c.origem === 'convite' ? 'convite' : 'candidatura');
 
 function agruparPor<T, K extends keyof T>(linhas: T[], chave: K): Map<T[K], T[]> {
   const mapa = new Map<T[K], T[]>();
@@ -54,6 +56,8 @@ export function criarContatos({
   agora,
   anuncios: servicoAnuncios,
   banda: servicoBanda,
+  estouDisponivel,
+  avisos: servicoAvisos,
   ensaiosPendentes,
   notificar = () => {}
 }: {
@@ -61,7 +65,10 @@ export function criarContatos({
   agora: () => number;
   anuncios: ServicoAnuncios;
   banda: ServicoBanda;
+  estouDisponivel: ServicoEstouDisponivel;
+  avisos: ServicoAvisos;
   ensaiosPendentes: (usuarioId: number) => Promise<number>;
+  /** Push das mensagens de Conversa, que não viram Aviso. */
   notificar?: (usuarioId: number, carga: CargaPush) => void;
 }) {
   const contatoPorPar = async (anuncioId: number, interessadoId: number) =>
@@ -102,26 +109,6 @@ export function criarContatos({
     const eu = ctx.usuario.id;
     if (eu !== c.interessadoId && eu !== a.autorId) throw naoEncontrado('Conversa não encontrada.');
     return { c, a, outroId: eu === a.autorId ? c.interessadoId : a.autorId };
-  }
-
-  async function avisar(
-    paraId: number,
-    tipo: 'interesse' | 'decisao' | 'convite',
-    ref: { contatoId?: number | null; anuncioId?: number | null },
-    deId: number,
-    resumo: string,
-    push?: CargaPush
-  ) {
-    await db.orm.insert(avisos).values({
-      usuarioId: paraId,
-      tipo,
-      contatoId: ref.contatoId ?? null,
-      anuncioId: ref.anuncioId ?? null,
-      deId,
-      resumo,
-      criadoEm: agora()
-    });
-    if (push) db.depois(() => notificar(paraId, push));
   }
 
   async function marcarConversaLida(ctx: ContextoSessao, contatoId: unknown) {
@@ -190,14 +177,10 @@ export function criarContatos({
         if (!porVaga) {
           await tx.update(contatos).set({ instrumentosOferecidos: JSON.stringify(oferecidos) }).where(eq(contatos.id, c.id));
         }
-        const sobre = porVaga
-          ? `em ${juntar(novos.map(g => g!.instrumento))}`
-          : (oferecidos.length ? `oferecendo ${juntar(oferecidos)}` : 'na formação em aberto');
-        await avisar(a.autorId, 'interesse', { contatoId: c.id, anuncioId: a.id }, eu, sobre, {
-          titulo: `Nova candidatura · ${a.titulo}`,
-          corpo: `${ctx.usuario.nome} se candidatou ${sobre}`,
-          url: `/conversa/${c.id}`
-        });
+        await servicoAvisos.emitir([{
+          evento: 'candidatura', para: a.autorId, de: eu, anuncioId: a.id, contatoId: c.id,
+          porVaga, instrumentos: porVaga ? novos.map(g => g!.instrumento) : oferecidos
+        }]);
         return { contatoId: c.id };
       });
     },
@@ -219,6 +202,50 @@ export function criarContatos({
       });
     },
 
+    /**
+     * O Líder convida um músico com Estou disponível para uma Vaga: a Candidatura nasce aprovada pela Banda, com a
+     * Conversa aberta e a origem `convite`. Se o músico já tem Candidatura neste Anúncio, ela é reaproveitada.
+     */
+    async convidar(ctx: ContextoSessao, anuncioId: unknown, vagaId: unknown, entrada: unknown) {
+      const { banda: a } = await servicoBanda.exigir(ctx, validarId(anuncioId, 'Anúncio'), 'gerir');
+      const vid = validarId(vagaId, 'Vaga');
+      const vaga = (await servicoAnuncios.vagasDe(a.id)).find(v => v.id === vid);
+      if (!vaga) throw naoEncontrado('Vaga não encontrada.');
+      exigir(vaga.aberta, 'Reabra a vaga para convidar.');
+      const { usuarioId: musicoId } = validar(convidarDisponivelSchema, entrada);
+      const eu = ctx.usuario.id;
+      exigir(musicoId !== eu, 'Você não pode convidar a si mesmo.');
+      const papel = await servicoBanda.papel(musicoId, a);
+      exigir(papel !== 'lider' && papel !== 'integrante', 'Este músico já faz parte da banda.');
+      if (await bloqueio(eu, musicoId)) throw proibido('Não é possível entrar em contato com esta conta.');
+      if (!await estouDisponivel.disponivelPara(musicoId, vaga.instrumento)) {
+        throw naoEncontrado('Este músico não está disponível para esta vaga.');
+      }
+
+      const t = agora();
+      return db.transacao(async tx => {
+        const novos = await tx.insert(contatos)
+          .values({ anuncioId: a.id, interessadoId: musicoId, criadoEm: t, origem: 'convite', decisao: 'aprovado', decididoEm: t })
+          .onConflictDoNothing({ target: [contatos.anuncioId, contatos.interessadoId] })
+          .returning({ id: contatos.id });
+        // Trava a linha: dois convites em paralelo não duplicam a Vaga nem o Aviso.
+        const [c] = await tx.select().from(contatos)
+          .where(and(eq(contatos.anuncioId, a.id), eq(contatos.interessadoId, musicoId)))
+          .for('update');
+        if (c.encerradoPor) throw conflito('Este contato foi encerrado.', 'encerrado');
+        const naVaga = (await ativosDe(c.id)).some(x => x.vagaId === vaga.id);
+        if (!naVaga) await tx.insert(interesses).values({ contatoId: c.id, vagaId: vaga.id, criadoEm: t });
+        const aprovou = c.decisao !== 'aprovado';
+        if (aprovou) await tx.update(contatos).set({ decisao: 'aprovado', decididoEm: t }).where(eq(contatos.id, c.id));
+        if (novos.length || !naVaga || aprovou) {
+          await servicoAvisos.emitir([{
+            evento: 'convite-estou-disponivel', para: musicoId, de: eu, anuncioId: a.id, contatoId: c.id, instrumento: vaga.instrumento
+          }]);
+        }
+        return { contatoId: c.id };
+      });
+    },
+
     async decidir(ctx: ContextoSessao, contatoId: unknown, decisaoEntrada: unknown) {
       const { c, a, outroId } = await participante(ctx, contatoId);
       await servicoBanda.exigir(ctx, a.id, 'gerir', { incluirRemovida: true });
@@ -234,24 +261,12 @@ export function criarContatos({
         await tx.update(contatos)
           .set({ decisao, decididoEm: decisao === 'pendente' ? null : t })
           .where(eq(contatos.id, c.id));
-        if (decisao === 'aprovado') {
-          await avisar(c.interessadoId, 'decisao', { contatoId: c.id, anuncioId: a.id }, ctx.usuario.id, 'aprovado', {
-            titulo: `Candidatura aprovada · ${a.titulo}`,
-            corpo: 'A banda aprovou sua candidatura para avançar.',
-            url: `/conversa/${c.id}`
-          });
-        } else if (decisao === 'recusado') {
-          await avisar(c.interessadoId, 'decisao', { contatoId: c.id, anuncioId: a.id }, ctx.usuario.id, 'recusado', {
-            titulo: `Atualização · ${a.titulo}`,
-            corpo: 'A banda seguiu com outro perfil desta vez.',
-            url: `/conversa/${c.id}`
-          });
-        } else if (anterior === 'recusado') {
-          await avisar(c.interessadoId, 'decisao', { contatoId: c.id, anuncioId: a.id }, ctx.usuario.id, 'reaberto', {
-            titulo: `Candidatura reaberta · ${a.titulo}`,
-            corpo: 'A banda colocou sua candidatura de volta em análise.',
-            url: `/conversa/${c.id}`
-          });
+        const evento = decisao === 'aprovado' ? 'candidatura-aprovada'
+          : decisao === 'recusado' ? 'candidatura-recusada'
+          : anterior === 'recusado' ? 'candidatura-reaberta'
+          : null;
+        if (evento) {
+          await servicoAvisos.emitir([{ evento, para: c.interessadoId, de: ctx.usuario.id, anuncioId: a.id, contatoId: c.id }]);
         }
       });
       return { decisao };
@@ -317,6 +332,7 @@ export function criarContatos({
       ]);
       const eventos: EventoConversa[] = [];
       const oferecidos = json<string[]>(c.instrumentosOferecidos, []);
+      const origem = origemDe(c);
       const agrupar = (lista: typeof listaInteresses, chave: 'criadoEm' | 'encerradoEm', tipo: 'interesse' | 'retirada') => {
         const grupos = new Map<number, typeof listaInteresses>();
         for (const i of lista) {
@@ -327,6 +343,11 @@ export function criarContatos({
         }
         for (const [em, is] of grupos) {
           const insts = is.map(i => i.instrumento).filter((x): x is string => Boolean(x));
+          // Na Candidatura que nasceu de convite, o primeiro gesto é da Banda, não do músico.
+          if (tipo === 'interesse' && origem === 'convite' && em === c.criadoEm) {
+            eventos.push({ tipo: 'convite', em, de: a.autorId, instrumentos: insts });
+            continue;
+          }
           eventos.push({ tipo, em, de: c.interessadoId, instrumentos: insts.length ? insts : (tipo === 'interesse' ? oferecidos : []) });
         }
       };
@@ -384,7 +405,8 @@ export function criarContatos({
         eventos,
         encerrado: c.encerradoPor ? (c.encerradoPor === eu ? 'eu' : 'outro') : null,
         bloqueio: b ? (b.bloqueadorId === eu ? 'eu' : 'outro') : null,
-        proximoEnsaio
+        proximoEnsaio,
+        origem
       };
     },
 
@@ -444,7 +466,8 @@ export function criarContatos({
           ultima: ultima ? { de: ultima.autorId, texto: ultima.texto, em: ultima.criadaEm } : null,
           naoLidos: Number(x.naoLidos),
           encerrado: Boolean(c.encerradoPor),
-          em: Math.max(ultima?.criadaEm ?? 0, c.decididoEm ?? 0, x.ultimoInteresse ?? c.criadoEm)
+          em: Math.max(ultima?.criadaEm ?? 0, c.decididoEm ?? 0, x.ultimoInteresse ?? c.criadoEm),
+          origem: origemDe(c)
         };
       }).sort((a, b) => b.em - a.em);
     },
@@ -492,7 +515,8 @@ export function criarContatos({
           decisao: c.decisao as DecisaoCandidatura,
           estadoCandidatura: estadoCandidatura(c, ativos, ultimoFim),
           encerrado: Boolean(c.encerradoPor),
-          comTryout: comTryout.has(c.id)
+          comTryout: comTryout.has(c.id),
+          origem: origemDe(c)
         };
       });
     },
@@ -524,78 +548,6 @@ export function criarContatos({
         and(eq(contatos.interessadoId, a), eq(anuncios.autorId, b)),
         and(eq(contatos.interessadoId, b), eq(anuncios.autorId, a))
       )).limit(1))[0]),
-
-    async avisos(ctx: ContextoSessao): Promise<Aviso[]> {
-      const eu = ctx.usuario.id;
-      const linhas = await db.orm.select({
-        id: avisos.id,
-        tipo: avisos.tipo,
-        contatoId: avisos.contatoId,
-        ensaioId: avisos.ensaioId,
-        refAnuncioId: sql<number | null>`COALESCE(${avisos.anuncioId}, ${contatos.anuncioId})`,
-        resumo: avisos.resumo,
-        lido: avisos.lido,
-        em: avisos.criadoEm,
-        titulo: anuncios.titulo,
-        deId: usuarios.id,
-        deNome: usuarios.nome,
-        deInstrumentos: usuarios.instrumentos,
-        deTemFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
-        deFotoVersao: usuarios.fotoAtualizadaEm
-      })
-        .from(avisos)
-        .innerJoin(usuarios, eq(usuarios.id, avisos.deId))
-        .leftJoin(contatos, eq(contatos.id, avisos.contatoId))
-        .leftJoin(anuncios, eq(anuncios.id, sql`COALESCE(${avisos.anuncioId}, ${contatos.anuncioId})`))
-        .where(and(eq(avisos.usuarioId, eu), ne(avisos.tipo, 'mensagem')))
-        .orderBy(desc(avisos.id))
-        .limit(100);
-
-      const ensaioIds = [...new Set(linhas.map(l => l.ensaioId).filter((x): x is number => x != null))];
-      const ensaioMapa = new Map<number, ProximoEnsaioResumo>();
-      if (ensaioIds.length) {
-        const rows = await db.orm.select({
-          id: ensaios.id,
-          titulo: ensaios.titulo,
-          dataInicio: ensaios.dataInicio,
-          duracaoMin: ensaios.duracaoMin,
-          localTexto: ensaios.localTexto,
-          canceladoEm: ensaios.canceladoEm,
-          instrumentos: ensaioParticipantes.instrumentos,
-          status: ensaioParticipantes.status
-        })
-          .from(ensaios)
-          .leftJoin(ensaioParticipantes, and(eq(ensaioParticipantes.ensaioId, ensaios.id), eq(ensaioParticipantes.usuarioId, eu)))
-          .where(inArray(ensaios.id, ensaioIds));
-        for (const r of rows) {
-          if (r.canceladoEm) continue;
-          ensaioMapa.set(r.id, {
-            id: r.id,
-            titulo: r.titulo,
-            dataInicio: r.dataInicio,
-            duracaoMin: r.duracaoMin,
-            localTexto: r.localTexto,
-            instrumentos: json<string[]>(r.instrumentos || '[]', []),
-            status: (r.status || 'confirmado') as StatusPresenca,
-            meuStatus: (r.status || 'confirmado') as StatusPresenca
-          });
-        }
-      }
-
-      return linhas.map(n => ({
-        id: n.id,
-        tipo: n.tipo as Aviso['tipo'],
-        contatoId: n.contatoId,
-        anuncioId: n.refAnuncioId,
-        ensaioId: n.ensaioId ?? null,
-        ensaio: n.ensaioId ? (ensaioMapa.get(n.ensaioId) ?? null) : null,
-        de: perfilDe({ id: n.deId, nome: n.deNome, instrumentos: n.deInstrumentos, temFoto: n.deTemFoto, fotoAtualizadaEm: n.deFotoVersao }),
-        resumo: n.resumo,
-        titulo: n.titulo || '',
-        lido: Boolean(n.lido),
-        em: n.em
-      }));
-    },
 
     async contagens(ctx: ContextoSessao): Promise<Contagens> {
       const eu = ctx.usuario.id;

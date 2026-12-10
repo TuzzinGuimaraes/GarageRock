@@ -36,7 +36,8 @@ export interface ClienteTeste {
   email?: string;
 }
 
-export async function iniciar() {
+// `env`: variáveis de ambiente lidas pela configuração do app (por exemplo, ROTINA_SEGREDO).
+export async function iniciar({ env = {} }: { env?: NodeJS.ProcessEnv } = {}) {
   const relogio = { t: Date.UTC(2026, 11, 1, 12) };
   const agora = () => relogio.t;
   let db: Banco;
@@ -56,7 +57,7 @@ export async function iniciar() {
     assunto: 'mailto:t@t',
     enviar: (sub, corpo) => { enviados.push({ endpoint: sub.endpoint, ...JSON.parse(corpo) }); return Promise.resolve(); }
   });
-  const config = { ...lerConfig({}), android: { pacote: 'br.app.garagerock.twa', impressoes: ['AA:BB'] } };
+  const config = { ...lerConfig(env), android: { pacote: 'br.app.garagerock.twa', impressoes: ['AA:BB'] } };
   const pendentes = new Set<Promise<unknown>>();
   const aoFundo = (p: Promise<unknown>) => {
     const q = p.finally(() => pendentes.delete(q));

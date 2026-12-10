@@ -24,6 +24,14 @@
       "destination": "/api"
     },
     {
+      "source": "/anuncio/:id",
+      "destination": "/api"
+    },
+    {
+      "source": "/entrar-banda/:token",
+      "destination": "/api"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

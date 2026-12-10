@@ -14,6 +14,7 @@ import {
   formatarDiaDaSemana,
   formatarDuracao,
   formatarHora,
+  formatarRepeticao,
   inicioDaJanelaDeResposta,
   instanteDe,
   nomeDoMes,
@@ -86,6 +87,18 @@ describe('calendário', () => {
     expect(deslocarMes(2026, 12, 1)).toEqual({ ano: 2027, mes: 1 });
     expect(deslocarMes(2026, 1, -1)).toEqual({ ano: 2025, mes: 12 });
     expect(deslocarMes(2026, 6, 0)).toEqual({ ano: 2026, mes: 6 });
+  });
+});
+
+describe('Ensaio que se repete', () => {
+  it('diz o dia da semana com o gênero certo e a hora de Brasília', () => {
+    expect(formatarRepeticao(sabado15h, br)).toBe('todo sábado às 15:00');
+    // Sexta 04/12, 22:00 UTC = 19:00 em Brasília
+    expect(formatarRepeticao(Date.UTC(2026, 11, 4, 22, 0), br)).toBe('toda sexta às 19:00');
+    // 02:30 UTC de domingo ainda é sábado à noite em Brasília
+    expect(formatarRepeticao(viradaUtc, br)).toBe('todo sábado às 23:30');
+    expect(formatarRepeticao(viradaUtc, utc)).toBe('todo domingo às 02:30');
+    expect(formatarRepeticao(Date.UTC(2026, 11, 7, 23, 0), br)).toBe('toda segunda às 20:00');
   });
 });
 

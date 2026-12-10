@@ -1,7 +1,9 @@
 // Servidor HTTP em Hono: API JSON em /api, assetlinks e fallback estático da SPA (dist/).
+import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { getRequestListener } from '@hono/node-server';
@@ -11,11 +13,17 @@ import type { ServicoPush } from './push.js';
 import { ErroHttp, naoAutenticado, proibido, recusar } from './erros.js';
 import { criarContas, DURACAO_SESSAO, usuarioPublico, type ContextoSessao } from './dominio/contas.js';
 import { criarAnuncios } from './dominio/anuncios.js';
+import { criarAlertaDeVagas } from './dominio/alerta-de-vagas.js';
+import { criarAvisos } from './dominio/avisos.js';
 import { criarBanda } from './dominio/banda.js';
 import { criarContatos } from './dominio/contatos.js';
 import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
+import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
+import { criarPrevia, type BandaNaPrevia } from './dominio/previa.js';
+import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pagina.js';
+import { pngDeSvg, svgDaBanda } from './previa/imagem.js';
 import type { RespostaSessao } from '../shared/tipos.js';
 import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
 
@@ -29,6 +37,13 @@ const TIPOS: Record<string, string> = {
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; " +
   "manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
 const LIMITE_CORPO = 1024 * 1024;
+
+// Compara o cabeçalho `Authorization: Bearer <segredo>` em tempo constante: os dois lados viram um hash do mesmo
+// tamanho antes do timingSafeEqual, então nem o tamanho nem o começo do segredo vazam pelo tempo de resposta.
+function segredoConfere(cabecalho: string | undefined, segredo: string): boolean {
+  const hash = (s: string) => crypto.createHash('sha256').update(s).digest();
+  return crypto.timingSafeEqual(hash(cabecalho ?? ''), hash(`Bearer ${segredo}`));
+}
 
 type EnvHono = {
   Variables: {
@@ -59,18 +74,33 @@ export function criarApp({
   const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]): void => { aoFundo(push.notificar(id, carga)); };
   const contas = criarContas({ db, agora });
   const banda = criarBanda({ db });
-  const anuncios = criarAnuncios({ db, agora, banda, notificar });
-  const ensaios = criarEnsaios({ db, agora, banda, notificar });
-  const contatos = criarContatos({ db, agora, anuncios, banda, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
-  const perfis = criarPerfis({ db, agora, anuncios, contatos });
+  const avisos = criarAvisos({ db, agora, notificar });
+  const alerta = criarAlertaDeVagas({ db, agora, banda, avisos, enviarPush: (id, carga) => push.notificar(id, carga), aoFundo });
+  const anuncios = criarAnuncios({ db, agora, banda, alerta, avisos });
+  const ensaios = criarEnsaios({ db, agora, banda, avisos });
+  const estouDisponivel = criarEstouDisponivel({ db, agora, banda });
+  const contatos = criarContatos({ db, agora, anuncios, banda, estouDisponivel, avisos, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
+  const perfis = criarPerfis({ db, agora, anuncios, contatos, estouDisponivel });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
+  const previa = criarPrevia({ anuncios });
   const pasta = path.join(config.raiz, 'dist');
+  // PNG da prévia quando não há Banda para mostrar ou a geração falha (gerado por scripts/gerar-previa-padrao.ts).
+  let previaPadrao: Uint8Array<ArrayBuffer> | undefined;
+  // Caminho literal com import.meta.url para a Vercel incluir o arquivo no pacote da função (ver server/previa/imagem.ts).
+  const arquivoPadrao = fileURLToPath(new URL('../web/public/previa-padrao.png', import.meta.url));
+  const imagemPadrao = () => (previaPadrao ??= new Uint8Array(fs.readFileSync(arquivoPadrao)));
   const limitar = (chave: string, max: number) => contas.limitar(chave, max);
 
   const app = new Hono<EnvHono>();
 
   const seguro = (c: Context<EnvHono>) =>
     config.cookieSeguro || (config.confiarProxy && c.req.header('x-forwarded-proto') === 'https');
+
+  // Endereço público do app, para as URLs absolutas da prévia (og:url e og:image).
+  const origem = (c: Context<EnvHono>) => {
+    const host = c.req.header('host') || '';
+    return /^[\w.-]+(:\d+)?$/.test(host) ? `${seguro(c) ? 'https' : 'http'}://${host}` : '';
+  };
 
   const definirCookie = (c: Context<EnvHono>, token: string) => {
     setCookie(c, 'sessao', token, {
@@ -114,11 +144,12 @@ export function criarApp({
     c.header('Permissions-Policy', 'geolocation=(), camera=(), microphone=()');
   });
 
-  // Proteção CSRF, parsing JSON com limite de 1 MB e carga da sessão em /api/*.
+  // Proteção CSRF, parsing JSON com limite de 1 MB e carga da sessão em /api/*. A rotina não usa cookie nem corpo
+  // (é protegida pelo segredo no cabeçalho) e fica de fora, para o cron-job.org não precisar mandar JSON.
   app.use('/api/*', async (c, next) => {
     const metodo = c.req.method;
     let corpo: Record<string, unknown> = {};
-    if (metodo !== 'GET' && metodo !== 'HEAD') {
+    if (metodo !== 'GET' && metodo !== 'HEAD' && c.req.path !== '/api/rotina') {
       if (!/^application\/json\b/.test(c.req.header('content-type') || '')) {
         throw new ErroHttp(415, 'Envie JSON.');
       }
@@ -204,6 +235,7 @@ export function criarApp({
   });
   app.put('/api/perfil/intencao', async c => c.json(await perfis.definirIntencao(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/localizacao', async c => c.json(await perfis.definirLocalizacao(exigirSessao(c), c.get('corpo'))));
+  app.put('/api/perfil/alerta-vagas', async c => c.json(await perfis.definirAlertaVagas(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/foto', async c => {
     await perfis.definirFoto(exigirSessao(c), c.get('corpo').foto);
     return c.json({ ok: true });
@@ -220,6 +252,16 @@ export function criarApp({
       status: 200,
       headers: { 'Content-Type': f.tipo, 'Cache-Control': cache, 'Content-Length': String(f.bytes.length) }
     });
+  });
+
+  // ---------------- Estou disponível ----------------
+  app.get('/api/estou-disponivel', async c => c.json(await estouDisponivel.minha(exigirSessao(c))));
+  app.put('/api/estou-disponivel', async c => c.json(await estouDisponivel.publicar(exigirSessao(c), c.get('corpo'))));
+  app.post('/api/estou-disponivel/pausa', async c => c.json(await estouDisponivel.pausar(exigirSessao(c), c.get('corpo').pausado)));
+  app.post('/api/estou-disponivel/confirmar', async c => c.json(await estouDisponivel.confirmar(exigirSessao(c))));
+  app.delete('/api/estou-disponivel', async c => {
+    await estouDisponivel.retirar(exigirSessao(c));
+    return c.json({ ok: true });
   });
 
   // ---------------- anúncios, vagas e formação ----------------
@@ -249,6 +291,10 @@ export function criarApp({
     await anuncios.alterarVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo').aberta);
     return c.json({ ok: true });
   });
+  app.get('/api/anuncios/:id/vagas/:vaga/disponiveis', async c =>
+    c.json(await estouDisponivel.paraVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'))));
+  app.post('/api/anuncios/:id/vagas/:vaga/convidar', async c =>
+    c.json(await contatos.convidar(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo'))));
   app.post('/api/anuncios/:id/pausa', async c => {
     await anuncios.pausar(exigirSessao(c), c.req.param('id'), c.get('corpo').pausado);
     return c.json({ ok: true });
@@ -292,7 +338,8 @@ export function criarApp({
   app.post('/api/anuncios/:id/convite-banda', async c => c.json({
     token: await anuncios.gerarConviteBanda(exigirSessao(c), c.req.param('id'))
   }));
-  app.get('/api/convite-banda/:token', async c => c.json(await anuncios.verConviteBanda(exigirSessao(c), c.req.param('token'))));
+  // Público: quem recebeu o Link da banda vê a Banda antes de ter conta (ticket 14).
+  app.get('/api/convite-banda/:token', async c => c.json(await anuncios.verConviteBanda(sessaoOuNula(c), c.req.param('token'))));
   app.post('/api/convite-banda/:token/entrar', async c => c.json(await anuncios.entrarComConviteBanda(exigirSessao(c), c.req.param('token'), c.get('corpo'))));
   app.post('/api/anuncios/:id/efetivar/:contatoId', async c => {
     await anuncios.efetivarCandidato(exigirSessao(c), c.req.param('id'), c.req.param('contatoId'));
@@ -302,14 +349,12 @@ export function criarApp({
   // ---------------- ensaios e tryouts ----------------
   app.get('/api/ensaios', async c => c.json(await ensaios.listar(exigirSessao(c))));
   app.post('/api/ensaios', async c => c.json(await ensaios.criar(exigirSessao(c), c.get('corpo')), 201));
-  app.patch('/api/ensaios/:id', async c => {
-    await ensaios.editar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
-    return c.json({ ok: true });
-  });
+  app.patch('/api/ensaios/:id', async c => c.json({ ok: true, ...await ensaios.editar(exigirSessao(c), c.req.param('id'), c.get('corpo')) }));
   app.delete('/api/ensaios/:id', async c => {
-    await ensaios.cancelar(exigirSessao(c), c.req.param('id'));
+    await ensaios.cancelar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
   });
+  app.post('/api/ensaios/:id/pendencias', async c => c.json(await ensaios.trazerPendencia(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
   app.post('/api/ensaios/:id/presenca', async c => {
     await ensaios.responderPresenca(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
@@ -341,7 +386,7 @@ export function criarApp({
     await contatos.reabrir(exigirSessao(c), c.req.param('id'));
     return c.json({ ok: true });
   });
-  app.get('/api/avisos', async c => c.json(await contatos.avisos(exigirSessao(c))));
+  app.get('/api/avisos', async c => c.json(await avisos.listar(exigirSessao(c))));
   app.get('/api/avisos/contagem', async c => c.json(await contatos.contagens(exigirSessao(c))));
   app.post('/api/avisos/lidos', async c => {
     await contatos.marcarLidos(exigirSessao(c), c.get('corpo'));
@@ -392,8 +437,54 @@ export function criarApp({
     return c.json({ ok: true });
   });
 
+  // ---------------- prévia no WhatsApp (ticket 14) ----------------
+  // Imagem 1200 × 630 da Banda. Com a versão certa na URL, o cache é longo: a versão muda com nome, estilos ou Região.
+  app.get('/api/anuncios/:id/imagem.png', async c => {
+    const r = await previa.paraImagem(c.req.param('id'), c.req.query('v'));
+    let png: Uint8Array<ArrayBuffer> | undefined;
+    if (r) {
+      try { png = new Uint8Array(pngDeSvg(svgDaBanda(r.banda))); } catch (e) { console.error('prévia: falhou ao gerar a imagem', e); }
+    }
+    const longo = Boolean(png && r?.versaoCerta);
+    png ??= imagemPadrao();
+    return new Response(png, {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Content-Length': String(png.byteLength),
+        'Cache-Control': longo ? 'public, max-age=31536000, s-maxage=31536000, immutable' : 'public, max-age=3600'
+      }
+    });
+  });
+
+  // ---------------- rotina de hora em hora (ticket 15) ----------------
+  // Chamada pelo cron-job.org com `Authorization: Bearer <ROTINA_SEGREDO>`. Sem o segredo configurado, falha fechada.
+  app.post('/api/rotina', async c => {
+    if (!config.rotinaSegredo) throw new ErroHttp(503, 'Rotina desligada: defina ROTINA_SEGREDO.', 'rotina_desligada');
+    if (!segredoConfere(c.req.header('authorization'), config.rotinaSegredo)) {
+      throw new ErroHttp(401, 'Segredo da rotina inválido.', 'segredo_invalido');
+    }
+    // Primeiro as séries ganham as ocorrências que faltam (sempre 8 semanas à frente), depois saem os lembretes.
+    const ocorrencias = await ensaios.estenderSeries();
+    return c.json({ ...await ensaios.enviarLembretes(), ocorrencias });
+  });
+
   // 404 explícito para rotas /api/* desconhecidas.
   app.all('/api/*', c => c.json({ erro: 'Rota não encontrada.', codigo: 'nao-encontrado' }, 404));
+
+  // HTML do Anúncio e do Link da banda com as metatags og: (na Vercel, rewrites para a função). O resto segue estático.
+  // Se a busca da Banda falhar, a página sai com as metatags do app: o app abre do mesmo jeito.
+  const paginaComPrevia = async (c: Context<EnvHono>, tipo: 'anuncio' | 'link-da-banda', buscar: () => Promise<BandaNaPrevia | null>) => {
+    let banda: BandaNaPrevia | null = null;
+    try { banda = await buscar(); } catch (e) { console.error('prévia: falhou ao buscar a Banda', e); }
+    const url = origem(c) + c.req.path;
+    const metas = banda ? metasDaBanda(banda, tipo, origem(c), url) : metasDoApp(origem(c), url);
+    c.header('Content-Security-Policy', CSP);
+    c.header('Cache-Control', 'no-cache');
+    return c.html(comMetas(await lerModeloDoApp(pasta, origem(c)), metas));
+  };
+  app.get('/anuncio/:id', c => paginaComPrevia(c, 'anuncio', () => previa.doAnuncio(c.req.param('id'))));
+  app.get('/entrar-banda/:token', c => paginaComPrevia(c, 'link-da-banda', () => previa.doLinkDaBanda(c.req.param('token'))));
 
   // Arquivos estáticos e fallback da SPA (em produção na Vercel a CDN serve dist/ diretamente).
   app.get('*', c => {

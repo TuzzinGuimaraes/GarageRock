@@ -93,6 +93,14 @@ export function formatarDataHoraCurta(ms: number, op: OpcoesTempo = {}): string 
   return `${formatarDataCurta(ms, op)} às ${formatarHora(ms, op)}`;
 }
 
+const REPETICAO = ['todo domingo', 'toda segunda', 'toda terça', 'toda quarta', 'toda quinta', 'toda sexta', 'todo sábado'];
+
+/** "toda sexta às 19:00", "todo sábado às 15:00": a regra de um Ensaio que se repete. */
+export function formatarRepeticao(ms: number, op: OpcoesTempo = {}): string {
+  const p = partesDoInstante(ms, op);
+  return `${REPETICAO[p.diaSemana]} às ${dois(p.hora)}:${dois(p.minuto)}`;
+}
+
 /** "1h", "1h30", "2h". */
 export function formatarDuracao(minutos: number): string {
   const h = Math.floor(minutos / 60);

@@ -13,7 +13,7 @@ import type { Contagens } from '@shared/tipos';
 const ROTAS_LARGAS = /^\/(ensaios|meus-anuncios\/[^/]+)\/?$/;
 
 // Formulários com rodapé de ação próprio: a barra de abas sai para não cobrir os botões (ADR 0004).
-const ROTAS_SEM_ABAS = /^\/(cadastro|entrar|publicar|bem-vindo)\/?$/;
+const ROTAS_SEM_ABAS = /^\/(cadastro|entrar|publicar|bem-vindo|estou-disponivel)\/?$/;
 
 export function Layout() {
   const { usuario, trocaDeSenhaObrigatoria } = useSessao();
@@ -51,7 +51,7 @@ export function Layout() {
     if (p.startsWith('/conversa')) return 'conversas';
     if (p.startsWith('/meus-anuncios') || p === '/publicar' || p.endsWith('/editar')) return 'bandas';
     if (p.startsWith('/avisos')) return 'avisos';
-    if (p.startsWith('/entrar')) return 'entrar';
+    if (p === '/entrar') return 'entrar';
     if (p.startsWith('/cadastro')) return 'cadastro';
     return null;
   })();
@@ -117,7 +117,7 @@ export function Layout() {
       <main
         id="conteudo"
         tabIndex={-1}
-        className={`px-4 ${semAbas ? 'pb-[calc(120px+env(safe-area-inset-bottom))]' : 'pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))]'} lg:px-8 lg:pb-10 ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}
+        className={`px-4 ${semAbas ? 'pb-[calc(136px+env(safe-area-inset-bottom))]' : 'pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))] lg:pb-10'} lg:px-8 ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}
       >
         <div className={`mx-auto max-w-[520px] ${largo ? 'lg:max-w-[1200px]' : 'lg:max-w-[760px]'}`}>
           <Outlet />

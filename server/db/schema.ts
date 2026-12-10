@@ -1,5 +1,5 @@
 // Schema Drizzle ORM espelhando exatamente as tabelas do Postgres (Neon / PGlite).
-import { pgTable, bigserial, bigint, text, integer, smallint, customType, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, bigserial, bigint, text, integer, smallint, customType, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => 'bytea'
@@ -27,6 +27,10 @@ export const usuarios = pgTable('usuarios', {
   intencao: text('intencao'),
   regiao: text('regiao'),
   nivel: text('nivel'),
+  /** "Avise-me de vagas" (ticket 13). Desligado por padrão. */
+  alertaVagas: smallint('alerta_vagas').notNull().default(0),
+  /** Último push de vagas: no máximo um a cada 24 horas. */
+  ultimoPushVagasEm: bigint('ultimo_push_vagas_em', { mode: 'number' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -96,7 +100,22 @@ export const contatos = pgTable('contatos', {
   decididoEm: bigint('decidido_em', { mode: 'number' }),
   instrumentosOferecidos: text('instrumentos_oferecidos').notNull().default('[]'),
   lidoAutorMsgId: bigint('lido_autor_msg_id', { mode: 'number' }).notNull().default(0),
-  lidoInteressadoMsgId: bigint('lido_interessado_msg_id', { mode: 'number' }).notNull().default(0)
+  lidoInteressadoMsgId: bigint('lido_interessado_msg_id', { mode: 'number' }).notNull().default(0),
+  /** `convite`: a Banda criou a Candidatura a partir do Estou disponível do músico. */
+  origem: text('origem').notNull().default('candidatura')
+});
+
+// Estou disponível: uma oferta por pessoa. Expirada é derivada de `confirmadoEm` na leitura.
+export const estouDisponivel = pgTable('estou_disponivel', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  usuarioId: bigint('usuario_id', { mode: 'number' }).notNull().unique().references(() => usuarios.id, { onDelete: 'cascade' }),
+  instrumentos: text('instrumentos').notNull(),
+  nivel: text('nivel').notNull(),
+  regiao: text('regiao').notNull(),
+  frase: text('frase').notNull().default(''),
+  pausado: smallint('pausado').notNull().default(0),
+  confirmadoEm: bigint('confirmado_em', { mode: 'number' }).notNull(),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
 export const interesses = pgTable('interesses', {
@@ -124,8 +143,15 @@ export const avisos = pgTable('avisos', {
   contatoId: bigint('contato_id', { mode: 'number' }).references(() => contatos.id),
   anuncioId: bigint('anuncio_id', { mode: 'number' }).references(() => anuncios.id),
   ensaioId: bigint('ensaio_id', { mode: 'number' }).references(() => ensaios.id, { onDelete: 'cascade' }),
+  /** Aviso de tipo `vaga`: a Vaga que abriu. */
+  vagaId: bigint('vaga_id', { mode: 'number' }).references(() => vagas.id, { onDelete: 'cascade' }),
   deId: bigint('de_id', { mode: 'number' }).notNull().references(() => usuarios.id),
-  resumo: text('resumo').notNull(),
+  /** Texto gravado pelo código anterior ao módulo Avisos: reserva para Avisos sem `evento`. */
+  resumo: text('resumo').notNull().default(''),
+  /** O que aconteceu (`EventoAviso`); o texto sai daqui na leitura. Vazio nos Avisos antigos. */
+  evento: text('evento'),
+  /** O que o evento precisa além das referências (instrumentos, resposta de Presença), em JSON. */
+  dados: text('dados').notNull().default('{}'),
   lido: smallint('lido').notNull().default(0),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
@@ -183,6 +209,27 @@ export const ensaios = pgTable('ensaios', {
   localTexto: text('local_texto').notNull().default(''),
   observacoes: text('observacoes').notNull().default(''),
   canceladoEm: bigint('cancelado_em', { mode: 'number' }),
+  /** Quando a rotina mandou o lembrete da véspera; mudar a data apaga, para o lembrete valer para a data nova. */
+  lembreteEnviadoEm: bigint('lembrete_enviado_em', { mode: 'number' }),
+  /** Ocorrência de um Ensaio que se repete (ticket 16): a série e a semana dela (0 = primeira). Vazio no avulso. */
+  serieId: bigint('serie_id', { mode: 'number' }).references(() => ensaioSeries.id, { onDelete: 'set null' }),
+  serieOrdem: integer('serie_ordem'),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
+});
+
+// Ensaio que se repete toda semana (ticket 16): a regra. Cada ocorrência é um Ensaio normal com `serieId`.
+// O dia da semana e a hora saem de `inicio`, a primeira ocorrência, na hora de Brasília (ADR 0003).
+export const ensaioSeries = pgTable('ensaio_series', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  anuncioId: bigint('anuncio_id', { mode: 'number' }).notNull().references(() => anuncios.id, { onDelete: 'cascade' }),
+  criadorId: bigint('criador_id', { mode: 'number' }).notNull().references(() => usuarios.id),
+  titulo: text('titulo').notNull(),
+  inicio: bigint('inicio', { mode: 'number' }).notNull(),
+  duracaoMin: integer('duracao_min').notNull().default(120),
+  localTexto: text('local_texto').notNull().default(''),
+  observacoes: text('observacoes').notNull().default(''),
+  /** 0 depois de "Este e os próximos": a rotina não estende mais. */
+  ativa: smallint('ativa').notNull().default(1),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -203,11 +250,13 @@ export const ensaioNotas = pgTable('ensaio_notas', {
   momento: text('momento').notNull(),
   texto: text('texto').notNull(),
   concluido: smallint('concluido').notNull().default(0),
+  /** Item trazido das pendências do último Ensaio (ticket 16): o item de lá. */
+  trazidaDe: bigint('trazida_de', { mode: 'number' }).references((): AnyPgColumn => ensaioNotas.id, { onDelete: 'set null' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
 export const schema = {
   usuarios, sessoes, anuncios, vagas, integrantes, contatos, interesses,
   mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, migracoes,
-  ensaios, ensaioParticipantes, ensaioNotas
+  ensaios, ensaioSeries, ensaioParticipantes, ensaioNotas, estouDisponivel
 };

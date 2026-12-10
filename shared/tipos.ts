@@ -23,6 +23,8 @@ export interface UsuarioPublico extends UsuarioCurto {
   /** Vazios em contas antigas: o app convida a completar. */
   regiao: Regiao | null;
   nivel: Nivel | null;
+  /** "Avise-me de vagas": Aviso quando abre uma Vaga compatível. */
+  alertaVagas: boolean;
 }
 
 export interface RespostaSessao {
@@ -43,6 +45,7 @@ export interface PerfilMeu extends PerfilPublico {
   intencao: Intencao | null;
   regiao: Regiao | null;
   nivel: Nivel | null;
+  alertaVagas: boolean;
 }
 
 export interface VagaAberta {
@@ -134,6 +137,37 @@ export interface Vinculo {
   aparecer: boolean;
 }
 
+/** De onde veio a Candidatura: o músico se candidatou ou a Banda o convidou pelo Estou disponível. */
+export type OrigemCandidatura = 'candidatura' | 'convite';
+
+/** A oferta Estou disponível de quem está na sessão. */
+export interface EstouDisponivel {
+  instrumentos: string[];
+  nivel: Nivel;
+  regiao: Regiao;
+  frase: string;
+  pausado: boolean;
+  /** 30 dias sem confirmar: as Bandas deixam de ver até "Ainda estou procurando". */
+  expirada: boolean;
+  /** A partir de 23 dias sem confirmar, o Início pede a confirmação. */
+  pedirConfirmacao: boolean;
+  confirmadoEm: number;
+  expiraEm: number;
+  criadoEm: number;
+}
+
+/** Músico com Estou disponível para uma Vaga, como o Líder vê. */
+export interface MusicoDisponivel {
+  usuario: UsuarioCurto;
+  instrumentos: string[];
+  nivel: Nivel;
+  regiao: Regiao;
+  frase: string;
+  confirmadoEm: number;
+  /** Candidatura dele neste Anúncio, se já existe: o convite a reaproveita. */
+  contatoId: number | null;
+}
+
 export interface CandidatoResumo {
   contatoId: number;
   usuario: UsuarioCurto;
@@ -144,10 +178,13 @@ export interface CandidatoResumo {
   encerrado: boolean;
   /** Há um Ensaio de Tryout marcado e não cancelado para este Candidato. */
   comTryout: boolean;
+  origem: OrigemCandidatura;
 }
 
 export type EventoConversa =
   | { tipo: 'interesse' | 'retirada'; em: number; de: number; instrumentos: string[] }
+  /** A Banda convidou o músico pelo Estou disponível (`de` é o Líder). */
+  | { tipo: 'convite'; em: number; de: number; instrumentos: string[] }
   | { tipo: 'mensagem'; id: number; de: number; texto: string; em: number };
 
 export interface ConversaResumo {
@@ -163,6 +200,7 @@ export interface ConversaResumo {
   naoLidos: number;
   encerrado: boolean;
   em: number;
+  origem: OrigemCandidatura;
 }
 
 export interface ProximoEnsaioResumo {
@@ -191,15 +229,43 @@ export interface ConversaDetalhe {
   encerrado: 'eu' | 'outro' | null;
   bloqueio: 'eu' | 'outro' | null;
   proximoEnsaio?: ProximoEnsaioResumo | null;
+  origem: OrigemCandidatura;
 }
+
+export type TipoAviso = 'interesse' | 'decisao' | 'convite' | 'ensaio' | 'vaga';
+
+/** O que aconteceu, gravado no Aviso pelo módulo Avisos (ticket 15). Avisos mais antigos não têm evento. */
+export type EventoAviso =
+  | 'candidatura'
+  | 'convite-estou-disponivel'
+  | 'candidatura-aprovada'
+  | 'candidatura-recusada'
+  | 'candidatura-reaberta'
+  | 'convite-de-formacao-aceito'
+  | 'entrou-pelo-link-da-banda'
+  | 'efetivado'
+  | 'vaga-nova'
+  | 'ensaio-marcado'
+  | 'tryout'
+  | 'ensaio-cancelado'
+  | 'presenca'
+  | 'lembrete'
+  | 'serie-marcada'
+  | 'serie-cancelada';
 
 export interface Aviso {
   id: number;
-  tipo: 'interesse' | 'decisao' | 'convite' | 'ensaio';
+  tipo: TipoAviso;
+  evento: EventoAviso | null;
+  /** Para onde o Aviso leva (o mesmo destino do push). */
+  url: string;
   contatoId: number | null;
   anuncioId: number | null;
   ensaioId?: number | null;
   ensaio?: ProximoEnsaioResumo | null;
+  /** Aviso de tipo `vaga`: a Vaga que abriu, como está agora, e a Região da Banda. */
+  vaga?: VagaGestao | null;
+  regiao?: Regiao | null;
   de: UsuarioCurto;
   resumo: string;
   titulo: string;
@@ -226,9 +292,12 @@ export interface ConviteDetalhe {
   souAutor: boolean;
 }
 
+/** Link da banda: aberto também sem conta, só com dados públicos da Banda (ticket 14). */
 export interface ConviteBandaDetalhe {
-  anuncio: { id: number; titulo: string; estilos: string[] };
+  anuncio: { id: number; titulo: string; estilos: string[]; regiao: Regiao | null };
   autor: string;
+  /** Formação pública: quem toca o quê, como aparece no Anúncio. */
+  formacao: { instrumento: string; nome: string }[];
   souAutor: boolean;
   jaIntegrante: boolean;
 }
@@ -269,9 +338,21 @@ export interface Ensaio {
   meuStatus: StatusPresenca;
   podeGerir: boolean;
   podeCancelar: boolean;
+  /** Ocorrência de um Ensaio que se repete toda semana, numa série que continua (ticket 16). */
+  repete: boolean;
   participantes: EnsaioParticipante[];
   notas: EnsaioNota[];
+  /** Só no próximo Ensaio da Banda, para Integrantes: os itens de Pauta não concluídos do último que já passou. */
+  pendencias: PendenciasDaPauta | null;
 }
+
+export interface PendenciasDaPauta {
+  ensaio: { id: number; titulo: string; dataInicio: number };
+  itens: EnsaioNota[];
+}
+
+/** Editar ou cancelar uma ocorrência de um Ensaio que se repete vale "Só este" ou "Este e os próximos". */
+export type AlcanceEnsaio = 'so-este' | 'este-e-proximos';
 
 export interface DenunciaAdmin {
   id: number;

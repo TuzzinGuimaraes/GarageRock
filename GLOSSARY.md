@@ -28,8 +28,12 @@ _Avoid_: line-up, elenco
 Link para uma pessoa específica ocupar um lugar da Formação. Ela vira Integrante quando aceita e o Líder confirma.
 
 **Link da banda**:
-Link que o Líder compartilha para qualquer pessoa entrar na Banda como Integrante, escolhendo o instrumento.
+Link que o Líder compartilha para qualquer pessoa entrar na Banda como Integrante, escolhendo o instrumento. Abre também sem conta: mostra a Banda e leva a entrar ou criar conta, voltando ao convite depois.
 _Avoid_: convite da banda
+
+**Prévia**:
+O cartão que o WhatsApp mostra quando alguém compartilha o Anúncio ou o Link da banda: nome, estilos, Região, Vagas abertas e uma imagem com a capa da Banda. Banda removida ou de Líder suspenso, e Anúncio fora do Mural, mostram só o Garage Rock.
+_Avoid_: preview, card
 
 ## Procura
 
@@ -48,7 +52,7 @@ Instrumento que a Banda procura num Anúncio. Fica aberta ou fechada.
 Anúncio que aceita qualquer instrumento, para quem está começando a Banda do zero.
 
 **Candidatura**:
-Gesto de um músico de se oferecer para uma ou mais Vagas de um Anúncio, sem precisar escrever. O Líder decide: pendente, aprovada ou recusada.
+Gesto de um músico de se oferecer para uma ou mais Vagas de um Anúncio, sem precisar escrever. O Líder decide: pendente, aprovada ou recusada. Também nasce quando o Líder convida um músico com Estou disponível para uma Vaga: aí já vem aprovada pela Banda, com a Conversa aberta.
 _Avoid_: interesse, contato, match
 
 **Candidato**:
@@ -64,7 +68,7 @@ Troca de mensagens privada entre a Banda e um Candidato. Há uma por Candidatura
 _Avoid_: chat, contato
 
 **Estou disponível**:
-Oferta de um músico sem Banda, com instrumento, Nível, Região e uma frase, para que Bandas o convidem. Não é um diretório de pessoas.
+Oferta de um músico, uma por pessoa, com até 3 instrumentos, Nível, Região e uma frase, para que Bandas o convidem. Só o Líder de uma Banda com Vaga aberta num desses instrumentos a vê. Sai do ar quando pausada ou depois de 30 dias sem confirmação. Não é um diretório de pessoas.
 _Avoid_: procuro banda, perfil público
 
 **Intenção**:
@@ -95,15 +99,31 @@ Resposta de cada pessoa chamada para um Ensaio: Vou, Não vou ou ainda sem respo
 **Pauta**:
 Lista de itens a passar num Ensaio, que se marcam como feitos. Candidatos chamados para um Tryout também a veem.
 
+**Ensaio que se repete**:
+Ensaio marcado toda semana, no mesmo dia e na mesma hora de Brasília. Cada semana é uma ocorrência: um Ensaio com Presença e Pauta próprias. O app mantém sempre as próximas 8 semanas marcadas. Editar ou cancelar uma ocorrência vale "Só este" ou "Este e os próximos". Tryout não se repete. No código, a regra é a série (`ensaio_series`).
+_Avoid_: evento recorrente, agenda fixa
+
+**Pendência**:
+Item da Pauta do último Ensaio da Banda que não foi concluído. Aparece na Pauta do próximo Ensaio até alguém tocar em "Trazer para esta Pauta", que copia o item.
+_Avoid_: tarefa, to-do
+
 **Pós-ensaio**:
 Anotação dos Integrantes sobre como foi um Ensaio. Só Integrantes a veem.
 _Avoid_: feedback, ata
 
+**Lembrete**:
+Aviso e push que a rotina de hora em hora manda nas 24 horas antes de um Ensaio, uma vez por Ensaio, aos Integrantes e aos Candidatos chamados, menos a quem respondeu Não vou. Leva ao Ensaio, onde dá para responder a Presença. Se a data do Ensaio muda, sai de novo para a data nova.
+_Avoid_: notificação, alarme
+
 ## Conta e confiança
 
 **Aviso**:
-Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, Ensaio). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
+Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, Ensaio, Lembrete, Vaga nova). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
 _Avoid_: notificação
+
+**Alerta de vaga**:
+Aviso de Vaga nova para quem ligou "Avise-me de vagas" no perfil: chega quando abre uma Vaga no instrumento da pessoa, na Região dela e que aceita o Nível dela (ou Qualquer nível). Os Avisos saem sempre; o push de vagas sai no máximo uma vez a cada 24 horas.
+_Avoid_: match, recomendação
 
 **Admin**:
 Pessoa da equipe do Garage Rock que modera Denúncias e gera Senhas temporárias.
