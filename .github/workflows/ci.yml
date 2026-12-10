@@ -1,18 +1,47 @@
 name: CI
 
+# Roda em todo PR e quando o deploy o chama (workflow_call) antes de publicar a main.
+# Sem gatilho de push: um push num PR aberto dispara uma execução, não duas, e cada
+# push na main é verificado pelo próprio deploy.
 on:
   pull_request:
-    branches: [main]
-  push:
-    branches: [main, 'artur/**']
+  workflow_dispatch:
+  workflow_call:
 
+# Um push novo no mesmo PR (ou na mesma branch) cancela a execução anterior.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  verificar:
+  # Lint dos próprios workflows (com shellcheck nos `run:`, já instalado no runner).
+  # Binário fixo, conferido pelo sha256 antes de rodar.
+  actionlint:
+    name: Lint dos workflows
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      # sha256 do actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz (digest do release no GitHub).
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: actionlint
+        run: |
+          arquivo="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${arquivo}"
+          echo "${ACTIONLINT_SHA256}  ${arquivo}" | sha256sum --check --strict
+          tar -xzf "$arquivo" actionlint
+          ./actionlint -color
+
+  verificar:
+    name: Typecheck, build e testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
