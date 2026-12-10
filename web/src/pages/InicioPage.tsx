@@ -2,20 +2,17 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Compass, MapPin, Plus } from 'lucide-react';
+import { CalendarDays, Check, Compass, MapPin, Plus } from 'lucide-react';
 import type { Ensaio, MeuAnuncio, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
+import { CalendarioMensal } from '../components/CalendarioMensal.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
-import {
-  chaveDeData, chaveDoDia, deslocarMes, diaDaSemanaDoPrimeiro, diasNoMes, formatarDataHora, formatarDiaDaSemana, formatarDuracao, formatarHora,
-  nomeDoMes, partesDoInstante
-} from '@shared/tempo';
+import { chaveDoDia, formatarDataHora, formatarDiaDaSemana, formatarDuracao, formatarHora } from '@shared/tempo';
 import { MuralPage } from './MuralPage.tsx';
 
-const DIAS_SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const JANELA_POS_MS = 4 * 86_400_000;
 
 function dispensadosSalvos(): number[] {
@@ -33,10 +30,6 @@ function InicioAutenticado() {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
   const hoje = useMemo(() => Date.now(), []);
-  const [mesVisao, setMesVisao] = useState(() => {
-    const { ano, mes } = partesDoInstante(hoje);
-    return { ano, mes };
-  });
   const [diaSel, setDiaSel] = useState(() => chaveDoDia(hoje));
   const [abrirAgendar, setAbrirAgendar] = useState(false);
   const [dispensados, setDispensados] = useState<number[]>(dispensadosSalvos);
@@ -127,26 +120,7 @@ function InicioAutenticado() {
     onError: e => avisar(erroDe(e), true)
   });
 
-  // Grade do calendário mensal
-  const eventosPorDia = useMemo(() => {
-    const mapa = new Map<string, Ensaio[]>();
-    for (const e of lista) {
-      const k = chaveDoDia(e.dataInicio);
-      const arr = mapa.get(k) || [];
-      arr.push(e);
-      mapa.set(k, arr);
-    }
-    return mapa;
-  }, [lista]);
-
-  const offsetInicio = diaDaSemanaDoPrimeiro(mesVisao.ano, mesVisao.mes);
-  const totalDias = diasNoMes(mesVisao.ano, mesVisao.mes);
-  const chaveHoje = chaveDoDia(hoje);
-  const eventosDiaSel = eventosPorDia.get(diaSel) || [];
-
-  const mudarMes = (delta: number) => {
-    setMesVisao(deslocarMes(mesVisao.ano, mesVisao.mes, delta));
-  };
+  const eventosDiaSel = useMemo(() => lista.filter(e => chaveDoDia(e.dataInicio) === diaSel), [lista, diaSel]);
 
   const pautaProximo = proximoEnsaio ? proximoEnsaio.notas.filter(n => n.momento === 'pauta') : [];
 
@@ -217,75 +191,10 @@ function InicioAutenticado() {
       )}
 
       {/* 2. CALENDÁRIO MENSAL DOS ENSAIOS */}
-      <section className="grid gap-2.5 rounded-2xl border border-borda bg-superficie p-3.5">
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            aria-label="Mês anterior"
-            onClick={() => mudarMes(-1)}
-            className="btn-tactil grid h-8 w-8 place-items-center rounded-lg border border-borda bg-fundo text-forte"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <h2 className="text-[0.94rem] font-bold text-forte">
-            {nomeDoMes(mesVisao.mes)} {mesVisao.ano}
-          </h2>
-          <button
-            type="button"
-            aria-label="Próximo mês"
-            onClick={() => mudarMes(1)}
-            className="btn-tactil grid h-8 w-8 place-items-center rounded-lg border border-borda bg-fundo text-forte"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
+      <div className="grid gap-2.5">
+        <CalendarioMensal ensaios={lista} diaSelecionado={diaSel} aoEscolherDia={setDiaSel} agoraMs={hoje} />
 
-        <div className="grid grid-cols-7 gap-1 text-center">
-          {DIAS_SEMANA.map((d, i) => (
-            <span key={i} className="pb-1 text-[0.68rem] font-bold text-suave">{d}</span>
-          ))}
-          {Array.from({ length: offsetInicio }).map((_, i) => (
-            <span key={`v-${i}`} />
-          ))}
-          {Array.from({ length: totalDias }).map((_, idx) => {
-            const dia = idx + 1;
-            const k = chaveDeData(mesVisao.ano, mesVisao.mes, dia);
-            const evs = eventosPorDia.get(k) || [];
-            const ehHoje = k === chaveHoje;
-            const sel = k === diaSel;
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setDiaSel(k)}
-                className={`flex h-9 flex-col items-center justify-center gap-0.5 rounded-lg border text-[0.78rem] font-semibold transition-colors ${
-                  sel
-                    ? 'border-marca bg-marca text-sobre-marca'
-                    : ehHoje
-                    ? 'border-borda bg-alta text-forte'
-                    : 'border-transparent text-texto hover:bg-alta/60'
-                }`}
-              >
-                <span>{dia}</span>
-                <span className="flex h-1.5 gap-0.5">
-                  {evs.slice(0, 3).map(ev => {
-                    const passado = ev.dataInicio + ev.duracaoMin * 60_000 < agoraMs;
-                    const cor = sel
-                      ? 'bg-sobre-marca'
-                      : passado
-                      ? 'bg-ok'
-                      : ev.meuStatus === 'pendente'
-                      ? 'bg-aviso'
-                      : 'bg-marca-texto';
-                    return <span key={ev.id} className={`h-1.5 w-1.5 rounded-full ${cor}`} />;
-                  })}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="border-t border-borda pt-2.5">
+        <div className="rounded-2xl border border-borda bg-superficie p-3.5">
           {eventosDiaSel.length > 0 ? (
             <div className="grid gap-2">
               {eventosDiaSel.map(ev => {
@@ -299,7 +208,7 @@ function InicioAutenticado() {
                       </p>
                     </div>
                     <Link
-                      to={passado ? '/ensaios?aba=historico' : '/ensaios'}
+                      to={passado ? `/ensaios?aba=historico&ensaio=${ev.id}` : `/ensaios?ensaio=${ev.id}`}
                       className="btn-tactil flex-none rounded-lg border border-borda bg-fundo px-2.5 py-1.5 text-[0.76rem] font-bold text-forte no-underline"
                     >
                       Abrir
@@ -312,7 +221,7 @@ function InicioAutenticado() {
             <p className="text-center text-[0.78rem] text-suave">Nenhum ensaio marcado neste dia.</p>
           )}
         </div>
-      </section>
+      </div>
 
       {/* 3. CHECKLIST / PAUTA DO PRÓXIMO ENSAIO */}
       {proximoEnsaio ? (

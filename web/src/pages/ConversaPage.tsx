@@ -20,6 +20,11 @@ type Confirmacao = null | 'recusar' | 'encerrar' | 'bloquear' | 'retirar';
 
 export function ConversaPage() {
   const { id = '' } = useParams();
+  return <Conversa id={id} />;
+}
+
+// `embutida`: Conversa ao lado da lista de Candidatos no desktop (sem "voltar" nem rodapé de abas).
+export function Conversa({ id, embutida = false }: { id: string; embutida?: boolean }) {
   const qc = useQueryClient();
   const { usuario } = useSessao();
   const { avisar } = useAppUi();
@@ -46,7 +51,7 @@ export function ConversaPage() {
     const total = msgs.length;
     if (total > 0 && total !== ultimoTotalMsgs.current) {
       ultimoTotalMsgs.current = total;
-      requestAnimationFrame(() => fimRef.current?.scrollIntoView({ behavior: 'instant' as ScrollBehavior }));
+      requestAnimationFrame(() => fimRef.current?.scrollIntoView({ behavior: 'instant' as ScrollBehavior, block: 'nearest' }));
     }
     api.post(`/api/conversas/${conv.id}/lida`, {})
       .then(() => {
@@ -70,7 +75,7 @@ export function ConversaPage() {
         });
       }
       setTexto('');
-      requestAnimationFrame(() => fimRef.current?.scrollIntoView({ behavior: 'smooth' }));
+      requestAnimationFrame(() => fimRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
       return { prev, corpo };
     },
     onSuccess: () => {
@@ -159,19 +164,25 @@ export function ConversaPage() {
 
   return (
     <div className="grid gap-2.5">
-      <div className="pt-2">
-        <Link to="/conversas" className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Conversas</span>
-        </Link>
-      </div>
+      {!embutida && (
+        <div className="pt-2">
+          <Link to="/conversas" className="inline-flex min-h-9 items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Conversas</span>
+          </Link>
+        </div>
+      )}
 
       <div className="flex items-center gap-2.5 rounded-xl border border-borda bg-superficie p-3">
         <Avatar pessoa={conv.outro} />
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <h1 tabIndex={-1} data-foco="" className="truncate text-[1.1rem] font-bold leading-tight text-forte">
-            <Link to={`/anuncio/${conv.anuncio.id}`} className="text-inherit no-underline">{conv.anuncio.titulo}</Link>
-          </h1>
+          {embutida ? (
+            <h2 className="truncate text-[1.1rem] font-bold leading-tight text-forte">Conversa com {conv.outro.nome}</h2>
+          ) : (
+            <h1 tabIndex={-1} data-foco="" className="truncate text-[1.1rem] font-bold leading-tight text-forte">
+              <Link to={`/anuncio/${conv.anuncio.id}`} className="text-inherit no-underline">{conv.anuncio.titulo}</Link>
+            </h1>
+          )}
           <p className="truncate text-[0.82rem] text-suave">{conv.souAutor ? 'Candidato: ' : 'Com '}{conv.outro.nome}</p>
         </div>
         <Link to={`/perfil/${conv.outro.id}`} className="btn-tactil flex min-h-9 flex-none items-center rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline">
@@ -434,7 +445,9 @@ export function ConversaPage() {
 
       {podeEscrever && (
         <form
-          className="sticky bottom-[calc(var(--abas)+env(safe-area-inset-bottom))] -mx-4 flex items-end gap-2 border-t border-borda bg-nav/95 px-4 py-2.5 backdrop-blur"
+          className={`sticky flex items-end gap-2 border-t border-borda bg-nav/95 py-2.5 backdrop-blur ${
+            embutida ? 'bottom-0 px-1' : '-mx-4 bottom-[calc(var(--abas)+env(safe-area-inset-bottom))] px-4'
+          }`}
           onSubmit={e => {
             e.preventDefault();
             if (!texto.trim() || enviarMut.isPending) return;

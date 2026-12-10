@@ -9,6 +9,9 @@ import { Avatar } from './Avatar.tsx';
 import { SkeletonPagina } from './Skeleton.tsx';
 import type { Contagens } from '@shared/tipos';
 
+// Páginas com lista e detalhe lado a lado usam a largura toda no desktop (ADR 0004); as demais ficam em coluna de leitura.
+const ROTAS_LARGAS = /^\/(ensaios|meus-anuncios\/[^/]+)\/?$/;
+
 export function Layout() {
   const { usuario, trocaDeSenhaObrigatoria } = useSessao();
   const location = useLocation();
@@ -50,6 +53,7 @@ export function Layout() {
 
   if (trocaDeSenhaObrigatoria && location.pathname !== '/nova-senha') return <Navigate to="/nova-senha" replace />;
 
+  const largo = ROTAS_LARGAS.test(location.pathname);
   const avisosBadge = contagens?.naoLidos || 0;
   const ensaiosBadge = contagens?.ensaiosPendentes || 0;
 
@@ -57,7 +61,7 @@ export function Layout() {
     <>
       <a href="#conteudo" className="sr-only focus:not-sr-only">Ir para o conteúdo</a>
 
-      <header className="sticky top-0 z-20 border-b border-borda bg-nav/95 pb-2 pl-4 pr-3 pt-[max(8px,env(safe-area-inset-top))] backdrop-blur">
+      <header className={`sticky top-0 z-20 border-b ${trocaDeSenhaObrigatoria ? '' : 'lg:hidden'} border-borda bg-nav/95 pb-2 pl-4 pr-3 pt-[max(8px,env(safe-area-inset-top))] backdrop-blur`}>
         <div className="mx-auto flex max-w-[520px] items-center justify-between gap-2">
           <Link to="/" className="flex min-h-10 items-center gap-2 text-forte no-underline">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-marca text-[0.78rem] font-extrabold tracking-tight text-sobre-marca">
@@ -107,14 +111,21 @@ export function Layout() {
       <main
         id="conteudo"
         tabIndex={-1}
-        className="mx-auto max-w-[520px] px-4 pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))]"
+        className={`px-4 pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))] lg:px-8 lg:pb-10 ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}
       >
-        <Outlet />
+        <div className={`mx-auto max-w-[520px] ${largo ? 'lg:max-w-[1200px]' : 'lg:max-w-[760px]'}`}>
+          <Outlet />
+        </div>
       </main>
+
+      {!trocaDeSenhaObrigatoria && <BarraLateral
+        abaAtiva={abaAtiva}
+        contagens={{ avisos: avisosBadge, ensaios: ensaiosBadge, conversas: contagens?.conversasNaoLidas || 0 }}
+      />}
 
       {!trocaDeSenhaObrigatoria && <nav
         aria-label="Navegação principal"
-        className="fixed bottom-0 left-0 right-0 z-20 border-t border-borda bg-nav pb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-0 left-0 right-0 z-20 border-t border-borda bg-nav pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <div className="mx-auto grid max-w-[520px] grid-cols-5">
           <Aba to="/" ativa={abaAtiva === 'inicio'} icone={<Home className="h-[19px] w-[19px]" />} rotulo="Início" />
@@ -125,6 +136,66 @@ export function Layout() {
         </div>
       </nav>}
     </>
+  );
+}
+
+type ContagensBarra = { avisos: number; ensaios: number; conversas: number };
+
+// Barra lateral do desktop (a partir de 1024 px); abaixo disso a navegação é a de abas no rodapé.
+function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contagens: ContagensBarra }) {
+  const { usuario } = useSessao();
+  const itens: { to: string; id: string; rotulo: string; icone: ReactNode; badge?: number; logado?: boolean }[] = [
+    { to: '/', id: 'inicio', rotulo: 'Início', icone: <Home className="h-5 w-5" /> },
+    { to: '/ensaios', id: 'ensaios', rotulo: 'Ensaios', icone: <CalendarDays className="h-5 w-5" />, badge: contagens.ensaios },
+    { to: '/mural', id: 'mural', rotulo: 'Mural', icone: <Compass className="h-5 w-5" /> },
+    { to: '/conversas', id: 'conversas', rotulo: 'Conversas', icone: <MessageSquare className="h-5 w-5" />, badge: contagens.conversas },
+    { to: '/meus-anuncios', id: 'bandas', rotulo: 'Minha banda', icone: <Music2 className="h-5 w-5" /> },
+    { to: '/avisos', id: 'avisos', rotulo: 'Avisos', icone: <Bell className="h-5 w-5" />, badge: contagens.avisos, logado: true }
+  ];
+  return (
+    <aside className="fixed bottom-0 left-0 top-0 z-20 hidden w-[var(--lateral)] flex-col gap-1 border-r border-borda bg-nav px-3 py-4 lg:flex">
+      <Link to="/" className="mb-4 flex min-h-10 items-center gap-2 px-2 text-forte no-underline">
+        <span className="grid h-8 w-8 place-items-center rounded-lg bg-marca text-[0.8rem] font-extrabold tracking-tight text-sobre-marca">GR</span>
+        <span className="text-[1.1rem] font-bold tracking-tight">Garage Rock</span>
+      </Link>
+      <nav aria-label="Navegação lateral" className="grid gap-1">
+        {itens.filter(i => !i.logado || usuario).map(i => (
+          <Link
+            key={i.id}
+            to={i.to}
+            aria-current={abaAtiva === i.id ? 'page' : undefined}
+            className={`relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-[0.92rem] no-underline transition-colors ${
+              abaAtiva === i.id ? 'bg-marca-tint font-bold text-marca-texto' : 'font-medium text-suave hover:bg-alta hover:text-forte'
+            }`}
+          >
+            <span aria-hidden="true">{i.icone}</span>
+            <span>{i.rotulo}</span>
+            {(i.badge || 0) > 0 && (
+              <span className="ml-auto min-w-[20px] rounded-full bg-marca px-1.5 text-center text-[0.68rem] font-bold leading-5 text-sobre-marca">
+                {(i.badge || 0) > 99 ? '99+' : i.badge}
+                <span className="sr-only"> pendentes</span>
+              </span>
+            )}
+          </Link>
+        ))}
+      </nav>
+      <div className="mt-auto">
+        {usuario ? (
+          <Link
+            to="/perfil"
+            aria-label={`Meu perfil (${usuario.nome})`}
+            className="btn-tactil flex min-h-11 items-center gap-2 rounded-xl border border-borda bg-superficie px-2 text-[0.88rem] font-semibold text-forte no-underline"
+          >
+            <Avatar pessoa={usuario} tamanho="pequeno" />
+            <span aria-hidden="true" className="truncate">{usuario.nome}</span>
+          </Link>
+        ) : (
+          <Link to="/entrar" className="btn-tactil flex min-h-11 items-center justify-center rounded-xl bg-marca px-3.5 text-[0.9rem] font-bold text-sobre-marca no-underline">
+            Entrar
+          </Link>
+        )}
+      </div>
+    </aside>
   );
 }
 

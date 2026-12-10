@@ -30,6 +30,7 @@
   --hero-grad: linear-gradient(135deg, rgba(109, 40, 217, 0.11) 0%, #FFFFFF 78%);
   --abas: 60px;
   --largura: 520px;
+  --lateral: 248px;
   color-scheme: light;
 }
 

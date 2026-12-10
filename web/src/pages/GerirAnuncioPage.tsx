@@ -1,6 +1,6 @@
 // Gestão de anúncio em 3 abas limpas (Candidatos · Vagas · Banda) com updates otimistas e switches táteis.
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ExternalLink, Link2, Pause, Pencil, Play, Plus, UserPlus } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
@@ -14,6 +14,8 @@ import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
+import { useDesktop } from '../lib/desktop.ts';
+import { Conversa } from './ConversaPage.tsx';
 import { LinhaSituacao } from './MeusAnunciosPage.tsx';
 
 type AbaGestao = 'candidatos' | 'vagas' | 'banda';
@@ -23,7 +25,12 @@ export function GerirAnuncioPage() {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
 
-  const [aba, setAba] = useState<AbaGestao>('candidatos');
+  const [params, setParams] = useSearchParams();
+  const desktop = useDesktop();
+  const abaUrl = params.get('aba');
+  const aba: AbaGestao = abaUrl === 'vagas' || abaUrl === 'banda' ? abaUrl : 'candidatos';
+  const candidatoUrl = params.get('candidato') || '';
+  const setAba = (nova: AbaGestao) => setParams(nova === 'candidatos' ? {} : { aba: nova });
   const [abrirNovaVaga, setAbrirNovaVaga] = useState(false);
   const [abrirNovoInt, setAbrirNovoInt] = useState(false);
   const [novoIntInst, setNovoIntInst] = useState('');
@@ -214,6 +221,10 @@ export function GerirAnuncioPage() {
   }
 
   const interessados = candsQuery.data || [];
+  // No desktop a Conversa do Candidato escolhido (ou do primeiro) abre ao lado da lista.
+  const selecionadoId = desktop
+    ? (interessados.find(i => String(i.contatoId) === candidatoUrl) || interessados[0])?.contatoId
+    : undefined;
   const porVaga = !a.formacaoAberta;
   const abertasCount = a.vagas.filter(x => x.aberta).length;
   const candidatosNa = (vagaId: number) => interessados.filter(i => i.decisao !== 'recusado' && i.ativos.some(x => x.vagaId === vagaId));
@@ -290,7 +301,8 @@ export function GerirAnuncioPage() {
 
       {/* ABA 1: CANDIDATOS */}
       {aba === 'candidatos' && (
-        <section className="grid gap-3">
+        <section className={`grid gap-3 ${desktop ? 'items-start lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] lg:gap-5' : ''}`}>
+         <div className="grid gap-3">
           <p className="text-[0.82rem] text-suave">
             Aprovar marca o candidato para avançar sem fechar a vaga — dá para aprovar mais de um.
           </p>
@@ -301,7 +313,11 @@ export function GerirAnuncioPage() {
                 const insts = porVaga ? i.ativos.map(x => x.instrumento).filter((x): x is string => Boolean(x)) : i.instrumentosOferecidos;
                 const sobre = insts.length ? juntar(insts) : (porVaga ? 'Sem vaga ativa' : 'Formação em aberto');
                 return (
-                  <li key={i.contatoId} className="grid gap-3 rounded-xl border border-borda bg-superficie p-3.5">
+                  <li
+                    key={i.contatoId}
+                    aria-current={desktop && i.contatoId === selecionadoId ? 'true' : undefined}
+                    className={`grid gap-3 rounded-xl border bg-superficie p-3.5 ${desktop && i.contatoId === selecionadoId ? 'border-marca' : 'border-borda'}`}
+                  >
                     <Link to={`/perfil/${i.usuario.id}`} className="flex items-start justify-between gap-2.5 text-inherit no-underline">
                       <span className="flex min-w-0 items-center gap-2.5">
                         <Avatar pessoa={i.usuario} />
@@ -333,7 +349,7 @@ export function GerirAnuncioPage() {
                       )}
 
                       <Link
-                        to={`/conversa/${i.contatoId}`}
+                        to={desktop ? `?candidato=${i.contatoId}` : `/conversa/${i.contatoId}`}
                         className="btn-tactil flex min-h-9 items-center justify-center rounded-lg border border-borda px-2 text-[0.8rem] font-bold text-forte no-underline"
                       >
                         Conversar
@@ -393,6 +409,12 @@ export function GerirAnuncioPage() {
               <p className="mt-1 text-[0.84rem] text-suave">Quando alguém se candidatar pelo mural, vai aparecer aqui.</p>
             </div>
           )}
+         </div>
+         {desktop && selecionadoId !== undefined && (
+           <div className="max-h-[calc(100dvh-48px)] overflow-y-auto rounded-2xl border border-borda bg-fundo p-3 lg:sticky lg:top-4">
+             <Conversa key={selecionadoId} id={String(selecionadoId)} embutida />
+           </div>
+         )}
         </section>
       )}
 
