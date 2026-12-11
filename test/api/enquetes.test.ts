@@ -1,3 +1,4 @@
+process.env.TZ = 'UTC';
 // Enquete de ensaio ("Combinar horário", ticket 02): criação, votos, papéis (ADR 0002), confirmação atômica, cancelamento, Avisos/push e limite.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -140,7 +141,25 @@ test('fluxo completo: abrir enquete (criador começa com posso), votar/alterar, 
   assert.ok(ensaioId > 0);
 
   await app.aguardarPush();
-  assert.equal(app.enviados.length, 2, 'push de ensaio marcado / tryout para Caio e Bia');
+  assert.equal(app.enviados.length, 2, 'push de enquete confirmada para Caio e Bia');
+  for (const p of app.enviados) {
+    assert.equal(p.url, `/ensaios?ensaio=${ensaioId}`);
+    assert.match(p.titulo, /Horário confirmado · Quarteto Cerrado/);
+    assert.match(p.corpo, /Horário confirmado para "Tryout de Voz" \(06\/12 às 15:00\)/);
+  }
+  const avisosCaioConf = (await caio.get('/api/avisos')).dados;
+  const avisoCaioConf = avisosCaioConf.find((a: any) => a.evento === 'enquete-confirmada');
+  assert.ok(avisoCaioConf);
+  assert.equal(avisoCaioConf.tipo, 'ensaio');
+  assert.equal(avisoCaioConf.url, `/ensaios?ensaio=${ensaioId}`);
+  assert.equal(avisoCaioConf.resumo, 'Horário confirmado para "Tryout de Voz" (06/12 às 15:00)');
+
+  const avisosBiaConf = (await bia.get('/api/avisos')).dados;
+  const avisoBiaConf = avisosBiaConf.find((a: any) => a.evento === 'enquete-confirmada');
+  assert.ok(avisoBiaConf);
+  assert.equal(avisoBiaConf.tipo, 'ensaio');
+  assert.equal(avisoBiaConf.url, `/ensaios?ensaio=${ensaioId}`);
+  assert.equal(avisoBiaConf.resumo, 'Horário confirmado para "Tryout de Voz" (06/12 às 15:00)');
 
   // Enquete some das abertas e guarda ensaio_id no banco
   assert.equal((await lia.get('/api/ensaios/enquetes')).dados.some((e: any) => e.id === enqueteId), false);
@@ -237,6 +256,36 @@ test('matriz de papéis: Integrante que entrou depois vota; ex-Integrante, vínc
   const avisosCaio = (await caio.get('/api/avisos')).dados;
   assert.ok(avisosCaio.some((a: any) => a.evento === 'enquete-cancelada' && a.url === '/ensaios'));
   assert.equal((await caio.get('/api/ensaios/enquetes')).dados.some((e: any) => e.id === enqueteId), false);
+});
+
+test('Integrante (não-Líder) que abriu a enquete pode confirmá-la e cancelar outra própria', async () => {
+  const lia = await novaConta(app, { nome: 'Lia', instrumentos: ['Guitarra'] });
+  const caio = await novaConta(app, { nome: 'Caio', instrumentos: ['Baixo'] });
+  const banda = await publicar(lia, anuncioMusico({ titulo: 'Banda do Integrante' }));
+  await adicionarIntegrante(lia, banda.id, caio, 'Baixo');
+
+  const d1 = app.relogio.t + 2 * DIA;
+  const d2 = app.relogio.t + 3 * DIA;
+
+  // Caio (Integrante não-Líder) abre uma enquete e a confirma sozinho
+  const { id: enqConfirmar } = (await caio.post('/api/ensaios/enquetes', {
+    anuncioId: banda.id, titulo: 'Ensaio do Caio', opcoes: [d1, d2]
+  })).dados;
+  const listaCaio = (await caio.get('/api/ensaios/enquetes')).dados;
+  const enq1 = listaCaio.find((e: any) => e.id === enqConfirmar);
+  assert.equal(enq1.podeEncerrar, true);
+  const confirmada = await caio.post(`/api/ensaios/enquetes/${enqConfirmar}/confirmar`, { opcaoId: enq1.opcoes[0].id });
+  assert.equal(confirmada.status, 200);
+  assert.ok(confirmada.dados.ensaioId > 0);
+  const ensaiosLia = (await lia.get('/api/ensaios')).dados;
+  assert.ok(ensaiosLia.some((e: any) => e.id === confirmada.dados.ensaioId && e.titulo === 'Ensaio do Caio'));
+
+  // Caio abre outra enquete e a cancela
+  const { id: enqCancelar } = (await caio.post('/api/ensaios/enquetes', {
+    anuncioId: banda.id, titulo: 'Enquete cancelada pelo Caio', opcoes: [d1, d2]
+  })).dados;
+  assert.equal((await caio.del(`/api/ensaios/enquetes/${enqCancelar}`)).status, 200);
+  assert.equal((await caio.get('/api/ensaios/enquetes')).dados.some((e: any) => e.id === enqCancelar), false);
 });
 
 test('confirmação concorrente é atômica e nunca duplica o Ensaio', async () => {

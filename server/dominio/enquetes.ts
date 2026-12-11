@@ -16,7 +16,7 @@ import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { Emissao, ServicoAvisos } from './avisos.js';
 import type { ServicoBanda } from './banda.js';
-import { ErroHttp, exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
+import { conflito, exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
 import { agruparPor, json } from './comum.js';
 import { confirmarEnqueteSchema, criarEnqueteEnsaioSchema, votoEnqueteSchema } from '../../shared/schemas.js';
 import type { EnqueteEnsaio, VotoEnquete } from '../../shared/tipos.js';
@@ -271,7 +271,7 @@ export function criarEnquetes({
         throw proibido('Você não participa desta enquete.');
       }
       if (enq.estado !== 'aberta') {
-        throw new ErroHttp(409, 'Esta enquete já foi encerrada.', 'enquete-encerrada');
+        throw conflito('Esta enquete já foi encerrada.', 'enquete-encerrada');
       }
       const [opcao] = await db.orm.select({ id: ensaioEnqueteOpcoes.id })
         .from(ensaioEnqueteOpcoes)
@@ -314,7 +314,7 @@ export function criarEnquetes({
           .set({ estado: 'confirmada', encerradaEm: t })
           .where(and(eq(ensaioEnquetes.id, enq.id), eq(ensaioEnquetes.estado, 'aberta')))
           .returning({ id: ensaioEnquetes.id });
-        if (!travada) throw new ErroHttp(409, 'Esta enquete já foi encerrada.', 'enquete-encerrada');
+        if (!travada) throw conflito('Esta enquete já foi encerrada.', 'enquete-encerrada');
 
         const votosDaOpcao = await tx.select({ usuarioId: ensaioEnqueteVotos.usuarioId, voto: ensaioEnqueteVotos.voto })
           .from(ensaioEnqueteVotos)
@@ -364,12 +364,14 @@ export function criarEnquetes({
 
         await tx.update(ensaioEnquetes).set({ ensaioId }).where(eq(ensaioEnquetes.id, enq.id));
 
-        await servicoAvisos.emitir(rowsPart.filter(p => p.usuarioId !== ctx.usuario.id).map(p => {
-          const refs = { para: p.usuarioId, de: ctx.usuario.id, anuncioId: banda.id, ensaioId };
-          return p.tipo === 'candidato'
-            ? { evento: 'tryout' as const, ...refs, contatoId: p.contatoId ?? null, instrumentos: json<string[]>(p.instrumentos || '[]', []) }
-            : { evento: 'ensaio-marcado' as const, ...refs };
-        }));
+        await servicoAvisos.emitir(rowsPart.filter(p => p.usuarioId !== ctx.usuario.id).map(p => ({
+          evento: 'enquete-confirmada' as const,
+          para: p.usuarioId,
+          de: ctx.usuario.id,
+          anuncioId: banda.id,
+          ensaioId,
+          contatoId: p.contatoId ?? null
+        })));
 
         return { ensaioId };
       });
@@ -392,7 +394,7 @@ export function criarEnquetes({
           .set({ estado: 'cancelada', encerradaEm: t })
           .where(and(eq(ensaioEnquetes.id, enq.id), eq(ensaioEnquetes.estado, 'aberta')))
           .returning({ id: ensaioEnquetes.id });
-        if (!cancelada) throw new ErroHttp(409, 'Esta enquete já foi encerrada.', 'enquete-encerrada');
+        if (!cancelada) throw conflito('Esta enquete já foi encerrada.', 'enquete-encerrada');
 
         const contatoPor = new Map(cands.map(c => [c.usuarioId, c.contatoId]));
         const destinatarios = new Set([...membros.keys(), ...cands.map(c => c.usuarioId)]);

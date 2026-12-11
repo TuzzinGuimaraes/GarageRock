@@ -268,6 +268,7 @@ export type EventoAviso =
   | 'serie-marcada'
   | 'serie-cancelada'
   | 'enquete-aberta'
+  | 'enquete-confirmada'
   | 'enquete-cancelada';
 
 export interface Aviso {

@@ -35,13 +35,13 @@ export function FolhaAgendarEnsaio({
   aoFechar,
   bandaIdInicial,
   candidatoPreSelecionado,
-  onEnqueteCriada
+  aoCriarEnquete
 }: {
   aberto: boolean;
   aoFechar: () => void;
   bandaIdInicial?: number;
   candidatoPreSelecionado?: { contatoId: number; instrumentos: string[] };
-  onEnqueteCriada?: () => void;
+  aoCriarEnquete?: () => void;
 }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
@@ -188,7 +188,7 @@ export function FolhaAgendarEnsaio({
         qc.invalidateQueries({ queryKey: qk.enquetes });
         qc.invalidateQueries({ queryKey: qk.contagens });
         qc.invalidateQueries({ queryKey: qk.avisos });
-        onEnqueteCriada?.();
+        aoCriarEnquete?.();
         aoFechar();
         return;
       }

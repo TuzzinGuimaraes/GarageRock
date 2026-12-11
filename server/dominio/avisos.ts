@@ -31,6 +31,7 @@ interface DadosDoEvento {
   'serie-marcada': object;
   'serie-cancelada': object;
   'enquete-aberta': { tituloEnquete: string; opcoes: number[] };
+  'enquete-confirmada': object;
   'enquete-cancelada': { tituloEnquete: string };
 }
 
@@ -66,6 +67,7 @@ const TIPO: Record<EventoAviso, TipoAviso> = {
   'serie-marcada': 'ensaio',
   'serie-cancelada': 'ensaio',
   'enquete-aberta': 'ensaio',
+  'enquete-confirmada': 'ensaio',
   'enquete-cancelada': 'ensaio'
 };
 
@@ -205,6 +207,20 @@ const TEXTOS: { [E in EventoAviso]: (c: Contexto, d: DadosDoEvento[E]) => Texto 
           ? `${c.de} abriu enquete para "${d.tituloEnquete}" (${datas.join(', ')}).`
           : `${c.de} abriu enquete para "${d.tituloEnquete}".`,
         url: '/ensaios'
+      }
+    };
+  },
+  'enquete-confirmada': ({ ensaio: e, ...c }) => {
+    if (!e) return null;
+    const resumo = `Horário confirmado para "${e.titulo}" (${quando(e.dataInicio)})`;
+    const url = `/ensaios?ensaio=${e.id}`;
+    return {
+      resumo,
+      url,
+      push: {
+        titulo: `Horário confirmado · ${c.banda}`,
+        corpo: `${resumo}.`,
+        url
       }
     };
   },

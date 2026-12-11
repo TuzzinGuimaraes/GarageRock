@@ -464,7 +464,7 @@ export function EnsaiosPage() {
         </EstadoVazio>
       )}
 
-      <FolhaAgendarEnsaio aberto={abrirNovo} aoFechar={() => setAbrirNovo(false)} onEnqueteCriada={() => setParams({})} />
+      <FolhaAgendarEnsaio aberto={abrirNovo} aoFechar={() => setAbrirNovo(false)} aoCriarEnquete={() => setParams({})} />
 
       {cancelarAlvo && <FolhaCancelarEnsaio ensaio={cancelarAlvo} aoFechar={() => setCancelarAlvo(null)} />}
       {editarAlvo && <FolhaEditarEnsaio ensaio={editarAlvo} aoFechar={() => setEditarAlvo(null)} />}
