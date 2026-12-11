@@ -22,6 +22,7 @@ import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
 import { criarLimites, type OverridesLimites } from './dominio/limites.js';
+import { criarObservabilidade, type ServicoObservabilidade } from './dominio/observabilidade.js';
 import { criarPrevia, type BandaNaPrevia } from './dominio/previa.js';
 import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pagina.js';
 import { pngDeSvg, svgDaBanda } from './previa/imagem.js';
@@ -62,6 +63,8 @@ export interface OpcoesApp {
   push: ServicoPush;
   agora?: () => number;
   limites?: OverridesLimites;
+  observabilidade?: ServicoObservabilidade;
+  logar?: (...args: unknown[]) => void;
   aoFundo?: (p: Promise<unknown>) => void;
 }
 
@@ -71,8 +74,14 @@ export function criarApp({
   agora = Date.now,
   push,
   limites: maximos = {},
-  aoFundo = p => p.catch(e => console.error('tarefa em segundo plano falhou', e))
+  observabilidade: obsExterna,
+  logar = console.error,
+  aoFundo: aoFundoBase = p => { void p.catch(e => logar('tarefa em segundo plano falhou', e)); }
 }: OpcoesApp) {
+  const observabilidade = obsExterna ?? criarObservabilidade({ db, agora, logar });
+  const aoFundo = (p: Promise<unknown>): void => {
+    aoFundoBase(p.catch(e => observabilidade.registrar({ origem: 'fundo', erro: e })));
+  };
   const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]): void => { aoFundo(push.notificar(id, carga)); };
   const contas = criarContas({ db, agora });
   const banda = criarBanda({ db });
@@ -506,7 +515,17 @@ export function criarApp({
     let png: Uint8Array<ArrayBuffer> | undefined;
     if (r) {
       await limites.exigir('previaImagem', c.get('ip'));
-      try { png = new Uint8Array(pngDeSvg(svgDaBanda(r.banda))); } catch (e) { console.error('prévia: falhou ao gerar a imagem', e); }
+      try {
+        png = new Uint8Array(pngDeSvg(svgDaBanda(r.banda)));
+      } catch (e) {
+        aoFundo(observabilidade.registrar({
+          origem: 'previa',
+          requestId: c.get('requestId'),
+          rota: c.req.path,
+          metodo: c.req.method,
+          erro: e
+        }));
+      }
     }
     const daBanda = Boolean(png);
     png ??= imagemPadrao();
@@ -529,10 +548,24 @@ export function criarApp({
       throw new ErroHttp(401, 'Segredo da rotina inválido.', 'segredo_invalido');
     }
     // Primeiro as séries ganham as ocorrências que faltam (sempre 8 semanas à frente), depois saem os lembretes e a limpeza.
-    const ocorrencias = await ensaios.estenderSeries();
-    const lembretes = await ensaios.enviarLembretes();
-    const tentativasLimpas = await limites.limparExpiradas();
-    return c.json({ ...lembretes, ocorrencias, tentativasLimpas });
+    try {
+      const ocorrencias = await ensaios.estenderSeries();
+      const lembretes = await ensaios.enviarLembretes();
+      const tentativasLimpas = await limites.limparExpiradas();
+      const errosLimpos = await observabilidade.limparAntigos(30);
+      return c.json({ ...lembretes, ocorrencias, tentativasLimpas, errosLimpos });
+    } catch (e) {
+      if (e instanceof ErroHttp) throw e;
+      await observabilidade.registrar({
+        origem: 'rotina',
+        requestId: c.get('requestId'),
+        rota: c.req.path,
+        metodo: c.req.method,
+        status: 500,
+        erro: e
+      });
+      return c.json({ erro: 'Erro inesperado. Tente de novo.' }, 500);
+    }
   });
 
   // 404 explícito para rotas /api/* desconhecidas.
@@ -542,7 +575,16 @@ export function criarApp({
   // Se a busca da Banda falhar, a página sai com as metatags do app: o app abre do mesmo jeito.
   const paginaComPrevia = async (c: Context<EnvHono>, tipo: 'anuncio' | 'link-da-banda', buscar: () => Promise<BandaNaPrevia | null>) => {
     let banda: BandaNaPrevia | null = null;
-    try { banda = await buscar(); } catch (e) { console.error('prévia: falhou ao buscar a Banda', e); }
+    try {
+      banda = await buscar();
+    } catch (e) {
+      aoFundo(observabilidade.registrar({
+        origem: 'previa',
+        rota: c.req.path,
+        metodo: c.req.method,
+        erro: e
+      }));
+    }
     const url = origem(c) + c.req.path;
     const metas = banda ? metasDaBanda(banda, tipo, origem(c), url) : metasDoApp(origem(c), url);
     c.header('Content-Security-Policy', CSP);
@@ -580,14 +622,22 @@ export function criarApp({
     return new Response(c.req.method === 'HEAD' ? null : new Uint8Array(bytes), { status: 200, headers });
   });
 
-  app.onError((e, c) => {
+  app.onError(async (e, c) => {
     const requestId = c.get('requestId');
     if (requestId) c.header('X-Request-Id', requestId);
     if (e instanceof ErroHttp) {
       if (e.retryAfterSeg) c.header('Retry-After', String(e.retryAfterSeg));
       return c.json({ erro: e.message, codigo: e.codigo }, e.status);
     }
-    console.error(e);
+    await observabilidade.registrar({
+      origem: 'servidor',
+      requestId,
+      rota: c.req.path,
+      metodo: c.req.method,
+      status: 500,
+      erro: e,
+      usuarioId: c.get('sessao')?.usuario.id ?? null
+    });
     return c.json({ erro: 'Erro inesperado. Tente de novo.' }, 500);
   });
 
@@ -607,5 +657,5 @@ export function criarApp({
   };
 
   const servidor = http.createServer(atender);
-  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, push } };
+  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, push, limites, observabilidade } };
 }

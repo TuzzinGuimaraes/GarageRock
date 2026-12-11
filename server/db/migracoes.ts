@@ -276,5 +276,24 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE tentativas ADD COLUMN IF NOT EXISTS expira_em BIGINT;
   CREATE INDEX IF NOT EXISTS tentativas_expira_em ON tentativas(expira_em) WHERE expira_em IS NOT NULL;
+  `,
+  `
+  CREATE TABLE IF NOT EXISTS erros_app (
+    id BIGSERIAL PRIMARY KEY,
+    assinatura TEXT NOT NULL UNIQUE,
+    origem TEXT NOT NULL CHECK (origem IN ('servidor', 'fundo', 'push', 'previa', 'rotina', 'cliente')),
+    request_id TEXT,
+    rota TEXT NOT NULL DEFAULT '',
+    metodo TEXT NOT NULL DEFAULT '',
+    status INTEGER,
+    mensagem TEXT NOT NULL,
+    pilha TEXT NOT NULL DEFAULT '',
+    usuario_id BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
+    ocorrencias INTEGER NOT NULL DEFAULT 1,
+    primeiro_em BIGINT NOT NULL,
+    ultimo_em BIGINT NOT NULL,
+    ultimo_alerta_em BIGINT
+  );
+  CREATE INDEX IF NOT EXISTS erros_app_ultimo_em ON erros_app(ultimo_em DESC);
   `
 ];

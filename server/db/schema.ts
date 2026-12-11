@@ -196,6 +196,23 @@ export const tentativas = pgTable('tentativas', {
   expiraEm: bigint('expira_em', { mode: 'number' })
 });
 
+export const errosApp = pgTable('erros_app', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  assinatura: text('assinatura').notNull().unique(),
+  origem: text('origem').notNull(),
+  requestId: text('request_id'),
+  rota: text('rota').notNull().default(''),
+  metodo: text('metodo').notNull().default(''),
+  status: integer('status'),
+  mensagem: text('mensagem').notNull(),
+  pilha: text('pilha').notNull().default(''),
+  usuarioId: bigint('usuario_id', { mode: 'number' }).references(() => usuarios.id, { onDelete: 'set null' }),
+  ocorrencias: integer('ocorrencias').notNull().default(1),
+  primeiroEm: bigint('primeiro_em', { mode: 'number' }).notNull(),
+  ultimoEm: bigint('ultimo_em', { mode: 'number' }).notNull(),
+  ultimoAlertaEm: bigint('ultimo_alerta_em', { mode: 'number' })
+});
+
 export const migracoes = pgTable('migracoes', {
   versao: integer('versao').primaryKey(),
   aplicadaEm: bigint('aplicada_em', { mode: 'number' }).notNull()
@@ -259,6 +276,6 @@ export const ensaioNotas = pgTable('ensaio_notas', {
 
 export const schema = {
   usuarios, sessoes, anuncios, vagas, integrantes, contatos, interesses,
-  mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, migracoes,
+  mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, errosApp, migracoes,
   ensaios, ensaioSeries, ensaioParticipantes, ensaioNotas, estouDisponivel
 };

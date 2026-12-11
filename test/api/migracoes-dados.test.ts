@@ -57,7 +57,7 @@ test('migrações novas preservam os dados da versão 2 e criam as tabelas novas
     assert.deepEqual(tent, { chave: 'cadastro:127.0.0.1', n: 3, expira_em: null });
 
     // Tabelas das migrações novas existem e aceitam dados ligados aos antigos.
-    for (const tabela of ['ensaios', 'ensaio_participantes', 'ensaio_notas']) {
+    for (const tabela of ['ensaios', 'ensaio_participantes', 'ensaio_notas', 'erros_app']) {
       assert.equal((await linhas(db, `SELECT count(*)::int AS n FROM ${tabela}`))[0].n, 0, tabela);
     }
     await db.executarSqlBruto(`INSERT INTO ensaios (anuncio_id, criador_id, titulo, data_inicio, criado_em) VALUES (1, 1, 'Ensaio', 5000, 4000)`);

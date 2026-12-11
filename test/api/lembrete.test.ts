@@ -62,7 +62,7 @@ test('segredo errado ou ausente dá 401; o certo dá 200 mesmo sem corpo JSON, e
   assert.equal(semBearer.status, 401);
   const certo = await rotina();
   assert.equal(certo.status, 200);
-  assert.deepEqual(Object.keys(certo.dados).sort(), ['ensaios', 'lembretes', 'ocorrencias', 'tentativasLimpas']);
+  assert.deepEqual(Object.keys(certo.dados).sort(), ['ensaios', 'errosLimpos', 'lembretes', 'ocorrencias', 'tentativasLimpas']);
   const comJson = await rotina(SEGREDO, { headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(comJson.status, 200);
   assert.equal((await fetch(app.base + '/api/rotina', { headers: { authorization: `Bearer ${SEGREDO}` } })).status, 404);
