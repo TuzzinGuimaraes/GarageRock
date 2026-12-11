@@ -949,4 +949,56 @@ export function registrarJornadas(desktop: boolean) {
       await contexto.close();
     }
   });
+
+  // ---- Sessões em outros aparelhos ----
+
+  test('Sair de outros aparelhos: a conta entra em dois aparelhos, encerra os demais pela tela Conta e o segundo perde a sessão', async () => {
+    const aparelho1 = await pessoa();
+    const aparelho2 = await pessoa();
+    try {
+      const email = `sessoes-${desktop ? 'desk' : 'mob'}@exemplo.com`;
+      await cadastrar(aparelho1, { email, nome: 'Tomás', instrumentos: ['Baixo'], intencao: null });
+
+      await aparelho1.goto(base + '/conta');
+      await aparelho1.getByRole('heading', { name: 'Outros aparelhos' }).waitFor();
+      await aparelho1.getByText('Nenhum outro aparelho conectado.').waitFor();
+      assert.equal(await aparelho1.getByRole('button', { name: 'Sair de outros aparelhos' }).count(), 0);
+
+      // Segundo aparelho entra na mesma conta.
+      await aparelho2.goto(base + '/entrar');
+      await aparelho2.locator('input[name=email]').fill(email);
+      await aparelho2.locator('input[name=senha]').fill('senha-segura');
+      await aparelho2.getByRole('button', { name: 'Entrar' }).click();
+      await aparelho2.getByRole('link', { name: /Meu perfil/ }).waitFor();
+      await aparelho2.goto(base + '/conta');
+      await aparelho2.getByText('1 outro aparelho conectado.').waitFor();
+
+      // Primeiro aparelho recarrega /conta, vê o outro aparelho e encerra pela folha de confirmação.
+      await aparelho1.reload();
+      await aparelho1.getByText('1 outro aparelho conectado.').waitFor();
+      await aparelho1.getByRole('button', { name: 'Sair de outros aparelhos' }).click();
+
+      const folha = aparelho1.locator('dialog[open]');
+      await folha.getByRole('heading', { name: 'Sair de outros aparelhos?' }).waitFor();
+      await folha.getByRole('button', { name: 'Sair de outros aparelhos' }).click();
+
+      await aparelho1.getByText('1 outro aparelho foi desconectado.').waitFor();
+      await aparelho1.getByText('Nenhum outro aparelho conectado.').waitFor();
+      assert.equal(await aparelho1.getByRole('button', { name: 'Sair de outros aparelhos' }).count(), 0);
+
+      // Primeiro aparelho segue logado ao recarregar; o segundo perde a sessão.
+      await aparelho1.reload();
+      await aparelho1.getByRole('heading', { name: 'Conta', exact: true }).waitFor();
+      await aparelho1.getByText('Nenhum outro aparelho conectado.').waitFor();
+
+      await aparelho2.reload();
+      await aparelho2.waitForURL(/\/entrar/);
+      await aparelho2.getByRole('heading', { name: 'Entrar' }).waitFor();
+
+      assert.deepEqual(erros, []);
+    } finally {
+      await aparelho1.context().close();
+      await aparelho2.context().close();
+    }
+  });
 }

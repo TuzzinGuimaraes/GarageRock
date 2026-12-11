@@ -69,16 +69,22 @@ function criarBanco(baseOrm: Orm, fechar: () => Promise<void>): Banco {
 }
 
 // `ateVersao` limita quantas migrações são aplicadas (teste de migração sobre dados); sem ele aplica todas.
-export async function migrar(db: Banco, ateVersao = MIGRACOES.length): Promise<void> {
+export async function migrar(
+  db: Banco,
+  ateVersao?: number,
+  lista: readonly (readonly string[])[] = MIGRACOES
+): Promise<void> {
+  const limite = ateVersao ?? lista.length;
   await db.executarSqlBruto('CREATE TABLE IF NOT EXISTS migracoes (versao INTEGER PRIMARY KEY, aplicada_em BIGINT NOT NULL)');
   const feitas = new Set((await db.orm.select({ versao: migracoes.versao }).from(migracoes)).map(m => m.versao));
-  for (const [i, bloco] of MIGRACOES.entries()) {
+  for (const [i, comandos] of lista.entries()) {
     const versao = i + 1;
-    if (versao > ateVersao) break;
+    if (versao > limite) break;
     if (feitas.has(versao)) continue;
     await db.transacao(async tx => {
-      for (const cmd of bloco.split(/;\s*$/m).map(s => s.trim()).filter(Boolean)) {
-        await tx.execute(sql.raw(cmd));
+      for (const cmd of comandos) {
+        const sqlLimpo = cmd.trim();
+        if (sqlLimpo) await tx.execute(sql.raw(sqlLimpo));
       }
       await tx.insert(migracoes).values({ versao, aplicadaEm: Date.now() });
     });

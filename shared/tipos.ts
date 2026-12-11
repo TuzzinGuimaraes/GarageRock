@@ -32,6 +32,14 @@ export interface RespostaSessao {
   trocaDeSenhaObrigatoria: boolean;
 }
 
+export interface RespostaOutrasSessoes {
+  outras: number;
+}
+
+export interface RespostaEncerrarSessoes {
+  encerradas: number;
+}
+
 export interface PerfilPublico extends UsuarioCurto {
   descricao: string;
   experiencia: string;

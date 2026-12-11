@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
 import { cadastroSchema, novaSenhaSchema } from '@shared/schemas';
-import type { Bloqueado, RespostaSessao, UsuarioPublico } from '@shared/tipos';
+import type { Bloqueado, RespostaEncerrarSessoes, RespostaOutrasSessoes, RespostaSessao, UsuarioPublico } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAtualizarSessao, useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -14,6 +14,7 @@ import { destinoDepoisDoCadastro, destinoSeguro } from '../lib/volta.ts';
 import { ativarPush, desativarPush, pushAtivoNesteAparelho, suportePush } from '../lib/push.ts';
 import { SeletorTema } from '../components/SeletorTema.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { FolhaConfirmar } from '../components/Folha.tsx';
 
 export function EntrarPage() {
   const { usuario } = useSessao();
@@ -356,6 +357,8 @@ export function ContaPage() {
   const atualizarSessao = useAtualizarSessao();
   const { avisar } = useAppUi();
   const [alternandoPush, setAlternandoPush] = useState(false);
+  const [confirmarEncerrarOutras, setConfirmarEncerrarOutras] = useState(false);
+  const [encerrandoOutras, setEncerrandoOutras] = useState(false);
 
   const s = suportePush();
   const bloqueiosQuery = useQuery({
@@ -368,9 +371,15 @@ export function ContaPage() {
     queryFn: () => s.ok ? pushAtivoNesteAparelho() : false,
     staleTime: 15_000
   });
+  const outrasSessoesQuery = useQuery({
+    queryKey: qk.outrasSessoes,
+    queryFn: () => api.get<RespostaOutrasSessoes>('/api/sessoes/outras'),
+    staleTime: 15_000
+  });
 
   const ativo = Boolean(pushQuery.data);
   const bloqueados = bloqueiosQuery.data || [];
+  const outras = outrasSessoesQuery.data?.outras ?? 0;
 
   return (
     <div className="grid gap-4 pb-6">
@@ -457,6 +466,30 @@ export function ContaPage() {
         </section>
       )}
 
+      <section className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-4">
+        <h2 className="text-[0.88rem] font-bold text-forte">Outros aparelhos</h2>
+        <p className="text-[0.84rem] text-suave">
+          {outrasSessoesQuery.isLoading
+            ? 'Verificando outros aparelhos…'
+            : outrasSessoesQuery.isError
+              ? 'Não foi possível verificar outros aparelhos.'
+              : outras === 0
+                ? 'Nenhum outro aparelho conectado.'
+                : outras === 1
+                  ? '1 outro aparelho conectado.'
+                  : `${outras} outros aparelhos conectados.`}
+        </p>
+        {outras > 0 && (
+          <button
+            type="button"
+            onClick={() => setConfirmarEncerrarOutras(true)}
+            className="btn-tactil min-h-[44px] w-full rounded-xl border border-borda bg-fundo px-4 text-[0.86rem] font-bold text-forte"
+          >
+            Sair de outros aparelhos
+          </button>
+        )}
+      </section>
+
       <button
         type="button"
         onClick={async () => {
@@ -472,6 +505,36 @@ export function ContaPage() {
       >
         Sair da conta
       </button>
+
+      {confirmarEncerrarOutras && (
+        <FolhaConfirmar
+          titulo="Sair de outros aparelhos?"
+          mensagem="Sua conta será desconectada em todos os outros aparelhos. Este aparelho continua conectado."
+          textoConfirmar="Sair de outros aparelhos"
+          perigo
+          carregando={encerrandoOutras}
+          aoCancelar={() => { if (!encerrandoOutras) setConfirmarEncerrarOutras(false); }}
+          aoConfirmar={async () => {
+            setEncerrandoOutras(true);
+            try {
+              const r = await api.del<RespostaEncerrarSessoes>('/api/sessoes/outras');
+              qc.setQueryData<RespostaOutrasSessoes>(qk.outrasSessoes, { outras: 0 });
+              setConfirmarEncerrarOutras(false);
+              avisar(
+                r.encerradas === 0
+                  ? 'Nenhum outro aparelho estava conectado.'
+                  : r.encerradas === 1
+                    ? '1 outro aparelho foi desconectado.'
+                    : `${r.encerradas} outros aparelhos foram desconectados.`
+              );
+            } catch (ex) {
+              avisar(erroDe(ex), true);
+            } finally {
+              setEncerrandoOutras(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

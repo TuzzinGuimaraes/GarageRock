@@ -62,6 +62,23 @@ test('migrações novas preservam os dados da versão 2 e criam as tabelas novas
     }
     await db.executarSqlBruto(`INSERT INTO ensaios (anuncio_id, criador_id, titulo, data_inicio, criado_em) VALUES (1, 1, 'Ensaio', 5000, 4000)`);
     assert.equal((await linhas(db, 'SELECT titulo FROM ensaios'))[0].titulo, 'Ensaio');
+
+    // Índices da v12 existem em pg_indexes no schema atual.
+    const indices = await linhas(
+      db,
+      `SELECT indexname, tablename, indexdef FROM pg_indexes
+       WHERE schemaname = current_schema() AND indexname IN ('avisos_ensaio', 'ensaios_criador')
+       ORDER BY indexname`
+    );
+    assert.deepEqual(
+      indices.map(i => ({ nome: i.indexname, tabela: i.tablename })),
+      [
+        { nome: 'avisos_ensaio', tabela: 'avisos' },
+        { nome: 'ensaios_criador', tabela: 'ensaios' }
+      ]
+    );
+    assert.match(String(indices[0].indexdef), /ensaio_id IS NOT NULL/i);
+    assert.match(String(indices[1].indexdef), /\(criador_id\)/i);
   } finally {
     await db.fechar();
   }

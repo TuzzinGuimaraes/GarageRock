@@ -50,6 +50,7 @@ export const qk = {
   perfil: (id: string | number) => ['perfil', String(id)] as const,
   bloqueios: ['bloqueios'] as const,
   pushAtivo: ['push-ativo'] as const,
+  outrasSessoes: ['outras-sessoes'] as const,
   adminDenuncias: (estado: string) => ['admin-denuncias', estado] as const,
   convite: (token: string) => ['convite', token] as const,
   conviteBanda: (token: string) => ['convite-banda', token] as const,
