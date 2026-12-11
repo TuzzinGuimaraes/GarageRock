@@ -283,3 +283,9 @@ export const notaEnsaioSchema = z.object({
   momento: z.enum(['pauta', 'pos_ensaio'], { errorMap: () => ({ message: 'Tipo de anotação inválido.' }) }),
   texto: campoTexto('Anotação', { min: 1, max: 300 })
 });
+
+export const erroClienteSchema = z.object({
+  mensagem: campoTexto('Mensagem do erro', { min: 1, max: 500 }),
+  pilha: z.string({ invalid_type_error: 'Pilha inválida.' }).max(4000, 'Pilha grande demais.').optional().default(''),
+  rota: z.string({ invalid_type_error: 'Rota inválida.' }).max(200, 'Rota grande demais.').optional().default('')
+});

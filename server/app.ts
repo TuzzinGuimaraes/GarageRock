@@ -10,7 +10,7 @@ import { getRequestListener } from '@hono/node-server';
 import type { Banco } from './db/index.js';
 import type { Config } from './config.js';
 import type { ServicoPush } from './push.js';
-import { ErroHttp, naoAutenticado, proibido, recusar } from './erros.js';
+import { ErroHttp, naoAutenticado, proibido, recusar, validar } from './erros.js';
 import { criarContas, DURACAO_SESSAO, usuarioPublico, type ContextoSessao } from './dominio/contas.js';
 import { criarAnuncios } from './dominio/anuncios.js';
 import { criarAlertaDeVagas } from './dominio/alerta-de-vagas.js';
@@ -28,6 +28,7 @@ import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pag
 import { pngDeSvg, svgDaBanda } from './previa/imagem.js';
 import type { RespostaSessao } from '../shared/tipos.js';
 import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
+import { erroClienteSchema } from '../shared/schemas.js';
 
 const TIPOS: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -227,6 +228,22 @@ export function criarApp({
     return c.json(corpo);
   });
   app.get('/api/suporte', c => c.json({ email: config.emailSuporte }));
+  app.post('/api/erros-cliente', async c => {
+    const s = c.get('sessao');
+    await limites.exigir('erroCliente', s ? `u:${s.usuario.id}` : `ip:${c.get('ip')}`);
+    const d = validar(erroClienteSchema, c.get('corpo'));
+    await observabilidade.registrar({
+      origem: 'cliente',
+      requestId: c.get('requestId'),
+      rota: d.rota,
+      metodo: 'CLIENT',
+      status: null,
+      mensagem: d.mensagem,
+      pilha: d.pilha,
+      usuarioId: s?.usuario.id ?? null
+    });
+    return c.json({ ok: true }, 202);
+  });
   app.post('/api/senha-nova', async c => {
     const s = c.get('sessao');
     if (!s) throw naoAutenticado();

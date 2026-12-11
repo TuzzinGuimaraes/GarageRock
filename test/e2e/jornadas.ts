@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { and, eq, sql } from 'drizzle-orm';
-import { ensaios, usuarios } from '../../server/db/schema.js';
+import { ensaios, errosApp, usuarios } from '../../server/db/schema.js';
 import { ROTULOS_INTENCAO, type Intencao } from '../../shared/catalogo.js';
 import { abrirPglite, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
@@ -897,5 +897,56 @@ export function registrarJornadas(desktop: boolean) {
     assert.equal(await beto.getByRole('heading', { name: 'Ensaio de sexta toda semana' }).count(), 1);
     await beto.getByRole('button', { name: /Fechar o arranjo de "Rua 7"/ }).waitFor();
     assert.deepEqual(erros, []);
+  });
+
+  // ---- Observabilidade e limite de tentativas ----
+
+  test('Barreira de erro exibe tela de recuperação, registra o erro no servidor e permite voltar ao início; 429 mostra espera amigável', async () => {
+    const contexto = await navegador.newContext(
+      desktop
+        ? { viewport: { width: 1366, height: 800 }, locale: 'pt-BR' }
+        : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'pt-BR' }
+    );
+    contexto.setDefaultTimeout(10_000);
+    const p = await contexto.newPage();
+    try {
+      // Simula payload inesperado em /api/anuncios para derrubar a renderização do MuralPage.
+      await p.route('**/api/anuncios*', route =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: '"invalido"' })
+      );
+      const envioErro = p.waitForResponse(r => r.url().endsWith('/api/erros-cliente') && r.status() === 202);
+      await p.goto(base + '/mural');
+      await p.getByRole('heading', { name: 'Algo deu errado nesta tela' }).waitFor();
+      await p.getByRole('button', { name: 'Recarregar' }).waitFor();
+      const voltar = p.getByRole('link', { name: 'Voltar ao início' });
+      await voltar.waitFor();
+      await envioErro;
+
+      const gravados = await db.orm.select().from(errosApp);
+      assert.ok(gravados.some(e => e.origem === 'cliente' && e.rota === '/mural'), 'erro do cliente não foi registrado');
+
+      // Remove a falha simulada e volta ao início pelo botão de recuperação.
+      await p.unroute('**/api/anuncios*');
+      await voltar.click();
+      await p.waitForURL(u => u.pathname === '/');
+
+      // Limite de tentativas no /entrar: 10 tentativas erradas + 11ª devolve 429 com mensagem amigável.
+      await p.goto(base + '/entrar');
+      const emailTeste = `limite-${desktop ? 'desk' : 'mob'}@exemplo.com`;
+      await p.locator('input[name=email]').fill(emailTeste);
+      await p.locator('input[name=senha]').fill('senha-errada-123');
+      for (let i = 0; i < 11; i++) {
+        const resp = p.waitForResponse(r => r.url().endsWith('/api/entrar'));
+        await p.getByRole('button', { name: 'Entrar' }).click();
+        const r = await resp;
+        if (i === 10) {
+          assert.equal(r.status(), 429);
+          assert.ok(Number(r.headers()['retry-after']) >= 1);
+        }
+      }
+      await p.locator('[role=alert]', { hasText: /Espere cerca de \d+ minutos/ }).waitFor();
+    } finally {
+      await contexto.close();
+    }
   });
 }

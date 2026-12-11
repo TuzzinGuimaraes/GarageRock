@@ -210,3 +210,40 @@ test('sem ALERTA_WEBHOOK_URL configurado nenhum disparo externo é feito', async
     await app.fechar();
   }
 });
+
+test('POST /api/erros-cliente valida corpo, grava com origem cliente e respeita limite de tentativas', async () => {
+  const app = await iniciar({ logar: () => {}, limites: { erroCliente: 2 } });
+  try {
+    const visitante = app.cliente();
+    // Corpo vazio / mensagem vazia é recusado com 400.
+    assert.equal((await visitante.post('/api/erros-cliente', { mensagem: '   ' })).status, 400);
+
+    // 1º relato do visitante passa (202) e grava com origem 'cliente'.
+    const r1 = await visitante.post('/api/erros-cliente', {
+      mensagem: 'Cannot read properties of undefined',
+      pilha: 'TypeError: Cannot read...\n  at MuralPage',
+      rota: '/mural?regiao=Asa%20Norte'
+    });
+    assert.equal(r1.status, 202);
+    assert.deepEqual(r1.dados, { ok: true });
+
+    // Conta autenticada tem cota própria (não divide com o visitante no mesmo IP) e grava usuarioId.
+    const lia = await novaConta(app, { nome: 'Lia' });
+    const r2 = await lia.post('/api/erros-cliente', { mensagem: 'Crash na tela da banda', rota: '/meus-anuncios/12' });
+    assert.equal(r2.status, 202);
+
+    // Visitante já usou 2 tentativas no IP (o 400 também conta antes da validação): próxima bate em 429.
+    const r3 = await visitante.post('/api/erros-cliente', { mensagem: 'Outro erro', rota: '/mural' });
+    assert.equal(r3.status, 429);
+    assert.ok(Number(r3.headers.get('retry-after')) >= 1);
+
+    const linhas = await app.servicos.observabilidade.listarRecentes(10);
+    assert.equal(linhas.length, 2);
+    assert.ok(linhas.every(l => l.origem === 'cliente'));
+    const daLia = linhas.find(l => l.rota === '/meus-anuncios/:id');
+    assert.ok(daLia);
+    assert.equal(daLia.usuarioId, lia.id);
+  } finally {
+    await app.fechar();
+  }
+});
