@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { and, eq, gt, isNotNull, ne, sql } from 'drizzle-orm';
 import { usuarios, sessoes } from '../db/schema.js';
+import { parsearDisponibilidade } from './comum.js';
 import type { Banco } from '../db/index.js';
 import { recusar, proibido, naoEncontrado, ErroHttp, validar } from '../erros.js';
 import { INTENCOES, NIVEIS, REGIOES } from '../../shared/catalogo.js';
@@ -29,6 +30,7 @@ export interface UsuarioSessao {
   regiao: string | null;
   nivel: string | null;
   alertaVagas: number;
+  disponibilidade: string;
   suspensoEm: number | null;
   temFoto: boolean;
   fotoAtualizadaEm: number;
@@ -63,6 +65,7 @@ export function usuarioPublico(u: UsuarioSessao): UsuarioPublico {
     regiao: REGIOES.find(r => r === u.regiao) ?? null,
     nivel: NIVEIS.find(n => n === u.nivel) ?? null,
     alertaVagas: Boolean(u.alertaVagas),
+    disponibilidade: parsearDisponibilidade(u.disponibilidade),
     instrumentos: JSON.parse(u.instrumentos),
     temFoto: Boolean(u.temFoto),
     fotoVersao: u.fotoAtualizadaEm || 0
@@ -81,6 +84,7 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
     regiao: usuarios.regiao,
     nivel: usuarios.nivel,
     alertaVagas: usuarios.alertaVagas,
+    disponibilidade: usuarios.disponibilidade,
     suspensoEm: usuarios.suspensoEm,
     temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
     fotoAtualizadaEm: usuarios.fotoAtualizadaEm

@@ -31,6 +31,7 @@ export const usuarios = pgTable('usuarios', {
   alertaVagas: smallint('alerta_vagas').notNull().default(0),
   /** Último push de vagas: no máximo um a cada 24 horas. */
   ultimoPushVagasEm: bigint('ultimo_push_vagas_em', { mode: 'number' }),
+  disponibilidade: text('disponibilidade').notNull().default('[]'),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -57,6 +58,7 @@ export const anuncios = pgTable('anuncios', {
   objetivo: text('objetivo').notNull(),
   frequencia: text('frequencia').notNull(),
   horarios: text('horarios').notNull().default(''),
+  disponibilidade: text('disponibilidade').notNull().default('[]'),
   referencias: text('referencias').notNull().default('[]'),
   formacaoAberta: smallint('formacao_aberta').notNull().default(0),
   oferece: text('oferece').notNull().default('[]'),
@@ -112,6 +114,7 @@ export const estouDisponivel = pgTable('estou_disponivel', {
   instrumentos: text('instrumentos').notNull(),
   nivel: text('nivel').notNull(),
   regiao: text('regiao').notNull(),
+  disponibilidade: text('disponibilidade').notNull().default('[]'),
   frase: text('frase').notNull().default(''),
   pausado: smallint('pausado').notNull().default(0),
   confirmadoEm: bigint('confirmado_em', { mode: 'number' }).notNull(),

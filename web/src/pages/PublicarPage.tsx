@@ -3,13 +3,14 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, ChevronLeft, Plus, Trash2 } from 'lucide-react';
-import { INSTRUMENTOS, NIVEIS_VAGA, NIVEL_QUALQUER, type NivelVaga, type Regiao } from '@shared/catalogo';
+import { INSTRUMENTOS, NIVEIS_VAGA, NIVEL_QUALQUER, type NivelVaga, type Regiao, type TurnoDisponibilidade } from '@shared/catalogo';
 import { editarAnuncioSchema, publicarAnuncioSchema } from '@shared/schemas';
 import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { ChipsDisponibilidade, SeletorDisponibilidade } from '../components/SeletorDisponibilidade.tsx';
 import { SeletorEstilos } from '../components/SeletorEstilos.tsx';
 import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
@@ -43,6 +44,7 @@ function PublicarVagas() {
   const [frequencia, setFrequencia] = useState('Semanal');
   const [objetivo, setObjetivo] = useState('');
   const [horarios, setHorarios] = useState('');
+  const [disponibilidade, setDisponibilidade] = useState<TurnoDisponibilidade[]>([]);
   const [descricao, setDescricao] = useState('');
   const [mostrarLinks, setMostrarLinks] = useState(false);
   const [referencias, setReferencias] = useState<Referencia[]>([]);
@@ -116,6 +118,7 @@ function PublicarVagas() {
       objetivo,
       frequencia,
       horarios,
+      disponibilidade,
       referencias: refsLimpas
     };
     const valid = publicarAnuncioSchema.safeParse(corpo);
@@ -434,6 +437,13 @@ function PublicarVagas() {
             />
           </div>
 
+          <SeletorDisponibilidade
+            valor={disponibilidade}
+            aoMudar={setDisponibilidade}
+            rotulo="Turnos de ensaio (opcional)"
+            ajuda="Ajuda músicos com agenda parecida a reconhecerem a banda no Mural."
+          />
+
           <label className="grid gap-1.5">
             <span className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Horários (opcional)</span>
             <input
@@ -492,6 +502,7 @@ function PublicarVagas() {
                 ))}
               </div>
               {regiao && <div className="text-[0.8rem] text-suave">{regiao}</div>}
+              {disponibilidade.length > 0 && <ChipsDisponibilidade turnos={disponibilidade} />}
             </div>
           </div>
         </div>
@@ -581,6 +592,7 @@ function FormularioEditar({
   const [objetivo, setObjetivo] = useState(a.objetivo);
   const [frequencia, setFrequencia] = useState(a.frequencia);
   const [horarios, setHorarios] = useState(a.horarios === 'A combinar' ? '' : a.horarios);
+  const [disponibilidade, setDisponibilidade] = useState<TurnoDisponibilidade[]>(a.disponibilidade);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -602,7 +614,7 @@ function FormularioEditar({
           e.preventDefault();
           setErro('');
           const refsLimpas = referencias.map(r => ({ tipo: r.tipo, url: r.url.trim(), titulo: r.titulo.trim() })).filter(r => r.url);
-          const corpo = { titulo, estilos, regiao: regiao || null, descricao, objetivo, frequencia, horarios, referencias: refsLimpas };
+          const corpo = { titulo, estilos, regiao: regiao || null, descricao, objetivo, frequencia, horarios, disponibilidade, referencias: refsLimpas };
           const valid = editarAnuncioSchema.safeParse(corpo);
           if (!valid.success) {
             setErro(valid.error.issues[0]?.message || 'Confira os campos.');
@@ -651,6 +663,13 @@ function FormularioEditar({
               className="min-h-[44px] w-full rounded-xl border border-borda bg-superficie px-3 text-forte" />
           </label>
         </div>
+
+        <SeletorDisponibilidade
+          valor={disponibilidade}
+          aoMudar={setDisponibilidade}
+          rotulo="Turnos de ensaio (opcional)"
+          ajuda="Turnos em que a banda costuma ensaiar."
+        />
 
         <fieldset className="grid gap-2">
           <legend className="text-[0.78rem] font-bold uppercase tracking-wider text-suave">Links (opcional)</legend>

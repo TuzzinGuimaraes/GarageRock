@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowRight, ChevronRight, MapPin, Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { ESTILOS, INSTRUMENTOS, NIVEL_QUALQUER, REGIOES, type Regiao } from '@shared/catalogo';
+import { ESTILOS, INSTRUMENTOS, NIVEL_QUALQUER, REGIOES, type Regiao, type TurnoDisponibilidade } from '@shared/catalogo';
 import type { AnuncioResumo } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
@@ -19,6 +19,7 @@ import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
 import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
+import { ChipsDisponibilidade } from '../components/SeletorDisponibilidade.tsx';
 import { useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 
 export function MuralPage() {
@@ -184,6 +185,7 @@ export function MuralPage() {
                   compativel={comp}
                   meusInsts={meusInsts}
                   regiaoDeReferencia={regiaoDeReferencia}
+                  minhaDisponibilidade={usuario?.disponibilidade}
                 />
               </li>
             );
@@ -324,13 +326,14 @@ export function MuralPage() {
 }
 
 function CartaoAnuncio({
-  anuncio: a, meuId, compativel, meusInsts, regiaoDeReferencia
+  anuncio: a, meuId, compativel, meusInsts, regiaoDeReferencia, minhaDisponibilidade
 }: {
   anuncio: AnuncioResumo;
   meuId?: number;
   compativel: boolean;
   meusInsts: string[];
   regiaoDeReferencia: Regiao | '';
+  minhaDisponibilidade?: readonly TurnoDisponibilidade[];
 }) {
   const vagas = a.formacaoAberta
     ? [{ instrumento: 'Qualquer instrumento', nivel: NIVEL_QUALQUER }]
@@ -378,6 +381,10 @@ function CartaoAnuncio({
         )}
 
         <span className="truncate text-[0.84rem] text-suave">{resumoMeta}</span>
+
+        {a.disponibilidade.length > 0 && (
+          <ChipsDisponibilidade turnos={a.disponibilidade} emComumCom={minhaDisponibilidade} rotuloComum="bate com você" />
+        )}
 
         <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
           {vagas.map(({ instrumento: inst, nivel }, i) => {

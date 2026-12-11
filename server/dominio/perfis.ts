@@ -1,6 +1,7 @@
 // Perfil do músico e regra de visibilidade (sem diretório público).
 import { eq, sql } from 'drizzle-orm';
 import { usuarios } from '../db/schema.js';
+import { parsearDisponibilidade } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
@@ -43,6 +44,7 @@ export function criarPerfis({
     regiao: usuarios.regiao,
     nivel: usuarios.nivel,
     alertaVagas: usuarios.alertaVagas,
+    disponibilidade: usuarios.disponibilidade,
     suspensoEm: usuarios.suspensoEm,
     temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
     fotoAtualizadaEm: usuarios.fotoAtualizadaEm
@@ -66,6 +68,7 @@ export function criarPerfis({
     instrumentos: JSON.parse(u.instrumentos),
     descricao: u.descricao,
     experiencia: u.experiencia,
+    disponibilidade: parsearDisponibilidade(u.disponibilidade),
     referencias: JSON.parse(u.referencias),
     temFoto: Boolean(u.temFoto),
     fotoVersao: u.fotoAtualizadaEm || 0
@@ -98,6 +101,7 @@ export function criarPerfis({
         instrumentos: JSON.stringify(d.instrumentos),
         descricao: d.descricao,
         experiencia: d.experiencia,
+        disponibilidade: JSON.stringify(d.disponibilidade),
         referencias: JSON.stringify(d.referencias)
       }).where(eq(usuarios.id, ctx.usuario.id));
     },

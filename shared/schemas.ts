@@ -10,7 +10,8 @@ import {
   REGIOES,
   NIVEIS,
   NIVEIS_VAGA,
-  NIVEL_QUALQUER
+  NIVEL_QUALQUER,
+  TURNOS_DISPONIBILIDADE
 } from './catalogo.js';
 
 const limpar = (s: string) => s.trim().replace(/\r\n/g, '\n');
@@ -40,6 +41,17 @@ export const instrumentoSchema = z.enum(INSTRUMENTOS, {
 export const estiloSchema = z.enum(ESTILOS, {
   errorMap: () => ({ message: 'Estilos: escolha opções da lista.' })
 });
+
+export const turnoDisponibilidadeSchema = z.enum(TURNOS_DISPONIBILIDADE, {
+  errorMap: () => ({ message: 'Disponibilidade: escolha opções da lista.' })
+});
+
+export const disponibilidadeSchema = z
+  .array(turnoDisponibilidadeSchema, { invalid_type_error: 'Disponibilidade: valor inválido.' })
+  .transform(arr => [...new Set(arr)])
+  .refine(arr => arr.length <= TURNOS_DISPONIBILIDADE.length, { message: `Disponibilidade: no máximo ${TURNOS_DISPONIBILIDADE.length} turnos.` })
+  .optional()
+  .default([]);
 
 export const listaInstrumentos = (min = 1, max = 10) =>
   z.array(instrumentoSchema, { invalid_type_error: 'Instrumentos: valor inválido.' })
@@ -115,6 +127,7 @@ export const editarPerfilSchema = z.object({
   instrumentos: listaInstrumentos(1, 10),
   descricao: campoTexto('Descrição', { max: 600 }).optional().default(''),
   experiencia: campoTexto('Experiência', { max: 600 }).optional().default(''),
+  disponibilidade: disponibilidadeSchema,
   referencias: referenciasSchema
 });
 
@@ -167,6 +180,7 @@ export const estouDisponivelSchema = z.object({
   instrumentos: listaInstrumentos(1, 3),
   nivel: nivelSchema,
   regiao: regiaoSchema,
+  disponibilidade: disponibilidadeSchema,
   frase: campoTexto('Frase', { max: 140 }).optional().default('')
 });
 
@@ -182,6 +196,7 @@ const camposAnuncio = {
   frequencia: campoTexto('Frequência pretendida', { min: 2, max: 60 }),
   regiao: regiaoSchema.nullish(),
   horarios: campoTexto('Horários', { max: 120 }).optional().default('').transform(v => v || 'A combinar'),
+  disponibilidade: disponibilidadeSchema,
   referencias: referenciasSchema
 };
 

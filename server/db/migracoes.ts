@@ -305,5 +305,11 @@ export const MIGRACOES: readonly (readonly string[])[] = [
   [
     `CREATE INDEX IF NOT EXISTS avisos_ensaio ON avisos(ensaio_id) WHERE ensaio_id IS NOT NULL`,
     `CREATE INDEX IF NOT EXISTS ensaios_criador ON ensaios(criador_id)`
+  ],
+  // v13
+  [
+    `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS disponibilidade TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE estou_disponivel ADD COLUMN IF NOT EXISTS disponibilidade TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE anuncios ADD COLUMN IF NOT EXISTS disponibilidade TEXT NOT NULL DEFAULT '[]'`
   ]
 ];

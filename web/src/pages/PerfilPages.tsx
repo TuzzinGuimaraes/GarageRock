@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
-import { INSTRUMENTOS } from '@shared/catalogo';
+import { INSTRUMENTOS, type TurnoDisponibilidade } from '@shared/catalogo';
 import { editarPerfilSchema } from '@shared/schemas';
 import type { ConversaResumo, PerfilMeu, PerfilPublico, Referencia } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -14,6 +14,7 @@ import { AlertaDeVagas } from '../components/AlertaDeVagas.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { CartaoEstouDisponivel, useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
+import { SeletorDisponibilidade, ChipsDisponibilidade } from '../components/SeletorDisponibilidade.tsx';
 import { SeletorIntencao } from '../components/SeletorIntencao.tsx';
 import { SeletorLocalizacao } from '../components/SeletorLocalizacao.tsx';
 import { SeletorTema } from '../components/SeletorTema.tsx';
@@ -33,6 +34,11 @@ function CorpoPerfil({ p }: { p: PerfilPublico }) {
             <span key={i} className="rounded-md bg-marca-tint px-2.5 py-0.5 text-[0.8rem] font-semibold text-marca-texto">{i}</span>
           ))}
         </div>
+        {p.disponibilidade.length > 0 && (
+          <div className="flex justify-center pt-1">
+            <ChipsDisponibilidade turnos={p.disponibilidade} />
+          </div>
+        )}
       </div>
 
       {(p.experiencia || p.descricao) && (
@@ -247,6 +253,7 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
 
   const [nome, setNome] = useState(p.nome);
   const [instrumentos, setInstrumentos] = useState<string[]>(p.instrumentos);
+  const [disponibilidade, setDisponibilidade] = useState<TurnoDisponibilidade[]>(p.disponibilidade);
   const [experiencia, setExperiencia] = useState(p.experiencia);
   const [descricao, setDescricao] = useState(p.descricao);
   const [referencias, setReferencias] = useState<Referencia[]>(p.referencias);
@@ -279,7 +286,7 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
           e.preventDefault();
           setErro('');
           const refs = referencias.map(r => ({ tipo: r.tipo, url: r.url.trim(), titulo: r.titulo.trim() })).filter(r => r.url);
-          const corpo = { nome, instrumentos, descricao, experiencia, referencias: refs };
+          const corpo = { nome, instrumentos, disponibilidade, descricao, experiencia, referencias: refs };
           const valid = editarPerfilSchema.safeParse(corpo);
           if (!valid.success) {
             setErro(valid.error.issues[0]?.message || 'Confira os campos.');
@@ -379,6 +386,8 @@ function FormularioEditarPerfil({ perfil: p }: { perfil: PerfilMeu }) {
             })}
           </div>
         </fieldset>
+
+        <SeletorDisponibilidade valor={disponibilidade} aoMudar={setDisponibilidade} />
 
         <label className="grid gap-1.5">
           <span className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Experiência (opcional)</span>

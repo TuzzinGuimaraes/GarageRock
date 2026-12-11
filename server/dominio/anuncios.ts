@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { anuncios, bloqueios, contatos, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
-import { agruparPor, json } from './comum.js';
+import { agruparPor, json, parsearDisponibilidade } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
@@ -117,6 +117,7 @@ export function criarAnuncios({
       objetivo: a.objetivo,
       frequencia: a.frequencia,
       regiao: REGIOES.find(r => r === a.regiao) ?? null,
+      disponibilidade: parsearDisponibilidade(a.disponibilidade),
       vagasAbertas: listaVagas.filter(x => x.aberta).map(x => ({ id: x.id, instrumento: x.instrumento, nivel: x.nivel as NivelVaga })),
       formacaoAberta: Boolean(a.formacaoAberta),
       jaTem: listaIntegrantes.map(i => i.instrumento),
@@ -169,6 +170,7 @@ export function criarAnuncios({
           objetivo: d.objetivo,
           frequencia: d.frequencia,
           horarios: d.horarios,
+          disponibilidade: JSON.stringify(d.disponibilidade),
           referencias: JSON.stringify(d.referencias),
           formacaoAberta: formAberta ? 1 : 0,
           oferece: '[]',
@@ -198,6 +200,7 @@ export function criarAnuncios({
         objetivo: d.objetivo,
         frequencia: d.frequencia,
         horarios: d.horarios,
+        disponibilidade: JSON.stringify(d.disponibilidade),
         referencias: JSON.stringify(d.referencias),
         ...(d.regiao !== undefined ? { regiao: d.regiao } : {}),
         atualizadoEm: agora()

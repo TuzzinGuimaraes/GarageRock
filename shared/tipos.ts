@@ -1,6 +1,6 @@
 // Tipos de resposta da API compartilhados entre servidor e cliente React.
-import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia } from './catalogo.js';
-export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia };
+import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade } from './catalogo.js';
+export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade };
 
 export interface Referencia {
   tipo: TipoReferencia;
@@ -25,6 +25,8 @@ export interface UsuarioPublico extends UsuarioCurto {
   nivel: Nivel | null;
   /** "Avise-me de vagas": Aviso quando abre uma Vaga compatível. */
   alertaVagas: boolean;
+  /** Turnos habituais de ensaio escolhidos pelo músico (opcional). */
+  disponibilidade: TurnoDisponibilidade[];
 }
 
 export interface RespostaSessao {
@@ -43,6 +45,7 @@ export interface RespostaEncerrarSessoes {
 export interface PerfilPublico extends UsuarioCurto {
   descricao: string;
   experiencia: string;
+  disponibilidade: TurnoDisponibilidade[];
   referencias: Referencia[];
   souEu?: boolean;
   bloqueado?: boolean;
@@ -87,6 +90,8 @@ export interface AnuncioResumo {
   frequencia: string;
   /** Região da Banda; vazia em Anúncio antigo. */
   regiao: Regiao | null;
+  /** Turnos habituais de ensaio da Banda (opcional). */
+  disponibilidade: TurnoDisponibilidade[];
   vagasAbertas: VagaAberta[];
   formacaoAberta: boolean;
   jaTem: string[];
@@ -153,6 +158,7 @@ export interface EstouDisponivel {
   instrumentos: string[];
   nivel: Nivel;
   regiao: Regiao;
+  disponibilidade: TurnoDisponibilidade[];
   frase: string;
   pausado: boolean;
   /** 30 dias sem confirmar: as Bandas deixam de ver até "Ainda estou procurando". */
@@ -170,6 +176,7 @@ export interface MusicoDisponivel {
   instrumentos: string[];
   nivel: Nivel;
   regiao: Regiao;
+  disponibilidade: TurnoDisponibilidade[];
   frase: string;
   confirmadoEm: number;
   /** Candidatura dele neste Anúncio, se já existe: o convite a reaproveita. */

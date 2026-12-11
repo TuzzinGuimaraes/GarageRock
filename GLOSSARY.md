@@ -83,6 +83,10 @@ _Avoid_: bairro, cidade
 Quanto o músico já toca: Iniciante, Intermediário ou Experiente. Uma Vaga também pode aceitar Qualquer nível.
 _Avoid_: experiência (o texto livre do perfil é outra coisa), habilidade
 
+**Disponibilidade**:
+Turnos em que o músico costuma poder ensaiar ou a Banda costuma tocar (`Semana (manhã/tarde)`, `Semana à noite`, `Sábado`, `Domingo`). É opcional e destaca turnos em comum no Mural e no Estou disponível, sem esconder resultados.
+_Avoid_: agenda fixa, grade horária
+
 ## Ensaio
 
 **Ensaio**:
@@ -114,6 +118,10 @@ _Avoid_: feedback, ata
 **Lembrete**:
 Aviso e push que a rotina de hora em hora manda nas 24 horas antes de um Ensaio, uma vez por Ensaio, aos Integrantes e aos Candidatos chamados, menos a quem respondeu Não vou. Leva ao Ensaio, onde dá para responder a Presença. Se a data do Ensaio muda, sai de novo para a data nova.
 _Avoid_: notificação, alarme
+
+**Enquete de ensaio**:
+Votação aberta por qualquer Integrante com 2 a 4 opções de data e hora para combinar um Ensaio ou Tryout. Integrantes da Banda e Candidatos chamados marcam Posso ou Não posso; quem abriu ou o Líder confirma uma opção para criar o Ensaio oficial (com quem votou Posso já confirmado na Presença) ou cancela a enquete.
+_Avoid_: poll, agendamento coletivo
 
 ## Conta e confiança
 

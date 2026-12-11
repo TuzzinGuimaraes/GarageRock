@@ -10,6 +10,7 @@ import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { FolhaConfirmar } from './Folha.tsx';
 import { IconeInstrumento } from './IconeInstrumento.tsx';
+import { ChipsDisponibilidade } from './SeletorDisponibilidade.tsx';
 
 export function useEstouDisponivel(ativo = true) {
   return useQuery({
@@ -80,6 +81,7 @@ export function CartaoEstouDisponivel({ oferta, noPerfil = false }: { oferta: Es
           <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
           {oferta.regiao} · {oferta.nivel}
         </p>
+        {oferta.disponibilidade.length > 0 && <ChipsDisponibilidade turnos={oferta.disponibilidade} />}
         {oferta.frase && <p className="text-[0.86rem] italic text-suave">“{oferta.frase}”</p>}
         <p className="text-[0.82rem] text-suave">
           {oferta.pausado

@@ -45,8 +45,9 @@ test('migrações novas preservam os dados da versão 2 e criam as tabelas novas
     await migrar(db);
 
     assert.deepEqual((await linhas(db, 'SELECT versao FROM migracoes ORDER BY versao')).map(m => m.versao), MIGRACOES.map((_, i) => i + 1));
-    assert.deepEqual((await linhas(db, 'SELECT email, nome FROM usuarios ORDER BY id')).map(u => `${u.email}:${u.nome}`), ['lia@exemplo.com:Lia', 'caio@exemplo.com:Caio']);
-    assert.equal((await linhas(db, 'SELECT titulo FROM anuncios'))[0].titulo, 'Trio de garagem');
+    assert.deepEqual((await linhas(db, 'SELECT email, nome, disponibilidade FROM usuarios ORDER BY id')).map(u => `${u.email}:${u.nome}:${u.disponibilidade}`), ['lia@exemplo.com:Lia:[]', 'caio@exemplo.com:Caio:[]']);
+    const anuncioMigrado = (await linhas(db, 'SELECT titulo, disponibilidade FROM anuncios'))[0];
+    assert.deepEqual({ titulo: anuncioMigrado.titulo, disponibilidade: anuncioMigrado.disponibilidade }, { titulo: 'Trio de garagem', disponibilidade: '[]' });
     assert.equal((await linhas(db, 'SELECT instrumento FROM vagas'))[0].instrumento, 'Voz');
     const integrante = (await linhas(db, 'SELECT nome, estado, papel FROM integrantes'))[0];
     assert.deepEqual({ nome: integrante.nome, estado: integrante.estado, papel: integrante.papel }, { nome: 'Lia', estado: 'vinculado', papel: 'integrante' });

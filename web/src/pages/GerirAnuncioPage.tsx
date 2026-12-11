@@ -13,6 +13,7 @@ import { Avatar } from '../components/Avatar.tsx';
 import { Capa } from '../components/Capa.tsx';
 import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { SeletorNivel } from '../components/SeletorNivel.tsx';
+import { ChipsDisponibilidade } from '../components/SeletorDisponibilidade.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { MenuAcoes, type ItemMenu } from '../components/MenuAcoes.tsx';
@@ -889,6 +890,11 @@ function MusicosDisponiveis({ banda, vaga }: { banda: MeuAnuncio; vaga: VagaGest
                     <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
                     {m.regiao}{banda.regiao && m.regiao === banda.regiao ? ' · Região da banda' : ''}
                   </span>
+                  {m.disponibilidade.length > 0 && (
+                    <span className="pt-0.5">
+                      <ChipsDisponibilidade turnos={m.disponibilidade} emComumCom={banda.disponibilidade} rotuloComum="bate com a banda" />
+                    </span>
+                  )}
                   {m.frase && <span className="text-[0.84rem] italic text-suave">“{m.frase}”</span>}
                 </span>
               </Link>

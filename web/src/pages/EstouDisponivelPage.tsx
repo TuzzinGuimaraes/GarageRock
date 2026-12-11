@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft } from 'lucide-react';
-import { INSTRUMENTOS, type Nivel, type Regiao } from '@shared/catalogo';
+import { INSTRUMENTOS, type Nivel, type Regiao, type TurnoDisponibilidade } from '@shared/catalogo';
 import { estouDisponivelSchema } from '@shared/schemas';
 import type { EstouDisponivel } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -13,6 +13,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { AlertaDeVagas } from '../components/AlertaDeVagas.tsx';
 import { CartaoEstouDisponivel, useEstouDisponivel } from '../components/CartaoEstouDisponivel.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
+import { SeletorDisponibilidade } from '../components/SeletorDisponibilidade.tsx';
 import { SeletorNivel } from '../components/SeletorNivel.tsx';
 import { SeletorRegiao } from '../components/SeletorRegiao.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
@@ -37,6 +38,7 @@ function Formulario({ oferta, aoPublicar }: { oferta: EstouDisponivel | null; ao
   const [instrumentos, setInstrumentos] = useState<string[]>(() => oferta?.instrumentos ?? (usuario?.instrumentos ?? []).slice(0, MAX_INSTRUMENTOS));
   const [nivel, setNivel] = useState<Nivel | ''>(oferta?.nivel ?? usuario?.nivel ?? '');
   const [regiao, setRegiao] = useState<Regiao | ''>(oferta?.regiao ?? usuario?.regiao ?? '');
+  const [disponibilidade, setDisponibilidade] = useState<TurnoDisponibilidade[]>(() => oferta?.disponibilidade ?? usuario?.disponibilidade ?? []);
   const [frase, setFrase] = useState(oferta?.frase ?? '');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -59,7 +61,7 @@ function Formulario({ oferta, aoPublicar }: { oferta: EstouDisponivel | null; ao
 
   const salvar = async () => {
     setErro('');
-    const corpo = { instrumentos, nivel: nivel || undefined, regiao: regiao || undefined, frase };
+    const corpo = { instrumentos, nivel: nivel || undefined, regiao: regiao || undefined, disponibilidade, frase };
     const valido = estouDisponivelSchema.safeParse(corpo);
     if (!valido.success) return falhar(valido.error.issues[0]?.message || 'Confira os campos.');
     setEnviando(true);
@@ -122,6 +124,12 @@ function Formulario({ oferta, aoPublicar }: { oferta: EstouDisponivel | null; ao
 
         <SeletorNivel valor={nivel} aoMudar={n => setNivel(n as Nivel)} />
         <SeletorRegiao rotulo="Região" valor={regiao} aoMudar={setRegiao} ajuda="Onde você mora ou prefere ensaiar. As bandas da mesma Região veem você primeiro." />
+
+        <SeletorDisponibilidade
+          valor={disponibilidade}
+          aoMudar={setDisponibilidade}
+          ajuda="Turnos em que costuma poder ensaiar. Bandas veem quais turnos batem com a agenda delas."
+        />
 
         <label className="grid gap-1.5">
           <span className="flex items-center justify-between text-[0.78rem] font-bold uppercase tracking-wider text-suave">
