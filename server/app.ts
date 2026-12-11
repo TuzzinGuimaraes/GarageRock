@@ -26,7 +26,7 @@ import { criarObservabilidade, type EnviadorAlerta, type ServicoObservabilidade 
 import { criarPrevia, type BandaNaPrevia } from './dominio/previa.js';
 import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pagina.js';
 import { pngDeSvg, svgDaBanda } from './previa/imagem.js';
-import type { RespostaSessao } from '../shared/tipos.js';
+import type { RespostaEncerrarSessoes, RespostaOutrasSessoes, RespostaSessao } from '../shared/tipos.js';
 import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
 import { erroClienteSchema } from '../shared/schemas.js';
 
@@ -271,6 +271,17 @@ export function criarApp({
     await contas.sair(c.get('token'));
     limparCookie(c);
     return c.json({ ok: true });
+  });
+  app.get('/api/sessoes/outras', async c => {
+    const s = exigirSessao(c);
+    const corpo: RespostaOutrasSessoes = { outras: await contas.contarOutrasSessoes(s) };
+    return c.json(corpo);
+  });
+  app.delete('/api/sessoes/outras', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('encerrarSessoes', s.usuario.id);
+    const corpo: RespostaEncerrarSessoes = { encerradas: await contas.encerrarOutrasSessoes(s) };
+    return c.json(corpo);
   });
 
   // ---------------- perfis ----------------

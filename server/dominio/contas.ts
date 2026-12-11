@@ -1,7 +1,7 @@
 // Contas e sessões (e-mail + senha com confirmação no cadastro).
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
-import { and, eq, gt, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, ne, sql } from 'drizzle-orm';
 import { usuarios, sessoes } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import { recusar, proibido, naoEncontrado, ErroHttp, validar } from '../erros.js';
@@ -209,6 +209,30 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
 
     async revogarSessoes(usuarioId: number): Promise<void> {
       await db.orm.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));
+    },
+
+    async contarOutrasSessoes(ctx: ContextoSessao): Promise<number> {
+      const [r] = await db.orm
+        .select({ n: sql<number>`count(*)::int` })
+        .from(sessoes)
+        .where(and(
+          eq(sessoes.usuarioId, ctx.usuario.id),
+          ne(sessoes.id, ctx.sessao.id),
+          gt(sessoes.expiraEm, agora())
+        ));
+      return r?.n ?? 0;
+    },
+
+    async encerrarOutrasSessoes(ctx: ContextoSessao): Promise<number> {
+      const t = agora();
+      const removidas = await db.orm
+        .delete(sessoes)
+        .where(and(
+          eq(sessoes.usuarioId, ctx.usuario.id),
+          ne(sessoes.id, ctx.sessao.id)
+        ))
+        .returning({ expiraEm: sessoes.expiraEm });
+      return removidas.filter(s => s.expiraEm > t).length;
     }
   };
 }
