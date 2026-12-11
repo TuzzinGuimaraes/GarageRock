@@ -5,11 +5,13 @@ import type { z } from 'zod';
 export class ErroHttp extends Error {
   status: ContentfulStatusCode;
   codigo?: string;
+  retryAfterSeg?: number;
 
-  constructor(status: ContentfulStatusCode, mensagem: string, codigo?: string) {
+  constructor(status: ContentfulStatusCode, mensagem: string, codigo?: string, retryAfterSeg?: number) {
     super(mensagem);
     this.status = status;
     this.codigo = codigo;
+    this.retryAfterSeg = retryAfterSeg;
   }
 }
 

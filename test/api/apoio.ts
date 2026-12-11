@@ -2,7 +2,10 @@
 import type { AddressInfo } from 'node:net';
 import { abrirPglite, abrirPostgres, migrar, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
+import { REGRAS_LIMITE, type AcaoLimite, type LimitesPersonalizados } from '../../server/dominio/limites.js';
+import { criarObservabilidade, type EnviadorAlerta } from '../../server/dominio/observabilidade.js';
 import { criarPush } from '../../server/push.js';
+import type * as webpush from 'web-push';
 import { lerConfig } from '../../server/config.js';
 
 export const DIA = 86_400_000;
@@ -36,8 +39,24 @@ export interface ClienteTeste {
   email?: string;
 }
 
+const LIMITES_FOLGADOS = Object.fromEntries(
+  (Object.keys(REGRAS_LIMITE) as AcaoLimite[]).map(k => [k, 1000])
+) as LimitesPersonalizados;
+
 // `env`: variáveis de ambiente lidas pela configuração do app (por exemplo, ROTINA_SEGREDO).
-export async function iniciar({ env = {} }: { env?: NodeJS.ProcessEnv } = {}) {
+export async function iniciar({
+  env = {},
+  limites = {},
+  logar = () => {},
+  enviarPush,
+  enviarAlerta
+}: {
+  env?: NodeJS.ProcessEnv;
+  limites?: LimitesPersonalizados;
+  logar?: (...args: unknown[]) => void;
+  enviarPush?: (sub: webpush.PushSubscription, corpo: string) => Promise<unknown>;
+  enviarAlerta?: EnviadorAlerta;
+} = {}) {
   const relogio = { t: Date.UTC(2026, 11, 1, 12) };
   const agora = () => relogio.t;
   let db: Banco;
@@ -49,22 +68,33 @@ export async function iniciar({ env = {} }: { env?: NodeJS.ProcessEnv } = {}) {
   } else {
     db = await abrirPglite();
   }
-  const enviados: { endpoint: string; titulo: string; corpo: string; url: string }[] = [];
-  const push = criarPush({
-    db,
-    agora,
-    chaves: { publicKey: 'chave-teste', privateKey: 'x' },
-    assunto: 'mailto:t@t',
-    enviar: (sub, corpo) => { enviados.push({ endpoint: sub.endpoint, ...JSON.parse(corpo) }); return Promise.resolve(); }
-  });
-  const config = { ...lerConfig(env), android: { pacote: 'br.app.garagerock.twa', impressoes: ['AA:BB'] } };
   const pendentes = new Set<Promise<unknown>>();
   const aoFundo = (p: Promise<unknown>) => {
     const q = p.finally(() => pendentes.delete(q));
     pendentes.add(q);
     return q;
   };
-  const { servidor, servicos } = criarApp({ db, config, agora, push, aoFundo, limites: { cadastro: 1000, entrar: 1000 } });
+  const config = { ...lerConfig(env), android: { pacote: 'br.app.garagerock.twa', impressoes: ['AA:BB'] } };
+  const observabilidade = criarObservabilidade({
+    db,
+    agora,
+    logar,
+    alertaWebhookUrl: config.alertaWebhookUrl,
+    enviarAlerta,
+    aoFundo
+  });
+  const enviados: { endpoint: string; titulo: string; corpo: string; url: string }[] = [];
+  const push = criarPush({
+    db,
+    agora,
+    chaves: { publicKey: 'chave-teste', privateKey: 'x' },
+    assunto: 'mailto:t@t',
+    enviar: enviarPush ?? ((sub, corpo) => { enviados.push({ endpoint: sub.endpoint, ...JSON.parse(corpo) }); return Promise.resolve(); }),
+    registrar: (...args) => {
+      aoFundo(observabilidade.registrar({ origem: 'push', mensagem: args.map(String).join(': ') }));
+    }
+  });
+  const { servidor, servicos } = criarApp({ db, config, agora, push, observabilidade, logar, aoFundo, limites: { ...LIMITES_FOLGADOS, ...limites } });
   await new Promise<void>(r => servidor.listen(0, '127.0.0.1', () => r()));
   const base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
   return {

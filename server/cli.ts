@@ -1,9 +1,10 @@
-// Comandos locais do responsável: `npm run admin -- promover <email> | rebaixar <email> | senha-temporaria <email> | vapid`.
+// Comandos locais do responsável: `npm run admin -- promover <email> | rebaixar <email> | senha-temporaria <email> | erros [limite] | vapid`.
 import * as webpush from 'web-push';
 import { eq } from 'drizzle-orm';
 import { usuarios } from './db/schema.js';
 import { lerConfig } from './config.js';
 import { criarContas } from './dominio/contas.js';
+import { criarObservabilidade, formatarListaErros } from './dominio/observabilidade.js';
 import { abrirBancoDoAmbiente } from './montar.js';
 
 const [comando, arg] = process.argv.slice(2);
@@ -37,7 +38,20 @@ if (comando === 'vapid') {
   } finally {
     await db.fechar();
   }
+} else if (comando === 'erros') {
+  const limite = arg === undefined ? 20 : Number(arg);
+  if (!Number.isInteger(limite) || limite < 1 || limite > 100) {
+    console.error('Uso: npm run admin -- erros [limite (1 a 100, padrão 20)]');
+    process.exit(1);
+  }
+  const db = await abrirBancoDoAmbiente(lerConfig());
+  try {
+    const obs = criarObservabilidade({ db, agora: Date.now });
+    console.log(formatarListaErros(await obs.listarRecentes(limite)));
+  } finally {
+    await db.fechar();
+  }
 } else {
-  console.log('Uso: npm run admin -- promover <email> | rebaixar <email> | senha-temporaria <email> | vapid');
+  console.log('Uso: npm run admin -- promover <email> | rebaixar <email> | senha-temporaria <email> | erros [limite] | vapid');
   process.exit(comando ? 1 : 0);
 }

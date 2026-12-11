@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TemaProvider } from './lib/tema.tsx';
 import { AppUiProvider } from './lib/toast.tsx';
 import { Layout, RequireAuth } from './components/Layout.tsx';
+import { BarreiraDeErro } from './components/BarreiraDeErro.tsx';
 import { InicioPage } from './pages/InicioPage.tsx';
 import { EnsaiosPage } from './pages/EnsaiosPage.tsx';
 import { EntrarBandaPage } from './pages/EntrarBandaPage.tsx';
@@ -51,9 +52,10 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TemaProvider>
-        <AppUiProvider>
-          <BrowserRouter>
-            <Routes>
+        <BarreiraDeErro>
+          <AppUiProvider>
+            <BrowserRouter>
+              <Routes>
               <Route element={<Layout />}>
                 <Route path="/" element={<InicioPage />} />
                 <Route path="/mural" element={<MuralPage />} />
@@ -81,9 +83,10 @@ export function App() {
                 <Route path="/admin" element={<RequireAuth><Suspense fallback={<SkeletonPagina />}><AdminPage /></Suspense></RequireAuth>} />
                 <Route path="*" element={<NaoEncontrada />} />
               </Route>
-            </Routes>
-          </BrowserRouter>
-        </AppUiProvider>
+              </Routes>
+            </BrowserRouter>
+          </AppUiProvider>
+        </BarreiraDeErro>
       </TemaProvider>
     </QueryClientProvider>
   );

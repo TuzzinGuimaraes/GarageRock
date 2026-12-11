@@ -10,7 +10,7 @@ import { getRequestListener } from '@hono/node-server';
 import type { Banco } from './db/index.js';
 import type { Config } from './config.js';
 import type { ServicoPush } from './push.js';
-import { ErroHttp, naoAutenticado, proibido, recusar } from './erros.js';
+import { ErroHttp, naoAutenticado, proibido, recusar, validar } from './erros.js';
 import { criarContas, DURACAO_SESSAO, usuarioPublico, type ContextoSessao } from './dominio/contas.js';
 import { criarAnuncios } from './dominio/anuncios.js';
 import { criarAlertaDeVagas } from './dominio/alerta-de-vagas.js';
@@ -21,11 +21,14 @@ import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
+import { criarLimites, type LimitesPersonalizados } from './dominio/limites.js';
+import { criarObservabilidade, type EnviadorAlerta, type ServicoObservabilidade } from './dominio/observabilidade.js';
 import { criarPrevia, type BandaNaPrevia } from './dominio/previa.js';
 import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pagina.js';
 import { pngDeSvg, svgDaBanda } from './previa/imagem.js';
 import type { RespostaSessao } from '../shared/tipos.js';
 import { INSTRUMENTOS, ESTILOS, MOTIVOS_DENUNCIA } from '../shared/catalogo.js';
+import { erroClienteSchema } from '../shared/schemas.js';
 
 const TIPOS: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -51,6 +54,7 @@ type EnvHono = {
     token: string | null;
     corpo: Record<string, unknown>;
     ip: string;
+    requestId: string;
   };
 };
 
@@ -59,7 +63,10 @@ export interface OpcoesApp {
   config: Config;
   push: ServicoPush;
   agora?: () => number;
-  limites?: { cadastro?: number; entrar?: number };
+  limites?: LimitesPersonalizados;
+  observabilidade?: ServicoObservabilidade;
+  enviarAlerta?: EnviadorAlerta;
+  logar?: (...args: unknown[]) => void;
   aoFundo?: (p: Promise<unknown>) => void;
 }
 
@@ -69,8 +76,22 @@ export function criarApp({
   agora = Date.now,
   push,
   limites: maximos = {},
-  aoFundo = p => p.catch(e => console.error('tarefa em segundo plano falhou', e))
+  observabilidade: obsExterna,
+  enviarAlerta,
+  logar = console.error,
+  aoFundo: aoFundoBase = p => { void p.catch(e => logar('tarefa em segundo plano falhou', e)); }
 }: OpcoesApp) {
+  const observabilidade = obsExterna ?? criarObservabilidade({
+    db,
+    agora,
+    logar,
+    alertaWebhookUrl: config.alertaWebhookUrl,
+    enviarAlerta,
+    aoFundo: aoFundoBase
+  });
+  const aoFundo = (p: Promise<unknown>): void => {
+    aoFundoBase(p.catch(e => observabilidade.registrar({ origem: 'fundo', erro: e })));
+  };
   const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]): void => { aoFundo(push.notificar(id, carga)); };
   const contas = criarContas({ db, agora });
   const banda = criarBanda({ db });
@@ -89,7 +110,7 @@ export function criarApp({
   // Caminho literal com import.meta.url para a Vercel incluir o arquivo no pacote da função (ver server/previa/imagem.ts).
   const arquivoPadrao = fileURLToPath(new URL('../web/public/previa-padrao.png', import.meta.url));
   const imagemPadrao = () => (previaPadrao ??= new Uint8Array(fs.readFileSync(arquivoPadrao)));
-  const limitar = (chave: string, max: number) => contas.limitar(chave, max);
+  const limites = criarLimites({ db, agora, maximos });
 
   const app = new Hono<EnvHono>();
 
@@ -147,6 +168,9 @@ export function criarApp({
   // Proteção CSRF, parsing JSON com limite de 1 MB e carga da sessão em /api/*. A rotina não usa cookie nem corpo
   // (é protegida pelo segredo no cabeçalho) e fica de fora, para o cron-job.org não precisar mandar JSON.
   app.use('/api/*', async (c, next) => {
+    const requestId = crypto.randomUUID();
+    c.set('requestId', requestId);
+    c.header('X-Request-Id', requestId);
     const metodo = c.req.method;
     let corpo: Record<string, unknown> = {};
     if (metodo !== 'GET' && metodo !== 'HEAD' && c.req.path !== '/api/rotina') {
@@ -177,6 +201,7 @@ export function criarApp({
     c.set('sessao', sessao);
     c.set('ip', ip);
     await next();
+    c.header('X-Request-Id', requestId);
     if (!c.res.headers.has('cache-control')) c.header('Cache-Control', 'no-store');
   });
 
@@ -193,7 +218,10 @@ export function criarApp({
   app.get('/api/assetlinks', responderAssetlinks);
 
   // ---------------- rotas públicas e conta ----------------
-  app.get('/api/ping', c => c.json({ ok: true }));
+  app.get('/api/ping', async c => {
+    const banco = await db.saudavel();
+    return c.json({ ok: banco, banco }, banco ? 200 : 503);
+  });
   app.get('/api/catalogo', c => c.json({ instrumentos: INSTRUMENTOS, estilos: ESTILOS, motivos: MOTIVOS_DENUNCIA }));
   app.get('/api/sessao', c => {
     const s = c.get('sessao');
@@ -201,21 +229,40 @@ export function criarApp({
     return c.json(corpo);
   });
   app.get('/api/suporte', c => c.json({ email: config.emailSuporte }));
+  app.post('/api/erros-cliente', async c => {
+    const s = c.get('sessao');
+    await limites.exigir('erroCliente', s ? `u:${s.usuario.id}` : `ip:${c.get('ip')}`);
+    const d = validar(erroClienteSchema, c.get('corpo'));
+    await observabilidade.registrar({
+      origem: 'cliente',
+      requestId: c.get('requestId'),
+      rota: d.rota,
+      metodo: 'CLIENTE',
+      status: null,
+      mensagem: d.mensagem,
+      pilha: d.pilha,
+      usuarioId: s?.usuario.id ?? null
+    });
+    return c.json({ ok: true }, 202);
+  });
   app.post('/api/senha-nova', async c => {
     const s = c.get('sessao');
     if (!s) throw naoAutenticado();
+    await limites.exigir('senhaNova', s.usuario.id);
     return c.json({ usuario: await contas.definirSenhaNova(s, c.get('corpo')) });
   });
 
   app.post('/api/cadastro', async c => {
-    await limitar('cadastro:' + c.get('ip'), maximos.cadastro ?? 20);
+    await limites.exigir('cadastro', c.get('ip'));
     const r = await contas.cadastrar(c.get('corpo'));
     definirCookie(c, r.token);
     return c.json({ usuario: r.usuario });
   });
   app.post('/api/entrar', async c => {
     const corpo = c.get('corpo');
-    await limitar('entrar:' + c.get('ip') + ':' + String(corpo.email ?? '').toLowerCase(), maximos.entrar ?? 10);
+    const ip = c.get('ip');
+    await limites.exigir('entrarIp', ip);
+    await limites.exigir('entrar', `${ip}:${String(corpo.email ?? '').trim().toLowerCase()}`);
     const r = await contas.entrar(corpo);
     definirCookie(c, r.token);
     return c.json({ usuario: r.usuario, trocaDeSenhaObrigatoria: r.trocaDeSenhaObrigatoria });
@@ -237,7 +284,9 @@ export function criarApp({
   app.put('/api/perfil/localizacao', async c => c.json(await perfis.definirLocalizacao(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/alerta-vagas', async c => c.json(await perfis.definirAlertaVagas(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/foto', async c => {
-    await perfis.definirFoto(exigirSessao(c), c.get('corpo').foto);
+    const s = exigirSessao(c);
+    await limites.exigir('foto', s.usuario.id);
+    await perfis.definirFoto(s, c.get('corpo').foto);
     return c.json({ ok: true });
   });
   app.delete('/api/perfil/foto', async c => {
@@ -271,7 +320,11 @@ export function criarApp({
     regiao: c.req.query('regiao'),
     regiaoDeQuemVe: sessaoOuNula(c)?.usuario.regiao
   })));
-  app.post('/api/anuncios', async c => c.json(await anuncios.publicar(exigirSessao(c), c.get('corpo'))));
+  app.post('/api/anuncios', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('publicarAnuncio', s.usuario.id);
+    return c.json(await anuncios.publicar(s, c.get('corpo')));
+  });
   app.get('/api/anuncios/:id', async c => {
     const s = sessaoOuNula(c);
     const id = c.req.param('id');
@@ -293,8 +346,11 @@ export function criarApp({
   });
   app.get('/api/anuncios/:id/vagas/:vaga/disponiveis', async c =>
     c.json(await estouDisponivel.paraVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'))));
-  app.post('/api/anuncios/:id/vagas/:vaga/convidar', async c =>
-    c.json(await contatos.convidar(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo'))));
+  app.post('/api/anuncios/:id/vagas/:vaga/convidar', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('candidatura', s.usuario.id);
+    return c.json(await contatos.convidar(s, c.req.param('id'), c.req.param('vaga'), c.get('corpo')));
+  });
   app.post('/api/anuncios/:id/pausa', async c => {
     await anuncios.pausar(exigirSessao(c), c.req.param('id'), c.get('corpo').pausado);
     return c.json({ ok: true });
@@ -304,7 +360,11 @@ export function criarApp({
     return c.json({ ok: true });
   });
   app.get('/api/anuncios/:id/interessados', async c => c.json(await contatos.interessados(exigirSessao(c), c.req.param('id'))));
-  app.post('/api/anuncios/:id/interesse', async c => c.json(await contatos.demonstrarInteresse(exigirSessao(c), c.req.param('id'), c.get('corpo'))));
+  app.post('/api/anuncios/:id/interesse', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('candidatura', s.usuario.id);
+    return c.json(await contatos.demonstrarInteresse(s, c.req.param('id'), c.get('corpo')));
+  });
   app.delete('/api/anuncios/:id/interesse', async c => {
     await contatos.retirarInteresse(exigirSessao(c), c.req.param('id'));
     return c.json({ ok: true });
@@ -317,9 +377,11 @@ export function criarApp({
     await anuncios.removerIntegrante(exigirSessao(c), c.req.param('id'), c.req.param('i'));
     return c.json({ ok: true });
   });
-  app.post('/api/anuncios/:id/integrantes/:i/convite', async c => c.json({
-    token: await anuncios.gerarConvite(exigirSessao(c), c.req.param('id'), c.req.param('i'))
-  }));
+  app.post('/api/anuncios/:id/integrantes/:i/convite', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('gerarConvite', s.usuario.id);
+    return c.json({ token: await anuncios.gerarConvite(s, c.req.param('id'), c.req.param('i')) });
+  });
   app.post('/api/anuncios/:id/integrantes/:i/confirmar', async c => {
     await anuncios.confirmarIntegrante(exigirSessao(c), c.req.param('id'), c.req.param('i'));
     return c.json({ ok: true });
@@ -333,13 +395,22 @@ export function criarApp({
     await anuncios.definirAparecer(exigirSessao(c), c.req.param('i'), c.get('corpo').aparecer);
     return c.json({ ok: true });
   });
-  app.get('/api/convites/:token', async c => c.json(await anuncios.verConvite(exigirSessao(c), c.req.param('token'))));
+  app.get('/api/convites/:token', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('verConvite', `u:${s.usuario.id}`);
+    return c.json(await anuncios.verConvite(s, c.req.param('token')));
+  });
   app.post('/api/convites/:token/aceitar', async c => c.json(await anuncios.aceitarConvite(exigirSessao(c), c.req.param('token'), c.get('corpo').aparecer)));
-  app.post('/api/anuncios/:id/convite-banda', async c => c.json({
-    token: await anuncios.gerarConviteBanda(exigirSessao(c), c.req.param('id'))
-  }));
+  app.post('/api/anuncios/:id/convite-banda', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('gerarConvite', s.usuario.id);
+    return c.json({ token: await anuncios.gerarConviteBanda(s, c.req.param('id')) });
+  });
   // Público: quem recebeu o Link da banda vê a Banda antes de ter conta (ticket 14).
-  app.get('/api/convite-banda/:token', async c => c.json(await anuncios.verConviteBanda(sessaoOuNula(c), c.req.param('token'))));
+  app.get('/api/convite-banda/:token', async c => {
+    await limites.exigir('verConvite', `ip:${c.get('ip')}`);
+    return c.json(await anuncios.verConviteBanda(sessaoOuNula(c), c.req.param('token')));
+  });
   app.post('/api/convite-banda/:token/entrar', async c => c.json(await anuncios.entrarComConviteBanda(exigirSessao(c), c.req.param('token'), c.get('corpo'))));
   app.post('/api/anuncios/:id/efetivar/:contatoId', async c => {
     await anuncios.efetivarCandidato(exigirSessao(c), c.req.param('id'), c.req.param('contatoId'));
@@ -348,18 +419,30 @@ export function criarApp({
 
   // ---------------- ensaios e tryouts ----------------
   app.get('/api/ensaios', async c => c.json(await ensaios.listar(exigirSessao(c))));
-  app.post('/api/ensaios', async c => c.json(await ensaios.criar(exigirSessao(c), c.get('corpo')), 201));
+  app.post('/api/ensaios', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('ensaio', s.usuario.id);
+    return c.json(await ensaios.criar(s, c.get('corpo')), 201);
+  });
   app.patch('/api/ensaios/:id', async c => c.json({ ok: true, ...await ensaios.editar(exigirSessao(c), c.req.param('id'), c.get('corpo')) }));
   app.delete('/api/ensaios/:id', async c => {
     await ensaios.cancelar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
   });
-  app.post('/api/ensaios/:id/pendencias', async c => c.json(await ensaios.trazerPendencia(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+  app.post('/api/ensaios/:id/pendencias', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('ensaio', s.usuario.id);
+    return c.json(await ensaios.trazerPendencia(s, c.req.param('id'), c.get('corpo')), 201);
+  });
   app.post('/api/ensaios/:id/presenca', async c => {
     await ensaios.responderPresenca(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
   });
-  app.post('/api/ensaios/:id/notas', async c => c.json(await ensaios.adicionarNota(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+  app.post('/api/ensaios/:id/notas', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('ensaio', s.usuario.id);
+    return c.json(await ensaios.adicionarNota(s, c.req.param('id'), c.get('corpo')), 201);
+  });
   app.patch('/api/ensaios/:id/notas/:notaId', async c => {
     await ensaios.alterarNota(exigirSessao(c), c.req.param('id'), c.req.param('notaId'), c.get('corpo').concluido);
     return c.json({ ok: true });
@@ -372,7 +455,11 @@ export function criarApp({
   // ---------------- conversas, avisos e bloqueios ----------------
   app.get('/api/conversas', async c => c.json(await contatos.conversas(exigirSessao(c))));
   app.get('/api/conversas/:id', async c => c.json(await contatos.conversa(exigirSessao(c), c.req.param('id'))));
-  app.post('/api/conversas/:id/mensagens', async c => c.json(await contatos.enviarMensagem(exigirSessao(c), c.req.param('id'), c.get('corpo').texto)));
+  app.post('/api/conversas/:id/mensagens', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('mensagem', s.usuario.id);
+    return c.json(await contatos.enviarMensagem(s, c.req.param('id'), c.get('corpo').texto));
+  });
   app.post('/api/conversas/:id/decisao', async c => c.json(await contatos.decidir(exigirSessao(c), c.req.param('id'), c.get('corpo').decisao)));
   app.post('/api/conversas/:id/lida', async c => {
     await contatos.marcarConversaLida(exigirSessao(c), c.req.param('id'));
@@ -416,7 +503,9 @@ export function criarApp({
 
   // ---------------- denúncias e moderação ----------------
   app.post('/api/denuncias', async c => {
-    await denuncias.denunciar(exigirSessao(c), c.get('corpo'));
+    const s = exigirSessao(c);
+    await limites.exigir('denuncia', s.usuario.id);
+    await denuncias.denunciar(s, c.get('corpo'));
     return c.json({ ok: true });
   });
   app.get('/api/admin/denuncias', async c => c.json(await denuncias.fila(exigirSessao(c), c.req.query('estado') || 'aberta')));
@@ -449,10 +538,21 @@ export function criarApp({
         headers: { Location: `/api/anuncios/${r.banda.id}/imagem.png?v=${r.banda.versao}`, 'Cache-Control': 'public, max-age=300' }
       });
     }
-    // Daqui em diante, a Banda (se houver) veio com a versão certa na URL.
+    // Daqui em diante, a Banda (se houver) veio com a versão certa na URL: só o render de PNG consome cota.
     let png: Uint8Array<ArrayBuffer> | undefined;
     if (r) {
-      try { png = new Uint8Array(pngDeSvg(svgDaBanda(r.banda))); } catch (e) { console.error('prévia: falhou ao gerar a imagem', e); }
+      await limites.exigir('previaImagem', c.get('ip'));
+      try {
+        png = new Uint8Array(pngDeSvg(svgDaBanda(r.banda)));
+      } catch (e) {
+        aoFundo(observabilidade.registrar({
+          origem: 'previa',
+          requestId: c.get('requestId'),
+          rota: c.req.path,
+          metodo: c.req.method,
+          erro: e
+        }));
+      }
     }
     const daBanda = Boolean(png);
     png ??= imagemPadrao();
@@ -471,11 +571,28 @@ export function criarApp({
   app.post('/api/rotina', async c => {
     if (!config.rotinaSegredo) throw new ErroHttp(503, 'Rotina desligada: defina ROTINA_SEGREDO.', 'rotina_desligada');
     if (!segredoConfere(c.req.header('authorization'), config.rotinaSegredo)) {
+      await limites.exigir('rotinaInvalida', c.get('ip'));
       throw new ErroHttp(401, 'Segredo da rotina inválido.', 'segredo_invalido');
     }
-    // Primeiro as séries ganham as ocorrências que faltam (sempre 8 semanas à frente), depois saem os lembretes.
-    const ocorrencias = await ensaios.estenderSeries();
-    return c.json({ ...await ensaios.enviarLembretes(), ocorrencias });
+    // Primeiro as séries ganham as ocorrências que faltam (sempre 8 semanas à frente), depois saem os lembretes e a limpeza.
+    try {
+      const ocorrencias = await ensaios.estenderSeries();
+      const lembretes = await ensaios.enviarLembretes();
+      const tentativasLimpas = await limites.limparExpiradas();
+      const errosLimpos = await observabilidade.limparAntigos(30);
+      return c.json({ ...lembretes, ocorrencias, tentativasLimpas, errosLimpos });
+    } catch (e) {
+      if (e instanceof ErroHttp) throw e;
+      await observabilidade.registrar({
+        origem: 'rotina',
+        requestId: c.get('requestId'),
+        rota: c.req.path,
+        metodo: c.req.method,
+        status: 500,
+        erro: e
+      });
+      return c.json({ erro: 'Erro inesperado. Tente de novo.' }, 500);
+    }
   });
 
   // 404 explícito para rotas /api/* desconhecidas.
@@ -485,7 +602,16 @@ export function criarApp({
   // Se a busca da Banda falhar, a página sai com as metatags do app: o app abre do mesmo jeito.
   const paginaComPrevia = async (c: Context<EnvHono>, tipo: 'anuncio' | 'link-da-banda', buscar: () => Promise<BandaNaPrevia | null>) => {
     let banda: BandaNaPrevia | null = null;
-    try { banda = await buscar(); } catch (e) { console.error('prévia: falhou ao buscar a Banda', e); }
+    try {
+      banda = await buscar();
+    } catch (e) {
+      aoFundo(observabilidade.registrar({
+        origem: 'previa',
+        rota: c.req.path,
+        metodo: c.req.method,
+        erro: e
+      }));
+    }
     const url = origem(c) + c.req.path;
     const metas = banda ? metasDaBanda(banda, tipo, origem(c), url) : metasDoApp(origem(c), url);
     c.header('Content-Security-Policy', CSP);
@@ -523,9 +649,22 @@ export function criarApp({
     return new Response(c.req.method === 'HEAD' ? null : new Uint8Array(bytes), { status: 200, headers });
   });
 
-  app.onError((e, c) => {
-    if (e instanceof ErroHttp) return c.json({ erro: e.message, codigo: e.codigo }, e.status);
-    console.error(e);
+  app.onError(async (e, c) => {
+    const requestId = c.get('requestId');
+    if (requestId) c.header('X-Request-Id', requestId);
+    if (e instanceof ErroHttp) {
+      if (e.retryAfterSeg) c.header('Retry-After', String(e.retryAfterSeg));
+      return c.json({ erro: e.message, codigo: e.codigo }, e.status);
+    }
+    await observabilidade.registrar({
+      origem: 'servidor',
+      requestId,
+      rota: c.req.path,
+      metodo: c.req.method,
+      status: 500,
+      erro: e,
+      usuarioId: c.get('sessao')?.usuario.id ?? null
+    });
     return c.json({ erro: 'Erro inesperado. Tente de novo.' }, 500);
   });
 
@@ -545,5 +684,5 @@ export function criarApp({
   };
 
   const servidor = http.createServer(atender);
-  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, push } };
+  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, push, limites, observabilidade } };
 }
