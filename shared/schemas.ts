@@ -284,8 +284,12 @@ export const notaEnsaioSchema = z.object({
   texto: campoTexto('Anotação', { min: 1, max: 300 })
 });
 
+export const LIMITE_ERRO_MENSAGEM = 500;
+export const LIMITE_ERRO_PILHA = 4000;
+export const LIMITE_ERRO_ROTA = 200;
+
 export const erroClienteSchema = z.object({
-  mensagem: campoTexto('Mensagem do erro', { min: 1, max: 500 }),
-  pilha: z.string({ invalid_type_error: 'Pilha inválida.' }).max(4000, 'Pilha grande demais.').optional().default(''),
-  rota: z.string({ invalid_type_error: 'Rota inválida.' }).max(200, 'Rota grande demais.').optional().default('')
+  mensagem: campoTexto('Mensagem do erro', { min: 1, max: LIMITE_ERRO_MENSAGEM }),
+  pilha: z.string({ invalid_type_error: 'Pilha inválida.' }).max(LIMITE_ERRO_PILHA, 'Pilha grande demais.').optional().default(''),
+  rota: z.string({ invalid_type_error: 'Rota inválida.' }).max(LIMITE_ERRO_ROTA, 'Rota grande demais.').optional().default('')
 });

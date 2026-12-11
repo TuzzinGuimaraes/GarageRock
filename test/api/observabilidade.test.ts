@@ -247,3 +247,24 @@ test('POST /api/erros-cliente valida corpo, grava com origem cliente e respeita 
     await app.fechar();
   }
 });
+
+test('falha inesperada na rotina horária grava em erros_app com origem rotina', async () => {
+  const app = await iniciar({ env: { ROTINA_SEGREDO: SEGREDO }, logar: () => {} });
+  try {
+    await app.db.executarSqlBruto('DROP TABLE ensaio_series CASCADE');
+    const r = await fetch(app.base + '/api/rotina', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${SEGREDO}` }
+    });
+    assert.equal(r.status, 500);
+    const reqId = r.headers.get('x-request-id');
+    assert.ok(reqId);
+    const linhas = await app.servicos.observabilidade.listarRecentes(5);
+    assert.equal(linhas.length, 1);
+    assert.equal(linhas[0].origem, 'rotina');
+    assert.equal(linhas[0].requestId, reqId);
+    assert.equal(linhas[0].rota, '/api/rotina');
+  } finally {
+    await app.fechar();
+  }
+});

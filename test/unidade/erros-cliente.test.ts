@@ -7,6 +7,7 @@ describe('erros-cliente: filtro de ruído de rede e teto por sessão', () => {
     expect(deveIgnorarErroCliente('TypeError: Failed to fetch')).toBe(true);
     expect(deveIgnorarErroCliente('NetworkError when attempting to fetch resource.')).toBe(true);
     expect(deveIgnorarErroCliente('AbortError: The user aborted a request.')).toBe(true);
+    expect(deveIgnorarErroCliente('The operation was aborted.', 'AbortError')).toBe(true);
     expect(deveIgnorarErroCliente('Sem conexão. Verifique a internet e tente de novo.')).toBe(true);
 
     expect(deveIgnorarErroCliente('TypeError: Cannot read properties of undefined')).toBe(false);

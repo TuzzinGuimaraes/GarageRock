@@ -2,7 +2,7 @@
 import type { AddressInfo } from 'node:net';
 import { abrirPglite, abrirPostgres, migrar, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
-import { REGRAS_LIMITE, type AcaoLimite, type OverridesLimites } from '../../server/dominio/limites.js';
+import { REGRAS_LIMITE, type AcaoLimite, type LimitesPersonalizados } from '../../server/dominio/limites.js';
 import { criarObservabilidade, type EnviadorAlerta } from '../../server/dominio/observabilidade.js';
 import { criarPush } from '../../server/push.js';
 import type * as webpush from 'web-push';
@@ -41,7 +41,7 @@ export interface ClienteTeste {
 
 const LIMITES_FOLGADOS = Object.fromEntries(
   (Object.keys(REGRAS_LIMITE) as AcaoLimite[]).map(k => [k, 1000])
-) as OverridesLimites;
+) as LimitesPersonalizados;
 
 // `env`: variáveis de ambiente lidas pela configuração do app (por exemplo, ROTINA_SEGREDO).
 export async function iniciar({
@@ -52,7 +52,7 @@ export async function iniciar({
   enviarAlerta
 }: {
   env?: NodeJS.ProcessEnv;
-  limites?: OverridesLimites;
+  limites?: LimitesPersonalizados;
   logar?: (...args: unknown[]) => void;
   enviarPush?: (sub: webpush.PushSubscription, corpo: string) => Promise<unknown>;
   enviarAlerta?: EnviadorAlerta;

@@ -29,6 +29,11 @@ test('toda resposta da API devolve X-Request-Id único, inclusive em erros 4xx e
     assert.notEqual(id1, id2);
     assert.ok(id404 && id404.length >= 8, 'esperava X-Request-Id em 404');
     assert.ok(id401 && id401.length >= 8, 'esperava X-Request-Id em 401');
+
+    // Respostas construídas com `new Response(...)` também devem carregar X-Request-Id.
+    const rImg = await fetch(app.base + '/api/anuncios/9999/imagem.png');
+    assert.equal(rImg.status, 200);
+    assert.ok(rImg.headers.get('x-request-id'), 'esperava X-Request-Id na imagem da Prévia');
   } finally {
     await app.fechar();
   }

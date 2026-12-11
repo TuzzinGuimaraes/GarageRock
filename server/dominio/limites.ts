@@ -25,7 +25,7 @@ export type AcaoLimite =
   | 'verConvite'
   | 'rotinaInvalida';
 
-export type OverridesLimites = Partial<Record<AcaoLimite, number>>;
+export type LimitesPersonalizados = Partial<Record<AcaoLimite, number>>;
 
 export interface RegraLimite {
   max: number;
@@ -79,11 +79,11 @@ export function formatarMensagemLimite(retryAfterSeg: number, acao: AcaoLimite):
 export function criarLimites({
   db,
   agora,
-  overrides = {}
+  maximos = {}
 }: {
   db: Banco;
   agora: () => number;
-  overrides?: OverridesLimites;
+  maximos?: LimitesPersonalizados;
 }) {
   const condicaoExpirada = (t: number) =>
     or(
@@ -94,7 +94,7 @@ export function criarLimites({
   return {
     async exigir(acao: AcaoLimite, identificador: string | number): Promise<void> {
       const regra = REGRAS_LIMITE[acao];
-      const max = overrides[acao] ?? regra.max;
+      const max = maximos[acao] ?? regra.max;
       const janelaMs = regra.janelaMs;
       const t = agora();
       const expiraNovo = t + janelaMs;

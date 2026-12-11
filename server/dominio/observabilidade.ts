@@ -5,13 +5,11 @@ import { and, desc, eq, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { errosApp } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import { FUSO_BRASILIA, formatarDataHoraCurta } from '../../shared/tempo.js';
+import { LIMITE_ERRO_MENSAGEM, LIMITE_ERRO_PILHA, LIMITE_ERRO_ROTA } from '../../shared/schemas.js';
 
 const DIA = 86_400_000;
 export const COOLDOWN_ALERTA_MS = 15 * 60_000;
 const TIMEOUT_ALERTA_MS = 5_000;
-const LIMITE_MENSAGEM = 500;
-const LIMITE_PILHA = 4000;
-const LIMITE_ROTA = 200;
 
 export type OrigemErro = 'servidor' | 'fundo' | 'push' | 'previa' | 'rotina' | 'cliente';
 export type RegistroErro = typeof errosApp.$inferSelect;
@@ -36,12 +34,12 @@ export interface EventoErro {
   usuarioId?: number | null;
 }
 
-/** Remove e-mails, Bearer tokens e pares chave=valor sensíveis antes de gravar ou logar. */
+/** Remove e-mails, Bearer tokens e pares chave=valor (inclusive em JSON com aspas) antes de gravar ou logar. */
 export function sanitizarTexto(bruto: string, limite: number): string {
   const limpo = bruto
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [redigido]')
-    .replace(/\b(senha|password|token|secret|segredo|cookie|authorization)\s*([:=])\s*[^\s&;,}'"]+/gi, '$1$2[redigido]')
+    .replace(/(["']?(?:senha|password|token|secret|segredo|cookie|authorization)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s&;,}'"]+)/gi, '$1[redigido]')
     .replace(/([?&](?:token|senha|code|key|secret|segredo)=)[^&\s]+/gi, '$1[redigido]')
     .trim();
   return limpo.length > limite ? limpo.slice(0, limite) : limpo;
@@ -51,10 +49,10 @@ export function sanitizarTexto(bruto: string, limite: number): string {
 export function normalizarRota(rota: string): string {
   const semQuery = rota.split('?')[0] ?? '';
   const normalizada = semQuery
-    .replace(/\/(convites|convite-banda|entrar-banda)\/[^/]+/g, '/$1/:token')
+    .replace(/\/(convite|convites|convite-banda|entrar-banda)\/[^/]+/g, '/$1/:token')
     .replace(/\/\d+(?=\/|$)/g, '/:id')
     .trim();
-  return normalizada.slice(0, LIMITE_ROTA);
+  return normalizada.slice(0, LIMITE_ERRO_ROTA);
 }
 
 /** Assinatura estável de 24 hex chars para agrupar ocorrências do mesmo erro. */
@@ -77,8 +75,8 @@ function extrairMensagemEPilha(evento: EventoErro): { mensagem: string; pilha: s
     mensagem = typeof e === 'string' ? e : (() => { try { return JSON.stringify(e); } catch { return String(e); } })();
   }
   return {
-    mensagem: sanitizarTexto(mensagem || 'Erro sem mensagem', LIMITE_MENSAGEM),
-    pilha: sanitizarTexto(pilha, LIMITE_PILHA)
+    mensagem: sanitizarTexto(mensagem || 'Erro sem mensagem', LIMITE_ERRO_MENSAGEM),
+    pilha: sanitizarTexto(pilha, LIMITE_ERRO_PILHA)
   };
 }
 

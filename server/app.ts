@@ -21,7 +21,7 @@ import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
-import { criarLimites, type OverridesLimites } from './dominio/limites.js';
+import { criarLimites, type LimitesPersonalizados } from './dominio/limites.js';
 import { criarObservabilidade, type EnviadorAlerta, type ServicoObservabilidade } from './dominio/observabilidade.js';
 import { criarPrevia, type BandaNaPrevia } from './dominio/previa.js';
 import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pagina.js';
@@ -63,7 +63,7 @@ export interface OpcoesApp {
   config: Config;
   push: ServicoPush;
   agora?: () => number;
-  limites?: OverridesLimites;
+  limites?: LimitesPersonalizados;
   observabilidade?: ServicoObservabilidade;
   enviarAlerta?: EnviadorAlerta;
   logar?: (...args: unknown[]) => void;
@@ -110,7 +110,7 @@ export function criarApp({
   // Caminho literal com import.meta.url para a Vercel incluir o arquivo no pacote da função (ver server/previa/imagem.ts).
   const arquivoPadrao = fileURLToPath(new URL('../web/public/previa-padrao.png', import.meta.url));
   const imagemPadrao = () => (previaPadrao ??= new Uint8Array(fs.readFileSync(arquivoPadrao)));
-  const limites = criarLimites({ db, agora, overrides: maximos });
+  const limites = criarLimites({ db, agora, maximos });
 
   const app = new Hono<EnvHono>();
 
@@ -201,6 +201,7 @@ export function criarApp({
     c.set('sessao', sessao);
     c.set('ip', ip);
     await next();
+    c.header('X-Request-Id', requestId);
     if (!c.res.headers.has('cache-control')) c.header('Cache-Control', 'no-store');
   });
 
@@ -236,7 +237,7 @@ export function criarApp({
       origem: 'cliente',
       requestId: c.get('requestId'),
       rota: d.rota,
-      metodo: 'CLIENT',
+      metodo: 'CLIENTE',
       status: null,
       mensagem: d.mensagem,
       pilha: d.pilha,
@@ -261,7 +262,7 @@ export function criarApp({
     const corpo = c.get('corpo');
     const ip = c.get('ip');
     await limites.exigir('entrarIp', ip);
-    await limites.exigir('entrar', `${ip}:${String(corpo.email ?? '').toLowerCase()}`);
+    await limites.exigir('entrar', `${ip}:${String(corpo.email ?? '').trim().toLowerCase()}`);
     const r = await contas.entrar(corpo);
     definirCookie(c, r.token);
     return c.json({ usuario: r.usuario, trocaDeSenhaObrigatoria: r.trocaDeSenhaObrigatoria });
@@ -396,7 +397,7 @@ export function criarApp({
   });
   app.get('/api/convites/:token', async c => {
     const s = exigirSessao(c);
-    await limites.exigir('verConvite', c.get('ip'));
+    await limites.exigir('verConvite', `u:${s.usuario.id}`);
     return c.json(await anuncios.verConvite(s, c.req.param('token')));
   });
   app.post('/api/convites/:token/aceitar', async c => c.json(await anuncios.aceitarConvite(exigirSessao(c), c.req.param('token'), c.get('corpo').aparecer)));
@@ -407,7 +408,7 @@ export function criarApp({
   });
   // Público: quem recebeu o Link da banda vê a Banda antes de ter conta (ticket 14).
   app.get('/api/convite-banda/:token', async c => {
-    await limites.exigir('verConvite', c.get('ip'));
+    await limites.exigir('verConvite', `ip:${c.get('ip')}`);
     return c.json(await anuncios.verConviteBanda(sessaoOuNula(c), c.req.param('token')));
   });
   app.post('/api/convite-banda/:token/entrar', async c => c.json(await anuncios.entrarComConviteBanda(exigirSessao(c), c.req.param('token'), c.get('corpo'))));

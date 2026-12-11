@@ -9,11 +9,12 @@ import {
 
 describe('observabilidade: sanitização, normalização e formatação', () => {
   it('remove e-mails, Bearer tokens e credenciais do texto e trunca no limite', () => {
-    const bruto = 'Falha para lia@exemplo.com com Authorization: Bearer segredo123456 e senha=minhasenha cookie=abc';
+    const bruto = 'Falha para lia@exemplo.com com Authorization: Bearer segredo123456 e senha=minhasenha {"token": "tok-json"} cookie=abc';
     const limpo = sanitizarTexto(bruto, 500);
     expect(limpo).not.toContain('lia@exemplo.com');
     expect(limpo).not.toContain('segredo123456');
     expect(limpo).not.toContain('minhasenha');
+    expect(limpo).not.toContain('tok-json');
     expect(limpo).toContain('[email]');
     expect(limpo).toContain('[redigido]');
 
@@ -23,6 +24,7 @@ describe('observabilidade: sanitização, normalização e formatação', () => 
   it('normaliza IDs numéricos, query strings e tokens de convite na rota', () => {
     expect(normalizarRota('/api/anuncios/42/vagas/7?foo=bar')).toBe('/api/anuncios/:id/vagas/:id');
     expect(normalizarRota('/api/convite-banda/abcXYZ123')).toBe('/api/convite-banda/:token');
+    expect(normalizarRota('/convite/segredo-formacao')).toBe('/convite/:token');
     expect(normalizarRota('/entrar-banda/tok-secreto?ref=wa')).toBe('/entrar-banda/:token');
   });
 
