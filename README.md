@@ -29,7 +29,7 @@ TEST_DATABASE_URL=postgres://… npm test           # a mesma suíte num Postgre
 # Postgres descartável para a linha acima (o CI usa postgres:18):
 #   docker run -d --rm --name gr-pg -p 54400:5432 -e POSTGRES_PASSWORD=teste postgres:18
 #   TEST_DATABASE_URL=postgres://postgres:teste@127.0.0.1:54400/postgres npm test; docker stop gr-pg
-CHROMIUM_PATH=/caminho/chrome npm run test:e2e    # 7 jornadas pela interface React (390 px)
+CHROMIUM_PATH=/caminho/chrome npm run test:e2e    # jornadas pela interface React, em 390 e 1366 px
 ```
 
 ## Publicar (Vercel + Neon + GitHub Actions)
