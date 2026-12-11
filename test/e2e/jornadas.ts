@@ -183,11 +183,27 @@ export function registrarJornadas(desktop: boolean) {
     await lia.getByRole('heading', { name: 'Rui' }).waitFor();
     await lia.getByRole('link', { name: 'Abrir conversa' }).click();
     await lia.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    // Ticket 03 (A7): fora do menu fica apenas a ação primária do estado (Aprovar candidato); secundárias vão para ⋯
+    assert.equal(await lia.getByRole('button', { name: 'Não selecionar' }).count(), 0);
+    assert.equal(await lia.getByRole('link', { name: 'Ver perfil' }).count(), 0);
+    await lia.getByRole('button', { name: 'Mais ações da conversa' }).click();
+    await lia.getByRole('menuitem', { name: 'Ver perfil' }).waitFor();
+    await lia.getByRole('menuitem', { name: 'Não selecionar' }).click();
+    const confirmaRecusar = lia.locator('dialog[open]', { hasText: /Não selecionar Rui/ });
+    await confirmaRecusar.waitFor();
+    await confirmaRecusar.getByRole('button', { name: 'Cancelar' }).click();
+
     await lia.getByRole('button', { name: 'Aprovar candidato' }).click();
     await lia.getByText('Aprovado').first().waitFor();
+    await lia.getByRole('button', { name: 'Agendar tryout' }).waitFor();
+    assert.equal(await lia.getByRole('button', { name: 'Voltar p/ análise' }).count(), 0);
+
     await lia.getByLabel('Mensagem para Rui').fill('Oi Rui! Topa um ensaio?');
     await lia.getByRole('button', { name: 'Enviar' }).click();
-    await lia.locator('.mensagens li.minha', { hasText: 'Topa um ensaio' }).waitFor();
+    const primeiraMsgLia = lia.locator('.mensagens li.minha', { hasText: 'Topa um ensaio' });
+    await primeiraMsgLia.waitFor();
+    const caixaMsgLia = (await primeiraMsgLia.boundingBox())!;
+    assert.ok(caixaMsgLia.y < 800 && caixaMsgLia.y + caixaMsgLia.height <= lia.viewportSize()!.height, `1ª mensagem fora da dobra (y=${caixaMsgLia.y})`);
   });
 
   test('Rui recebe aviso de aprovação, vê banda em destaque em Conversas e responde', async () => {
@@ -197,6 +213,17 @@ export function registrarJornadas(desktop: boolean) {
     const item = rui.locator('.conversa-item').first();
     assert.equal((await item.locator('.banda').textContent())?.trim(), 'Trio de garagem');
     await item.click();
+    // Ticket 03 (A7): ao abrir a Conversa em 390 px, a 1ª mensagem já aparece sem rolar e Retirar fica no menu ⋯
+    const primeiraMsgRui = rui.locator('.mensagens li', { hasText: 'Topa um ensaio' });
+    await primeiraMsgRui.waitFor();
+    const caixaMsgRui = (await primeiraMsgRui.boundingBox())!;
+    assert.ok(caixaMsgRui.y < 800 && caixaMsgRui.y + caixaMsgRui.height <= rui.viewportSize()!.height, `1ª mensagem fora da dobra para Candidato (y=${caixaMsgRui.y})`);
+    assert.equal(await rui.getByRole('button', { name: 'Retirar minha candidatura' }).count(), 0);
+    await rui.getByRole('button', { name: 'Mais ações da conversa' }).click();
+    await rui.getByRole('menuitem', { name: 'Retirar minha candidatura' }).waitFor();
+    await rui.getByRole('menuitem', { name: 'Ver perfil' }).waitFor();
+    await rui.keyboard.press('Escape');
+
     await rui.getByLabel('Mensagem para Lia').fill('Topo! Sábado?');
     await rui.getByRole('button', { name: 'Enviar' }).click();
     await rui.locator('.mensagens li.minha', { hasText: 'Topo!' }).waitFor();
@@ -273,6 +300,19 @@ export function registrarJornadas(desktop: boolean) {
     assert.equal(await lia.getByRole('heading', { name: 'Tryout de sábado' }).count(), 1);
     await lia.getByText('Checklist / Pauta · Tryout de sábado').waitFor();
     await lia.getByText('Levar baquetas reserva').click();
+
+    // Ticket 03 (A7): com Tryout agendado, faixa compacta mostra Ver em Ensaios, + Novo tryout vai ao menu ⋯ e 1ª mensagem segue visível
+    await lia.goto(base + '/conversas');
+    await lia.locator('.conversa-item').first().click();
+    await lia.getByRole('link', { name: 'Ver em Ensaios' }).waitFor();
+    assert.equal(await lia.getByRole('button', { name: '+ Novo tryout' }).count(), 0);
+    const primeiraComTryout = lia.locator('.mensagens li', { hasText: 'Topa um ensaio' });
+    await primeiraComTryout.waitFor();
+    const caixaComTryout = (await primeiraComTryout.boundingBox())!;
+    assert.ok(caixaComTryout.y < 800, `1ª mensagem fora da dobra com Tryout (y=${caixaComTryout.y})`);
+    await lia.getByRole('button', { name: 'Mais ações da conversa' }).click();
+    await lia.getByRole('menuitem', { name: '+ Novo tryout' }).waitFor();
+    await lia.keyboard.press('Escape');
     assert.deepEqual(erros, []);
   });
 
