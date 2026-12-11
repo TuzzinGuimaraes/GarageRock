@@ -1,9 +1,10 @@
-// Folha inferior para agendar ensaio ou tryout com Date/Time Picker nativo, duração, seleção opcional de candidatos/instrumentos
-// e "Repetir toda semana" (ticket 16), que some quando há Candidato escolhido: Tryout não se repete.
+// Folha inferior para agendar ensaio ou tryout com data definida ou em modo "Combinar horário" (Enquete de ensaio),
+// com duração, seleção opcional de candidatos/instrumentos e "Repetir toda semana" (oculto em Tryout e Enquete).
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
+import { Check, Plus, Trash2 } from 'lucide-react';
 import type { CandidatoResumo, MeuAnuncio } from '@shared/tipos';
+import { criarEnqueteEnsaioSchema } from '@shared/schemas';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Folha } from './Folha.tsx';
@@ -16,16 +17,31 @@ const DURACOES = [
   { min: 180, rotulo: '3h' }
 ];
 
+type ModoAgendamento = 'definida' | 'enquete';
+interface OpcaoHorario { data: string; hora: string }
+
+const DIA_MS = 86_400_000;
+
+function opcoesIniciais(): OpcaoHorario[] {
+  const agora = Date.now();
+  return [
+    { data: chaveDoDia(agora + 2 * DIA_MS), hora: '20:00' },
+    { data: chaveDoDia(agora + 3 * DIA_MS), hora: '19:00' }
+  ];
+}
+
 export function FolhaAgendarEnsaio({
   aberto,
   aoFechar,
   bandaIdInicial,
-  candidatoPreSelecionado
+  candidatoPreSelecionado,
+  onEnqueteCriada
 }: {
   aberto: boolean;
   aoFechar: () => void;
   bandaIdInicial?: number;
   candidatoPreSelecionado?: { contatoId: number; instrumentos: string[] };
+  onEnqueteCriada?: () => void;
 }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
@@ -37,12 +53,15 @@ export function FolhaAgendarEnsaio({
   });
 
   const bandas = (bandasQuery.data || []).filter(b => !b.removido);
+  const [modo, setModo] = useState<ModoAgendamento>('definida');
   const [bandaId, setBandaId] = useState<number>(bandaIdInicial || 0);
   const [titulo, setTitulo] = useState('Ensaio semanal');
-  const [data, setData] = useState(() => chaveDoDia(Date.now() + 2 * 86_400_000));
+  const [data, setData] = useState(() => chaveDoDia(Date.now() + 2 * DIA_MS));
   const [hora, setHora] = useState('20:00');
+  const [opcoes, setOpcoes] = useState<OpcaoHorario[]>(opcoesIniciais);
   const [duracaoMin, setDuracaoMin] = useState(120);
   const [localTexto, setLocalTexto] = useState('');
+  const [observacoes, setObservacoes] = useState('');
   const [pautaInicial, setPautaInicial] = useState('');
   const [tryouts, setTryouts] = useState<Record<number, string[]>>({});
   const [repetir, setRepetir] = useState(false);
@@ -50,12 +69,15 @@ export function FolhaAgendarEnsaio({
   useEffect(() => {
     if (!aberto) return;
     const alvo = bandaIdInicial || bandas[0]?.id || 0;
+    setModo('definida');
     setBandaId(alvo);
     setTitulo(candidatoPreSelecionado ? 'Ensaio + Tryout' : 'Ensaio semanal');
-    setData(chaveDoDia(Date.now() + 2 * 86_400_000));
+    setData(chaveDoDia(Date.now() + 2 * DIA_MS));
     setHora('20:00');
+    setOpcoes(opcoesIniciais());
     setDuracaoMin(120);
     setLocalTexto('');
+    setObservacoes('');
     setPautaInicial('');
     setRepetir(false);
     if (candidatoPreSelecionado) {
@@ -78,7 +100,7 @@ export function FolhaAgendarEnsaio({
 
   const aprovados = (candsQuery.data || []).filter(c => c.decisao === 'aprovado');
   const comCandidato = Object.keys(tryouts).length > 0;
-  const seRepete = repetir && !comCandidato;
+  const seRepete = modo === 'definida' && repetir && !comCandidato;
 
   const toggleCand = (c: CandidatoResumo) => {
     setTryouts(prev => {
@@ -106,13 +128,49 @@ export function FolhaAgendarEnsaio({
     });
   };
 
+  const adicionarOpcao = () => {
+    setOpcoes(prev => {
+      if (prev.length >= 4) return prev;
+      const ultima = prev[prev.length - 1];
+      const baseMs = ultima?.data ? instanteDe(ultima.data, ultima.hora || '20:00') : Date.now() + 2 * DIA_MS;
+      return [...prev, { data: chaveDoDia(baseMs + DIA_MS), hora: ultima?.hora || '20:00' }];
+    });
+  };
+
+  const removerOpcao = (idx: number) => {
+    setOpcoes(prev => (prev.length <= 2 ? prev : prev.filter((_, i) => i !== idx)));
+  };
+
+  const alterarOpcao = (idx: number, campo: 'data' | 'hora', valor: string) => {
+    setOpcoes(prev => prev.map((op, i) => (i === idx ? { ...op, [campo]: valor } : op)));
+  };
+
   const criarMut = useMutation({
-    mutationFn: () => {
-      const dataInicio = instanteDe(data, hora || '20:00');
+    mutationFn: async () => {
       const candidatos = Object.entries(tryouts).map(([cid, instrumentos]) => ({
         contatoId: Number(cid),
         instrumentos
       }));
+
+      if (modo === 'enquete') {
+        const instantes = opcoes.map(op => instanteDe(op.data, op.hora || '20:00'));
+        const corpo = {
+          anuncioId: bandaId,
+          titulo,
+          duracaoMin,
+          localTexto,
+          observacoes,
+          opcoes: instantes,
+          candidatos
+        };
+        const valid = criarEnqueteEnsaioSchema.safeParse(corpo);
+        if (!valid.success) {
+          throw new Error(valid.error.issues[0]?.message || 'Confira as opções de horário.');
+        }
+        return api.post('/api/ensaios/enquetes', corpo);
+      }
+
+      const dataInicio = instanteDe(data, hora || '20:00');
       return api.post('/api/ensaios', {
         anuncioId: bandaId,
         titulo,
@@ -125,6 +183,16 @@ export function FolhaAgendarEnsaio({
       });
     },
     onSuccess: () => {
+      if (modo === 'enquete') {
+        avisar('Enquete aberta! Os participantes foram avisados.');
+        qc.invalidateQueries({ queryKey: qk.enquetes });
+        qc.invalidateQueries({ queryKey: qk.contagens });
+        qc.invalidateQueries({ queryKey: qk.avisos });
+        onEnqueteCriada?.();
+        aoFechar();
+        return;
+      }
+
       avisar(seRepete
         ? `Ensaio marcado ${formatarRepeticao(instanteDe(data, hora || '20:00'))}! A banda foi avisada.`
         : 'Ensaio agendado! Os participantes foram avisados.');
@@ -144,7 +212,7 @@ export function FolhaAgendarEnsaio({
   if (!aberto) return null;
 
   return (
-    <Folha aoFechar={aoFechar} titulo="Agendar ensaio">
+    <Folha aoFechar={aoFechar} titulo={modo === 'enquete' ? 'Combinar horário' : 'Agendar ensaio'}>
       {bandas.length === 0 ? (
         <div className="grid gap-3 py-2 text-center">
           <p className="text-[0.9rem] text-suave">Você precisa fazer parte de uma banda para agendar ensaios.</p>
@@ -160,6 +228,31 @@ export function FolhaAgendarEnsaio({
             criarMut.mutate();
           }}
         >
+          <div role="tablist" aria-label="Como marcar o ensaio" className="grid grid-cols-2 gap-1 rounded-xl border border-borda bg-alta p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={modo === 'definida'}
+              onClick={() => setModo('definida')}
+              className={`min-h-[44px] rounded-lg px-2 text-[0.82rem] font-bold transition-colors ${
+                modo === 'definida' ? 'bg-superficie text-forte shadow-xs' : 'text-suave'
+              }`}
+            >
+              Data definida
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={modo === 'enquete'}
+              onClick={() => { setModo('enquete'); setRepetir(false); }}
+              className={`min-h-[44px] rounded-lg px-2 text-[0.82rem] font-bold transition-colors ${
+                modo === 'enquete' ? 'bg-superficie text-forte shadow-xs' : 'text-suave'
+              }`}
+            >
+              Combinar horário
+            </button>
+          </div>
+
           {bandas.length > 1 && (
             <label className="grid gap-1">
               <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Banda</span>
@@ -187,29 +280,92 @@ export function FolhaAgendarEnsaio({
             />
           </label>
 
-          <div className="grid grid-cols-[1.3fr_1fr] gap-2.5">
-            <label className="grid gap-1">
-              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Data</span>
-              <input
-                type="date"
-                required
-                min={chaveDoDia(Date.now())}
-                value={data}
-                onChange={e => setData(e.target.value)}
-                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Horário</span>
-              <input
-                type="time"
-                required
-                value={hora}
-                onChange={e => setHora(e.target.value)}
-                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
-              />
-            </label>
-          </div>
+          {modo === 'definida' ? (
+            <div className="grid grid-cols-[1.3fr_1fr] gap-2.5">
+              <label className="grid gap-1">
+                <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Data</span>
+                <input
+                  type="date"
+                  required
+                  min={chaveDoDia(Date.now())}
+                  value={data}
+                  onChange={e => setData(e.target.value)}
+                  className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
+                />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Horário</span>
+                <input
+                  type="time"
+                  required
+                  value={hora}
+                  onChange={e => setHora(e.target.value)}
+                  className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
+                />
+              </label>
+            </div>
+          ) : (
+            <fieldset className="grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <legend className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">
+                  Opções de horário (2 a 4)
+                </legend>
+                <span className="text-[0.75rem] text-suave">{opcoes.length}/4</span>
+              </div>
+              <p className="text-[0.8rem] text-suave">
+                A banda vota em quais horários pode. Você já começa marcado como “Posso” nas opções criadas.
+              </p>
+              <div className="grid gap-2">
+                {opcoes.map((op, idx) => (
+                  <div key={idx} className={`grid items-end gap-2 ${opcoes.length > 2 ? 'grid-cols-[1.3fr_1fr_auto]' : 'grid-cols-[1.3fr_1fr]'}`}>
+                    <label className="grid gap-1">
+                      <span className="text-[0.75rem] font-semibold text-suave">Opção {idx + 1} · Data</span>
+                      <input
+                        type="date"
+                        required
+                        aria-label={`Data da opção ${idx + 1}`}
+                        min={chaveDoDia(Date.now())}
+                        value={op.data}
+                        onChange={e => alterarOpcao(idx, 'data', e.target.value)}
+                        className="min-h-[44px] rounded-xl border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte"
+                      />
+                    </label>
+                    <label className="grid gap-1">
+                      <span className="text-[0.75rem] font-semibold text-suave">Horário</span>
+                      <input
+                        type="time"
+                        required
+                        aria-label={`Horário da opção ${idx + 1}`}
+                        value={op.hora}
+                        onChange={e => alterarOpcao(idx, 'hora', e.target.value)}
+                        className="min-h-[44px] rounded-xl border border-borda bg-fundo px-2.5 text-[0.86rem] text-forte"
+                      />
+                    </label>
+                    {opcoes.length > 2 && (
+                      <button
+                        type="button"
+                        aria-label={`Remover opção ${idx + 1}`}
+                        onClick={() => removerOpcao(idx)}
+                        className="btn-tactil grid h-[44px] w-[44px] place-items-center rounded-xl border border-borda bg-fundo text-erro"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {opcoes.length < 4 && (
+                <button
+                  type="button"
+                  onClick={adicionarOpcao}
+                  className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-dashed border-borda bg-fundo px-3 text-[0.84rem] font-bold text-marca-texto"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Outra opção</span>
+                </button>
+              )}
+            </fieldset>
+          )}
 
           <div className="grid gap-1.5">
             <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Duração</span>
@@ -219,7 +375,7 @@ export function FolhaAgendarEnsaio({
                   key={d.min}
                   type="button"
                   onClick={() => setDuracaoMin(d.min)}
-                  className={`btn-tactil rounded-full border px-3 py-1.5 text-[0.8rem] font-bold ${
+                  className={`btn-tactil min-h-[44px] rounded-full border px-3.5 text-[0.8rem] font-bold ${
                     duracaoMin === d.min
                       ? 'border-marca bg-marca-tint text-marca-texto'
                       : 'border-borda bg-fundo text-suave'
@@ -231,7 +387,7 @@ export function FolhaAgendarEnsaio({
             </div>
           </div>
 
-          {!comCandidato && (
+          {modo === 'definida' && !comCandidato && (
             <label className="btn-tactil flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-borda bg-fundo px-3 py-2.5">
               <input
                 type="checkbox"
@@ -283,7 +439,7 @@ export function FolhaAgendarEnsaio({
                     <button
                       type="button"
                       onClick={() => toggleCand(c)}
-                      className="flex items-center justify-between gap-2 text-left"
+                      className="flex min-h-[44px] items-center justify-between gap-2 text-left"
                     >
                       <span className="grid gap-0.5">
                         <strong className="text-[0.88rem] text-forte">{c.usuario.nome}</strong>
@@ -304,7 +460,7 @@ export function FolhaAgendarEnsaio({
                             key={inst}
                             type="button"
                             onClick={() => toggleInstCand(c.contatoId, inst)}
-                            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[0.75rem] font-semibold ${
+                            className={`inline-flex min-h-[44px] items-center rounded-full border px-3 text-[0.78rem] font-semibold ${
                               selecionados.includes(inst)
                                 ? 'border-marca bg-marca-tint text-marca-texto'
                                 : 'border-borda bg-superficie text-suave'
@@ -321,24 +477,40 @@ export function FolhaAgendarEnsaio({
             </div>
           )}
 
-          <label className="grid gap-1">
-            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Primeira anotação / pauta (opcional)</span>
-            <input
-              type="text"
-              maxLength={200}
-              value={pautaInicial}
-              onChange={e => setPautaInicial(e.target.value)}
-              placeholder="Ex.: Passar 2 autorais, levar cabo P10"
-              className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
-            />
-          </label>
+          {modo === 'definida' ? (
+            <label className="grid gap-1">
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Primeira anotação / pauta (opcional)</span>
+              <input
+                type="text"
+                maxLength={200}
+                value={pautaInicial}
+                onChange={e => setPautaInicial(e.target.value)}
+                placeholder="Ex.: Passar 2 autorais, levar cabo P10"
+                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.88rem] text-forte"
+              />
+            </label>
+          ) : (
+            <label className="grid gap-1">
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Observações (opcional)</span>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={observacoes}
+                onChange={e => setObservacoes(e.target.value)}
+                placeholder="Ex.: Se fecharmos sábado, reservo a sala B."
+                className="w-full rounded-xl border border-borda bg-fundo px-3 py-2.5 text-[0.88rem] text-forte"
+              />
+            </label>
+          )}
 
           <button
             type="submit"
             disabled={criarMut.isPending || !bandaId}
             className="btn-tactil min-h-[44px] rounded-xl bg-marca px-4 text-[0.92rem] font-bold text-sobre-marca disabled:opacity-50"
           >
-            {criarMut.isPending ? 'Agendando...' : 'Confirmar agendamento'}
+            {criarMut.isPending
+              ? (modo === 'enquete' ? 'Abrindo...' : 'Agendando...')
+              : (modo === 'enquete' ? 'Abrir enquete' : 'Confirmar agendamento')}
           </button>
         </form>
       )}

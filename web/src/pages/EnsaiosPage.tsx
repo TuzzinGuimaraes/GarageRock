@@ -9,6 +9,7 @@ import type { Ensaio, MeuAnuncio, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Avatar } from '../components/Avatar.tsx';
+import { CartaoEnquetes } from '../components/CartaoEnquetes.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { FolhaCancelarEnsaio, FolhaEditarEnsaio } from '../components/FolhaEditarEnsaio.tsx';
 import { PendenciasDaPauta } from '../components/PendenciasDaPauta.tsx';
@@ -363,6 +364,8 @@ export function EnsaiosPage() {
         </button>
       </div>
 
+      {aba === 'proximos' && (!ensaioUrl || desktop) && <CartaoEnquetes />}
+
       {ensaiosQuery.isLoading ? (
         <SkeletonLista n={2} />
       ) : ensaiosQuery.error ? (
@@ -461,7 +464,7 @@ export function EnsaiosPage() {
         </EstadoVazio>
       )}
 
-      <FolhaAgendarEnsaio aberto={abrirNovo} aoFechar={() => setAbrirNovo(false)} />
+      <FolhaAgendarEnsaio aberto={abrirNovo} aoFechar={() => setAbrirNovo(false)} onEnqueteCriada={() => setParams({})} />
 
       {cancelarAlvo && <FolhaCancelarEnsaio ensaio={cancelarAlvo} aoFechar={() => setCancelarAlvo(null)} />}
       {editarAlvo && <FolhaEditarEnsaio ensaio={editarAlvo} aoFechar={() => setEditarAlvo(null)} />}

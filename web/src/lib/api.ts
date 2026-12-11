@@ -55,6 +55,7 @@ export const qk = {
   convite: (token: string) => ['convite', token] as const,
   conviteBanda: (token: string) => ['convite-banda', token] as const,
   ensaios: ['ensaios'] as const,
+  enquetes: ['ensaios-enquetes'] as const,
   estouDisponivel: ['estou-disponivel'] as const,
   disponiveis: (bandaId: string | number, vagaId: string | number) => ['disponiveis', String(bandaId), String(vagaId)] as const
 };

@@ -225,6 +225,7 @@ export function AvisosPage() {
               const pendente = comPresenca.has(n.id);
               // Lembrete da véspera (ticket 15): vem do app, não de uma pessoa, e leva ao próprio Ensaio.
               const lembrete = n.evento === 'lembrete';
+              const enquete = n.evento === 'enquete-aberta' || n.evento === 'enquete-cancelada';
               return (
                 <li
                   key={n.id}
@@ -232,11 +233,11 @@ export function AvisosPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 text-[0.75rem] font-bold uppercase tracking-wider text-marca-texto">
-                      {lembrete
+                      {lembrete || enquete
                         ? <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                         : serie ? <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
                         : <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />}
-                      {lembrete ? 'Lembrete de ensaio' : serie ? 'Ensaio toda semana' : 'Ensaio / Tryout'}{seloNovo}
+                      {lembrete ? 'Lembrete de ensaio' : enquete ? 'Enquete de ensaio' : serie ? 'Ensaio toda semana' : 'Ensaio / Tryout'}{seloNovo}
                     </span>
                     {ens && !serie && <SeloPresenca status={ens.meuStatus} compacto />}
                   </div>
