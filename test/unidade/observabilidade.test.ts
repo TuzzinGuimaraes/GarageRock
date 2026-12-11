@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calcularAssinatura,
   formatarListaErros,
+  montarEnvioAlerta,
   normalizarRota,
   sanitizarTexto
 } from '../../server/dominio/observabilidade.js';
@@ -57,5 +58,37 @@ describe('observabilidade: sanitização, normalização e formatação', () => 
     expect(texto).toContain('3x');
     expect(texto).toContain('Conexão perdida');
     expect(formatarListaErros([])).toContain('Nenhum erro');
+  });
+
+  it('monta payload de alerta nos formatos Discord, ntfy e webhook genérico', () => {
+    const reg = {
+      id: 1,
+      assinatura: 'abc123456789',
+      origem: 'servidor',
+      requestId: 'req-42',
+      rota: '/api/ensaios/:id',
+      metodo: 'POST',
+      status: 500,
+      mensagem: 'Banco fora',
+      pilha: '',
+      usuarioId: null,
+      ocorrencias: 4,
+      primeiroEm: Date.UTC(2026, 11, 10, 22, 0),
+      ultimoEm: Date.UTC(2026, 11, 10, 22, 30),
+      ultimoAlertaEm: null
+    };
+
+    const discord = montarEnvioAlerta('https://discord.com/api/webhooks/1/tok', reg);
+    expect(discord.headers['content-type']).toBe('application/json');
+    expect(JSON.parse(discord.corpo).content).toContain('Banco fora');
+
+    const ntfy = montarEnvioAlerta('https://ntfy.sh/garagerock-alertas', reg);
+    expect(ntfy.headers['content-type']).toContain('text/plain');
+    expect(ntfy.headers.Title).toContain('servidor');
+    expect(ntfy.corpo).toContain('Banco fora');
+
+    const generico = montarEnvioAlerta('https://hooks.exemplo.com/erros', reg);
+    expect(generico.headers['content-type']).toBe('application/json');
+    expect(JSON.parse(generico.corpo)).toMatchObject({ app: 'garage-rock', origem: 'servidor', ocorrencias: 4 });
   });
 });

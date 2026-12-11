@@ -22,7 +22,7 @@ import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
 import { criarLimites, type OverridesLimites } from './dominio/limites.js';
-import { criarObservabilidade, type ServicoObservabilidade } from './dominio/observabilidade.js';
+import { criarObservabilidade, type EnviadorAlerta, type ServicoObservabilidade } from './dominio/observabilidade.js';
 import { criarPrevia, type BandaNaPrevia } from './dominio/previa.js';
 import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pagina.js';
 import { pngDeSvg, svgDaBanda } from './previa/imagem.js';
@@ -64,6 +64,7 @@ export interface OpcoesApp {
   agora?: () => number;
   limites?: OverridesLimites;
   observabilidade?: ServicoObservabilidade;
+  enviarAlerta?: EnviadorAlerta;
   logar?: (...args: unknown[]) => void;
   aoFundo?: (p: Promise<unknown>) => void;
 }
@@ -75,10 +76,18 @@ export function criarApp({
   push,
   limites: maximos = {},
   observabilidade: obsExterna,
+  enviarAlerta,
   logar = console.error,
   aoFundo: aoFundoBase = p => { void p.catch(e => logar('tarefa em segundo plano falhou', e)); }
 }: OpcoesApp) {
-  const observabilidade = obsExterna ?? criarObservabilidade({ db, agora, logar });
+  const observabilidade = obsExterna ?? criarObservabilidade({
+    db,
+    agora,
+    logar,
+    alertaWebhookUrl: config.alertaWebhookUrl,
+    enviarAlerta,
+    aoFundo: aoFundoBase
+  });
   const aoFundo = (p: Promise<unknown>): void => {
     aoFundoBase(p.catch(e => observabilidade.registrar({ origem: 'fundo', erro: e })));
   };

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { abrirPglite, abrirPostgres, migrar, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
 import { REGRAS_LIMITE, type AcaoLimite, type OverridesLimites } from '../../server/dominio/limites.js';
-import { criarObservabilidade } from '../../server/dominio/observabilidade.js';
+import { criarObservabilidade, type EnviadorAlerta } from '../../server/dominio/observabilidade.js';
 import { criarPush } from '../../server/push.js';
 import type * as webpush from 'web-push';
 import { lerConfig } from '../../server/config.js';
@@ -48,12 +48,14 @@ export async function iniciar({
   env = {},
   limites = {},
   logar = () => {},
-  enviarPush
+  enviarPush,
+  enviarAlerta
 }: {
   env?: NodeJS.ProcessEnv;
   limites?: OverridesLimites;
   logar?: (...args: unknown[]) => void;
   enviarPush?: (sub: webpush.PushSubscription, corpo: string) => Promise<unknown>;
+  enviarAlerta?: EnviadorAlerta;
 } = {}) {
   const relogio = { t: Date.UTC(2026, 11, 1, 12) };
   const agora = () => relogio.t;
@@ -72,7 +74,15 @@ export async function iniciar({
     pendentes.add(q);
     return q;
   };
-  const observabilidade = criarObservabilidade({ db, agora, logar });
+  const config = { ...lerConfig(env), android: { pacote: 'br.app.garagerock.twa', impressoes: ['AA:BB'] } };
+  const observabilidade = criarObservabilidade({
+    db,
+    agora,
+    logar,
+    alertaWebhookUrl: config.alertaWebhookUrl,
+    enviarAlerta,
+    aoFundo
+  });
   const enviados: { endpoint: string; titulo: string; corpo: string; url: string }[] = [];
   const push = criarPush({
     db,
@@ -84,7 +94,6 @@ export async function iniciar({
       aoFundo(observabilidade.registrar({ origem: 'push', mensagem: args.map(String).join(': ') }));
     }
   });
-  const config = { ...lerConfig(env), android: { pacote: 'br.app.garagerock.twa', impressoes: ['AA:BB'] } };
   const { servidor, servicos } = criarApp({ db, config, agora, push, observabilidade, logar, aoFundo, limites: { ...LIMITES_FOLGADOS, ...limites } });
   await new Promise<void>(r => servidor.listen(0, '127.0.0.1', () => r()));
   const base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;

@@ -1,18 +1,28 @@
 // Observabilidade no próprio Postgres: sanitização sem PII, agrupamento por assinatura,
 // logs estruturados em JSON, limpeza periódica e formatação para CLI (ADR 0010).
 import crypto from 'node:crypto';
-import { desc, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { errosApp } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import { FUSO_BRASILIA, formatarDataHoraCurta } from '../../shared/tempo.js';
 
 const DIA = 86_400_000;
+export const COOLDOWN_ALERTA_MS = 15 * 60_000;
+const TIMEOUT_ALERTA_MS = 5_000;
 const LIMITE_MENSAGEM = 500;
 const LIMITE_PILHA = 4000;
 const LIMITE_ROTA = 200;
 
 export type OrigemErro = 'servidor' | 'fundo' | 'push' | 'previa' | 'rotina' | 'cliente';
 export type RegistroErro = typeof errosApp.$inferSelect;
+
+export interface EnvioAlerta {
+  url: string;
+  headers: Record<string, string>;
+  corpo: string;
+}
+
+export type EnviadorAlerta = (envio: EnvioAlerta) => Promise<void>;
 
 export interface EventoErro {
   origem: OrigemErro;
@@ -84,17 +94,105 @@ export function formatarListaErros(lista: RegistroErro[]): string {
   }).join('\n\n');
 }
 
+/** Monta o payload HTTP de alerta conforme o destino (Discord, ntfy.sh ou webhook JSON genérico). */
+export function montarEnvioAlerta(url: string, registro: RegistroErro): EnvioAlerta {
+  const quando = formatarDataHoraCurta(registro.ultimoEm, { fuso: FUSO_BRASILIA });
+  const alvo = [registro.metodo, registro.rota].filter(Boolean).join(' ') || '-';
+  const resumo = [
+    `[${registro.origem}] ${alvo}${registro.status ? ` (${registro.status})` : ''} · ${registro.ocorrencias}x · ${quando}`,
+    registro.mensagem,
+    registro.requestId ? `req=${registro.requestId} · #${registro.assinatura.slice(0, 8)}` : `#${registro.assinatura.slice(0, 8)}`
+  ].join('\n');
+
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch { /* URL inválida cai no genérico */ }
+
+  if (host === 'discord.com' || host.endsWith('.discord.com') || host === 'discordapp.com' || host.endsWith('.discordapp.com')) {
+    return {
+      url,
+      headers: { 'content-type': 'application/json' },
+      corpo: JSON.stringify({ content: `**Garage Rock** · ${resumo}`.slice(0, 1800) })
+    };
+  }
+  if (host === 'ntfy.sh' || host.endsWith('.ntfy.sh')) {
+    return {
+      url,
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        Title: `Garage Rock · [${registro.origem}]`,
+        Priority: 'high'
+      },
+      corpo: resumo
+    };
+  }
+  return {
+    url,
+    headers: { 'content-type': 'application/json' },
+    corpo: JSON.stringify({
+      app: 'garage-rock',
+      origem: registro.origem,
+      assinatura: registro.assinatura,
+      rota: registro.rota,
+      metodo: registro.metodo,
+      status: registro.status,
+      ocorrencias: registro.ocorrencias,
+      requestId: registro.requestId,
+      mensagem: registro.mensagem,
+      quando
+    })
+  };
+}
+
+async function enviarHttpPadrao(envio: EnvioAlerta): Promise<void> {
+  const r = await fetch(envio.url, {
+    method: 'POST',
+    headers: envio.headers,
+    body: envio.corpo,
+    signal: AbortSignal.timeout(TIMEOUT_ALERTA_MS)
+  });
+  if (!r.ok) throw new Error(`webhook respondeu ${r.status}`);
+}
+
 export function criarObservabilidade({
   db,
   agora,
   logar = console.error,
-  aposRegistrar
+  alertaWebhookUrl = '',
+  enviarAlerta = enviarHttpPadrao,
+  aoFundo = p => { void p; }
 }: {
   db: Banco;
   agora: () => number;
   logar?: (...args: unknown[]) => void;
-  aposRegistrar?: (registro: RegistroErro) => void;
+  alertaWebhookUrl?: string;
+  enviarAlerta?: EnviadorAlerta;
+  aoFundo?: (p: Promise<unknown>) => void;
 }) {
+  async function dispararSeElegivel(registro: RegistroErro, t: number): Promise<void> {
+    if (!alertaWebhookUrl) return;
+    const limite = t - COOLDOWN_ALERTA_MS;
+    const [reservado] = await db.orm.update(errosApp)
+      .set({ ultimoAlertaEm: t })
+      .where(and(
+        eq(errosApp.assinatura, registro.assinatura),
+        or(isNull(errosApp.ultimoAlertaEm), lte(errosApp.ultimoAlertaEm, limite))
+      ))
+      .returning({ id: errosApp.id });
+    if (!reservado) return;
+    const envio = montarEnvioAlerta(alertaWebhookUrl, registro);
+    aoFundo(
+      enviarAlerta(envio).catch(e => {
+        logar(JSON.stringify({
+          nivel: 'erro',
+          ts: agora(),
+          origem: 'alerta',
+          assinatura: registro.assinatura,
+          mensagem: sanitizarTexto(e instanceof Error ? e.message : String(e), 200)
+        }));
+      })
+    );
+  }
+
   return {
     async registrar(evento: EventoErro): Promise<RegistroErro | null> {
       const t = agora();
@@ -147,7 +245,7 @@ export function criarObservabilidade({
             }
           })
           .returning();
-        if (salvo && aposRegistrar) aposRegistrar(salvo);
+        if (salvo) await dispararSeElegivel(salvo, t);
         return salvo ?? null;
       } catch (falhaBanco) {
         logar(JSON.stringify({

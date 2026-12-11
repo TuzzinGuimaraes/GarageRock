@@ -143,3 +143,70 @@ test('erro 500 em rota HTTP grava em erros_app com o mesmo X-Request-Id da respo
     await app.fechar();
   }
 });
+
+test('webhook de alerta dispara no 1º erro, respeita cooldown de 15 min, reenvia após 15 min e não quebra se falhar', async () => {
+  const logs: string[] = [];
+  let falharWebhook = false;
+  const enviados: { url: string; headers: Record<string, string>; corpo: string }[] = [];
+  const app = await iniciar({
+    env: { ALERTA_WEBHOOK_URL: 'https://discord.com/api/webhooks/123/abc' },
+    logar: (...args) => logs.push(args.map(String).join(' ')),
+    enviarAlerta: envio => {
+      if (falharWebhook) return Promise.reject(new Error('discord indisponivel'));
+      enviados.push(envio);
+      return Promise.resolve();
+    }
+  });
+  try {
+    const obs = app.servicos.observabilidade;
+
+    // 1º erro dispara alerta.
+    await obs.registrar({ origem: 'servidor', rota: '/api/ensaios', metodo: 'POST', status: 500, erro: new Error('Falha X') });
+    await app.aguardarPush();
+    assert.equal(enviados.length, 1);
+    assert.equal(enviados[0].url, 'https://discord.com/api/webhooks/123/abc');
+    assert.match(JSON.parse(enviados[0].corpo).content, /Falha X/);
+
+    // 5 min depois: mesmo erro fica em cooldown (não dispara).
+    app.relogio.t += 5 * 60_000;
+    await obs.registrar({ origem: 'servidor', rota: '/api/ensaios', metodo: 'POST', status: 500, erro: new Error('Falha X') });
+    await app.aguardarPush();
+    assert.equal(enviados.length, 1);
+
+    // Erro com assinatura diferente dispara mesmo durante cooldown do anterior.
+    await obs.registrar({ origem: 'push', rota: '', mensagem: 'Falha Y' });
+    await app.aguardarPush();
+    assert.equal(enviados.length, 2);
+
+    // 11 min depois (total 16 min desde o 1º alerta de Falha X): dispara de novo.
+    app.relogio.t += 11 * 60_000;
+    await obs.registrar({ origem: 'servidor', rota: '/api/ensaios', metodo: 'POST', status: 500, erro: new Error('Falha X') });
+    await app.aguardarPush();
+    assert.equal(enviados.length, 3);
+
+    // Se o webhook falhar, apenas loga e não cria novo erro em erros_app nem lança exceção.
+    falharWebhook = true;
+    await obs.registrar({ origem: 'rotina', rota: '/api/rotina', mensagem: 'Falha Z' });
+    await app.aguardarPush();
+    assert.ok(logs.some(l => l.includes('discord indisponivel')));
+    const todos = await obs.listarRecentes(10);
+    assert.equal(todos.some(e => e.mensagem.includes('discord indisponivel')), false);
+  } finally {
+    await app.fechar();
+  }
+});
+
+test('sem ALERTA_WEBHOOK_URL configurado nenhum disparo externo é feito', async () => {
+  let chamou = 0;
+  const app = await iniciar({
+    logar: () => {},
+    enviarAlerta: () => { chamou++; return Promise.resolve(); }
+  });
+  try {
+    await app.servicos.observabilidade.registrar({ origem: 'servidor', rota: '/api/x', mensagem: 'Silencioso' });
+    await app.aguardarPush();
+    assert.equal(chamou, 0);
+  } finally {
+    await app.fechar();
+  }
+});

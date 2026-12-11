@@ -20,6 +20,8 @@ export interface Config {
   appRoleBanco: string;
   /** Segredo da rotina de hora em hora (`POST /api/rotina`). Vazio, a rota fica desligada (503). */
   rotinaSegredo: string;
+  /** Webhook opcional (Discord, ntfy.sh ou genérico) para alertas de erro em produção (ADR 0010). */
+  alertaWebhookUrl: string;
 }
 
 export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -46,6 +48,7 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
       impressoes: (env.ANDROID_CERT_SHA256 || '').split(',').map(s => s.trim()).filter(Boolean)
     },
     appRoleBanco: env.APP_DB_ROLE || '',
-    rotinaSegredo: env.ROTINA_SEGREDO || ''
+    rotinaSegredo: env.ROTINA_SEGREDO || '',
+    alertaWebhookUrl: env.ALERTA_WEBHOOK_URL || ''
   };
 }

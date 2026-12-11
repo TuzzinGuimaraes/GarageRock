@@ -16,7 +16,13 @@ export async function abrirBancoDoAmbiente(config: Config, { dono = false } = {}
 export async function montarApp(config: Config, opcoes: Partial<OpcoesApp> = {}) {
   const db = await abrirBancoDoAmbiente(config);
   const aoFundo = opcoes.aoFundo ?? (p => { void p.catch(e => console.error('tarefa em segundo plano falhou', e)); });
-  const observabilidade = opcoes.observabilidade ?? criarObservabilidade({ db, agora: Date.now });
+  const observabilidade = opcoes.observabilidade ?? criarObservabilidade({
+    db,
+    agora: Date.now,
+    alertaWebhookUrl: config.alertaWebhookUrl,
+    enviarAlerta: opcoes.enviarAlerta,
+    aoFundo
+  });
   const push = criarPush({
     db,
     agora: Date.now,
