@@ -2,6 +2,7 @@
 import type { AddressInfo } from 'node:net';
 import { abrirPglite, abrirPostgres, migrar, type Banco } from '../../server/db/index.js';
 import { criarApp } from '../../server/app.js';
+import { REGRAS_LIMITE, type AcaoLimite, type OverridesLimites } from '../../server/dominio/limites.js';
 import { criarPush } from '../../server/push.js';
 import { lerConfig } from '../../server/config.js';
 
@@ -36,8 +37,12 @@ export interface ClienteTeste {
   email?: string;
 }
 
+const LIMITES_FOLGADOS = Object.fromEntries(
+  (Object.keys(REGRAS_LIMITE) as AcaoLimite[]).map(k => [k, 1000])
+) as OverridesLimites;
+
 // `env`: variáveis de ambiente lidas pela configuração do app (por exemplo, ROTINA_SEGREDO).
-export async function iniciar({ env = {} }: { env?: NodeJS.ProcessEnv } = {}) {
+export async function iniciar({ env = {}, limites = {} }: { env?: NodeJS.ProcessEnv; limites?: OverridesLimites } = {}) {
   const relogio = { t: Date.UTC(2026, 11, 1, 12) };
   const agora = () => relogio.t;
   let db: Banco;
@@ -64,7 +69,7 @@ export async function iniciar({ env = {} }: { env?: NodeJS.ProcessEnv } = {}) {
     pendentes.add(q);
     return q;
   };
-  const { servidor, servicos } = criarApp({ db, config, agora, push, aoFundo, limites: { cadastro: 1000, entrar: 1000 } });
+  const { servidor, servicos } = criarApp({ db, config, agora, push, aoFundo, limites: { ...LIMITES_FOLGADOS, ...limites } });
   await new Promise<void>(r => servidor.listen(0, '127.0.0.1', () => r()));
   const base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
   return {

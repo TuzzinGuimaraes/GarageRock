@@ -272,5 +272,9 @@ export const MIGRACOES: string[] = [
   CREATE UNIQUE INDEX IF NOT EXISTS ensaios_serie_ordem ON ensaios(serie_id, serie_ordem) WHERE serie_id IS NOT NULL;
   ALTER TABLE ensaio_notas ADD COLUMN IF NOT EXISTS trazida_de BIGINT REFERENCES ensaio_notas(id) ON DELETE SET NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS ensaio_notas_trazida ON ensaio_notas(ensaio_id, trazida_de) WHERE trazida_de IS NOT NULL;
+  `,
+  `
+  ALTER TABLE tentativas ADD COLUMN IF NOT EXISTS expira_em BIGINT;
+  CREATE INDEX IF NOT EXISTS tentativas_expira_em ON tentativas(expira_em) WHERE expira_em IS NOT NULL;
   `
 ];

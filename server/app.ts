@@ -21,6 +21,7 @@ import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
+import { criarLimites, type OverridesLimites } from './dominio/limites.js';
 import { criarPrevia, type BandaNaPrevia } from './dominio/previa.js';
 import { comMetas, lerModeloDoApp, metasDaBanda, metasDoApp } from './previa/pagina.js';
 import { pngDeSvg, svgDaBanda } from './previa/imagem.js';
@@ -60,7 +61,7 @@ export interface OpcoesApp {
   config: Config;
   push: ServicoPush;
   agora?: () => number;
-  limites?: { cadastro?: number; entrar?: number };
+  limites?: OverridesLimites;
   aoFundo?: (p: Promise<unknown>) => void;
 }
 
@@ -90,7 +91,7 @@ export function criarApp({
   // Caminho literal com import.meta.url para a Vercel incluir o arquivo no pacote da função (ver server/previa/imagem.ts).
   const arquivoPadrao = fileURLToPath(new URL('../web/public/previa-padrao.png', import.meta.url));
   const imagemPadrao = () => (previaPadrao ??= new Uint8Array(fs.readFileSync(arquivoPadrao)));
-  const limitar = (chave: string, max: number) => contas.limitar(chave, max);
+  const limites = criarLimites({ db, agora, overrides: maximos });
 
   const app = new Hono<EnvHono>();
 
@@ -211,18 +212,21 @@ export function criarApp({
   app.post('/api/senha-nova', async c => {
     const s = c.get('sessao');
     if (!s) throw naoAutenticado();
+    await limites.exigir('senhaNova', s.usuario.id);
     return c.json({ usuario: await contas.definirSenhaNova(s, c.get('corpo')) });
   });
 
   app.post('/api/cadastro', async c => {
-    await limitar('cadastro:' + c.get('ip'), maximos.cadastro ?? 20);
+    await limites.exigir('cadastro', c.get('ip'));
     const r = await contas.cadastrar(c.get('corpo'));
     definirCookie(c, r.token);
     return c.json({ usuario: r.usuario });
   });
   app.post('/api/entrar', async c => {
     const corpo = c.get('corpo');
-    await limitar('entrar:' + c.get('ip') + ':' + String(corpo.email ?? '').toLowerCase(), maximos.entrar ?? 10);
+    const ip = c.get('ip');
+    await limites.exigir('entrarIp', ip);
+    await limites.exigir('entrar', `${ip}:${String(corpo.email ?? '').toLowerCase()}`);
     const r = await contas.entrar(corpo);
     definirCookie(c, r.token);
     return c.json({ usuario: r.usuario, trocaDeSenhaObrigatoria: r.trocaDeSenhaObrigatoria });
@@ -244,7 +248,9 @@ export function criarApp({
   app.put('/api/perfil/localizacao', async c => c.json(await perfis.definirLocalizacao(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/alerta-vagas', async c => c.json(await perfis.definirAlertaVagas(exigirSessao(c), c.get('corpo'))));
   app.put('/api/perfil/foto', async c => {
-    await perfis.definirFoto(exigirSessao(c), c.get('corpo').foto);
+    const s = exigirSessao(c);
+    await limites.exigir('foto', s.usuario.id);
+    await perfis.definirFoto(s, c.get('corpo').foto);
     return c.json({ ok: true });
   });
   app.delete('/api/perfil/foto', async c => {
@@ -278,7 +284,11 @@ export function criarApp({
     regiao: c.req.query('regiao'),
     regiaoDeQuemVe: sessaoOuNula(c)?.usuario.regiao
   })));
-  app.post('/api/anuncios', async c => c.json(await anuncios.publicar(exigirSessao(c), c.get('corpo'))));
+  app.post('/api/anuncios', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('publicarAnuncio', s.usuario.id);
+    return c.json(await anuncios.publicar(s, c.get('corpo')));
+  });
   app.get('/api/anuncios/:id', async c => {
     const s = sessaoOuNula(c);
     const id = c.req.param('id');
@@ -300,8 +310,11 @@ export function criarApp({
   });
   app.get('/api/anuncios/:id/vagas/:vaga/disponiveis', async c =>
     c.json(await estouDisponivel.paraVaga(exigirSessao(c), c.req.param('id'), c.req.param('vaga'))));
-  app.post('/api/anuncios/:id/vagas/:vaga/convidar', async c =>
-    c.json(await contatos.convidar(exigirSessao(c), c.req.param('id'), c.req.param('vaga'), c.get('corpo'))));
+  app.post('/api/anuncios/:id/vagas/:vaga/convidar', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('candidatura', s.usuario.id);
+    return c.json(await contatos.convidar(s, c.req.param('id'), c.req.param('vaga'), c.get('corpo')));
+  });
   app.post('/api/anuncios/:id/pausa', async c => {
     await anuncios.pausar(exigirSessao(c), c.req.param('id'), c.get('corpo').pausado);
     return c.json({ ok: true });
@@ -311,7 +324,11 @@ export function criarApp({
     return c.json({ ok: true });
   });
   app.get('/api/anuncios/:id/interessados', async c => c.json(await contatos.interessados(exigirSessao(c), c.req.param('id'))));
-  app.post('/api/anuncios/:id/interesse', async c => c.json(await contatos.demonstrarInteresse(exigirSessao(c), c.req.param('id'), c.get('corpo'))));
+  app.post('/api/anuncios/:id/interesse', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('candidatura', s.usuario.id);
+    return c.json(await contatos.demonstrarInteresse(s, c.req.param('id'), c.get('corpo')));
+  });
   app.delete('/api/anuncios/:id/interesse', async c => {
     await contatos.retirarInteresse(exigirSessao(c), c.req.param('id'));
     return c.json({ ok: true });
@@ -324,9 +341,11 @@ export function criarApp({
     await anuncios.removerIntegrante(exigirSessao(c), c.req.param('id'), c.req.param('i'));
     return c.json({ ok: true });
   });
-  app.post('/api/anuncios/:id/integrantes/:i/convite', async c => c.json({
-    token: await anuncios.gerarConvite(exigirSessao(c), c.req.param('id'), c.req.param('i'))
-  }));
+  app.post('/api/anuncios/:id/integrantes/:i/convite', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('gerarConvite', s.usuario.id);
+    return c.json({ token: await anuncios.gerarConvite(s, c.req.param('id'), c.req.param('i')) });
+  });
   app.post('/api/anuncios/:id/integrantes/:i/confirmar', async c => {
     await anuncios.confirmarIntegrante(exigirSessao(c), c.req.param('id'), c.req.param('i'));
     return c.json({ ok: true });
@@ -340,13 +359,22 @@ export function criarApp({
     await anuncios.definirAparecer(exigirSessao(c), c.req.param('i'), c.get('corpo').aparecer);
     return c.json({ ok: true });
   });
-  app.get('/api/convites/:token', async c => c.json(await anuncios.verConvite(exigirSessao(c), c.req.param('token'))));
+  app.get('/api/convites/:token', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('verConvite', c.get('ip'));
+    return c.json(await anuncios.verConvite(s, c.req.param('token')));
+  });
   app.post('/api/convites/:token/aceitar', async c => c.json(await anuncios.aceitarConvite(exigirSessao(c), c.req.param('token'), c.get('corpo').aparecer)));
-  app.post('/api/anuncios/:id/convite-banda', async c => c.json({
-    token: await anuncios.gerarConviteBanda(exigirSessao(c), c.req.param('id'))
-  }));
+  app.post('/api/anuncios/:id/convite-banda', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('gerarConvite', s.usuario.id);
+    return c.json({ token: await anuncios.gerarConviteBanda(s, c.req.param('id')) });
+  });
   // Público: quem recebeu o Link da banda vê a Banda antes de ter conta (ticket 14).
-  app.get('/api/convite-banda/:token', async c => c.json(await anuncios.verConviteBanda(sessaoOuNula(c), c.req.param('token'))));
+  app.get('/api/convite-banda/:token', async c => {
+    await limites.exigir('verConvite', c.get('ip'));
+    return c.json(await anuncios.verConviteBanda(sessaoOuNula(c), c.req.param('token')));
+  });
   app.post('/api/convite-banda/:token/entrar', async c => c.json(await anuncios.entrarComConviteBanda(exigirSessao(c), c.req.param('token'), c.get('corpo'))));
   app.post('/api/anuncios/:id/efetivar/:contatoId', async c => {
     await anuncios.efetivarCandidato(exigirSessao(c), c.req.param('id'), c.req.param('contatoId'));
@@ -355,18 +383,30 @@ export function criarApp({
 
   // ---------------- ensaios e tryouts ----------------
   app.get('/api/ensaios', async c => c.json(await ensaios.listar(exigirSessao(c))));
-  app.post('/api/ensaios', async c => c.json(await ensaios.criar(exigirSessao(c), c.get('corpo')), 201));
+  app.post('/api/ensaios', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('ensaio', s.usuario.id);
+    return c.json(await ensaios.criar(s, c.get('corpo')), 201);
+  });
   app.patch('/api/ensaios/:id', async c => c.json({ ok: true, ...await ensaios.editar(exigirSessao(c), c.req.param('id'), c.get('corpo')) }));
   app.delete('/api/ensaios/:id', async c => {
     await ensaios.cancelar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
   });
-  app.post('/api/ensaios/:id/pendencias', async c => c.json(await ensaios.trazerPendencia(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+  app.post('/api/ensaios/:id/pendencias', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('ensaio', s.usuario.id);
+    return c.json(await ensaios.trazerPendencia(s, c.req.param('id'), c.get('corpo')), 201);
+  });
   app.post('/api/ensaios/:id/presenca', async c => {
     await ensaios.responderPresenca(exigirSessao(c), c.req.param('id'), c.get('corpo'));
     return c.json({ ok: true });
   });
-  app.post('/api/ensaios/:id/notas', async c => c.json(await ensaios.adicionarNota(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+  app.post('/api/ensaios/:id/notas', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('ensaio', s.usuario.id);
+    return c.json(await ensaios.adicionarNota(s, c.req.param('id'), c.get('corpo')), 201);
+  });
   app.patch('/api/ensaios/:id/notas/:notaId', async c => {
     await ensaios.alterarNota(exigirSessao(c), c.req.param('id'), c.req.param('notaId'), c.get('corpo').concluido);
     return c.json({ ok: true });
@@ -379,7 +419,11 @@ export function criarApp({
   // ---------------- conversas, avisos e bloqueios ----------------
   app.get('/api/conversas', async c => c.json(await contatos.conversas(exigirSessao(c))));
   app.get('/api/conversas/:id', async c => c.json(await contatos.conversa(exigirSessao(c), c.req.param('id'))));
-  app.post('/api/conversas/:id/mensagens', async c => c.json(await contatos.enviarMensagem(exigirSessao(c), c.req.param('id'), c.get('corpo').texto)));
+  app.post('/api/conversas/:id/mensagens', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('mensagem', s.usuario.id);
+    return c.json(await contatos.enviarMensagem(s, c.req.param('id'), c.get('corpo').texto));
+  });
   app.post('/api/conversas/:id/decisao', async c => c.json(await contatos.decidir(exigirSessao(c), c.req.param('id'), c.get('corpo').decisao)));
   app.post('/api/conversas/:id/lida', async c => {
     await contatos.marcarConversaLida(exigirSessao(c), c.req.param('id'));
@@ -423,7 +467,9 @@ export function criarApp({
 
   // ---------------- denúncias e moderação ----------------
   app.post('/api/denuncias', async c => {
-    await denuncias.denunciar(exigirSessao(c), c.get('corpo'));
+    const s = exigirSessao(c);
+    await limites.exigir('denuncia', s.usuario.id);
+    await denuncias.denunciar(s, c.get('corpo'));
     return c.json({ ok: true });
   });
   app.get('/api/admin/denuncias', async c => c.json(await denuncias.fila(exigirSessao(c), c.req.query('estado') || 'aberta')));
@@ -456,9 +502,10 @@ export function criarApp({
         headers: { Location: `/api/anuncios/${r.banda.id}/imagem.png?v=${r.banda.versao}`, 'Cache-Control': 'public, max-age=300' }
       });
     }
-    // Daqui em diante, a Banda (se houver) veio com a versão certa na URL.
+    // Daqui em diante, a Banda (se houver) veio com a versão certa na URL: só o render de PNG consome cota.
     let png: Uint8Array<ArrayBuffer> | undefined;
     if (r) {
+      await limites.exigir('previaImagem', c.get('ip'));
       try { png = new Uint8Array(pngDeSvg(svgDaBanda(r.banda))); } catch (e) { console.error('prévia: falhou ao gerar a imagem', e); }
     }
     const daBanda = Boolean(png);
@@ -478,11 +525,14 @@ export function criarApp({
   app.post('/api/rotina', async c => {
     if (!config.rotinaSegredo) throw new ErroHttp(503, 'Rotina desligada: defina ROTINA_SEGREDO.', 'rotina_desligada');
     if (!segredoConfere(c.req.header('authorization'), config.rotinaSegredo)) {
+      await limites.exigir('rotinaInvalida', c.get('ip'));
       throw new ErroHttp(401, 'Segredo da rotina inválido.', 'segredo_invalido');
     }
-    // Primeiro as séries ganham as ocorrências que faltam (sempre 8 semanas à frente), depois saem os lembretes.
+    // Primeiro as séries ganham as ocorrências que faltam (sempre 8 semanas à frente), depois saem os lembretes e a limpeza.
     const ocorrencias = await ensaios.estenderSeries();
-    return c.json({ ...await ensaios.enviarLembretes(), ocorrencias });
+    const lembretes = await ensaios.enviarLembretes();
+    const tentativasLimpas = await limites.limparExpiradas();
+    return c.json({ ...lembretes, ocorrencias, tentativasLimpas });
   });
 
   // 404 explícito para rotas /api/* desconhecidas.
@@ -533,7 +583,10 @@ export function criarApp({
   app.onError((e, c) => {
     const requestId = c.get('requestId');
     if (requestId) c.header('X-Request-Id', requestId);
-    if (e instanceof ErroHttp) return c.json({ erro: e.message, codigo: e.codigo }, e.status);
+    if (e instanceof ErroHttp) {
+      if (e.retryAfterSeg) c.header('Retry-After', String(e.retryAfterSeg));
+      return c.json({ erro: e.message, codigo: e.codigo }, e.status);
+    }
     console.error(e);
     return c.json({ erro: 'Erro inesperado. Tente de novo.' }, 500);
   });

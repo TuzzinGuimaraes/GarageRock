@@ -34,6 +34,7 @@ test('migrações novas preservam os dados da versão 2 e criam as tabelas novas
       INSERT INTO mensagens (id, contato_id, autor_id, texto, criada_em) VALUES (1, 1, 2, 'Oi, toco baixo!', 3100);
       INSERT INTO avisos (id, usuario_id, tipo, contato_id, de_id, resumo, criado_em)
         VALUES (1, 1, 'interesse', 1, 2, 'Caio quer entrar', 3200);
+      INSERT INTO tentativas (chave, inicio, n) VALUES ('cadastro:127.0.0.1', 3500, 3);
       -- as sequences ainda não sabem dos ids explícitos
       SELECT setval(pg_get_serial_sequence('usuarios', 'id'), 2);
       SELECT setval(pg_get_serial_sequence('anuncios', 'id'), 1);
@@ -52,6 +53,8 @@ test('migrações novas preservam os dados da versão 2 e criam as tabelas novas
     assert.equal((await linhas(db, 'SELECT criado_em FROM contatos'))[0].criado_em, 3000);
     assert.equal((await linhas(db, 'SELECT texto FROM mensagens'))[0].texto, 'Oi, toco baixo!');
     assert.equal((await linhas(db, 'SELECT resumo FROM avisos'))[0].resumo, 'Caio quer entrar');
+    const tent = (await linhas(db, "SELECT chave, n, expira_em FROM tentativas WHERE chave = 'cadastro:127.0.0.1'"))[0];
+    assert.deepEqual(tent, { chave: 'cadastro:127.0.0.1', n: 3, expira_em: null });
 
     // Tabelas das migrações novas existem e aceitam dados ligados aos antigos.
     for (const tabela of ['ensaios', 'ensaio_participantes', 'ensaio_notas']) {

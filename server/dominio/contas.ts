@@ -1,8 +1,8 @@
 // Contas e sessões (e-mail + senha com confirmação no cadastro).
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
-import { and, eq, gt, isNotNull, lt, sql } from 'drizzle-orm';
-import { usuarios, sessoes, tentativas } from '../db/schema.js';
+import { and, eq, gt, isNotNull, sql } from 'drizzle-orm';
+import { usuarios, sessoes } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import { recusar, proibido, naoEncontrado, ErroHttp, validar } from '../erros.js';
 import { INTENCOES, NIVEIS, REGIOES } from '../../shared/catalogo.js';
@@ -209,23 +209,6 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
 
     async revogarSessoes(usuarioId: number): Promise<void> {
       await db.orm.delete(sessoes).where(eq(sessoes.usuarioId, usuarioId));
-    },
-
-    async limitar(chave: string, max: number, janela = 15 * 60_000): Promise<void> {
-      const t = agora();
-      const limite = t - janela;
-      const [r] = await db.orm.insert(tentativas)
-        .values({ chave, inicio: t, n: 1 })
-        .onConflictDoUpdate({
-          target: tentativas.chave,
-          set: {
-            n: sql`CASE WHEN ${tentativas.inicio} < ${limite} THEN 1 ELSE ${tentativas.n} + 1 END`,
-            inicio: sql`CASE WHEN ${tentativas.inicio} < ${limite} THEN ${t} ELSE ${tentativas.inicio} END`
-          }
-        })
-        .returning({ n: tentativas.n });
-      if (Math.random() < 0.01) await db.orm.delete(tentativas).where(lt(tentativas.inicio, limite));
-      if (r.n > max) throw new ErroHttp(429, 'Muitas tentativas. Espere alguns minutos e tente de novo.', 'limite');
     }
   };
 }

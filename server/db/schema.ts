@@ -192,7 +192,8 @@ export const pushAssinaturas = pgTable('push_assinaturas', {
 export const tentativas = pgTable('tentativas', {
   chave: text('chave').primaryKey(),
   inicio: bigint('inicio', { mode: 'number' }).notNull(),
-  n: integer('n').notNull()
+  n: integer('n').notNull(),
+  expiraEm: bigint('expira_em', { mode: 'number' })
 });
 
 export const migracoes = pgTable('migracoes', {
