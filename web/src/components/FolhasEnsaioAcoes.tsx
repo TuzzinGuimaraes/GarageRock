@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { CalendarPlus, Copy, Download, MessageCircle, Share2 } from 'lucide-react';
 import { formatarDataHora, formatarDuracao } from '@shared/tempo';
 import type { Ensaio } from '@shared/tipos';
-import { baixarIcsEnsaio, resumoEnsaioParaCompartilhar, urlDoEnsaio, urlGoogleAgenda, urlWhatsApp } from '../lib/agenda.ts';
+import { baixarIcsEnsaio, resumoEnsaioParaCompartilhar, urlGoogleAgenda, urlWhatsApp } from '../lib/agenda.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Folha } from './Folha.tsx';
 
@@ -122,13 +122,11 @@ export function BotoesAcoesEnsaio({ ensaio }: { ensaio: Ensaio }) {
   const compartilhar = async () => {
     const origem = window.location.origin;
     const resumo = resumoEnsaioParaCompartilhar(ensaio, origem);
-    const url = urlDoEnsaio(ensaio.id, origem);
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: `${ensaio.banda.titulo} — ${ensaio.titulo}`,
-          text: resumo,
-          url
+          text: resumo
         });
         return;
       } catch (err) {

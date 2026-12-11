@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FUSO_BRASILIA } from '../../shared/tempo.ts';
-import type { Ensaio } from '../../shared/tipos.ts';
-import { gerarIcsEnsaio, resumoEnsaioParaCompartilhar, urlGoogleAgenda, urlWhatsApp } from '../../web/src/lib/agenda.ts';
+import { FUSO_BRASILIA } from '../../shared/tempo.js';
+import type { Ensaio } from '../../shared/tipos.js';
+import { gerarIcsEnsaio, resumoEnsaioParaCompartilhar, urlGoogleAgenda, urlWhatsApp } from '../../web/src/lib/agenda.js';
 
 // 2026-12-19 19:00 em Brasília (UTC-3) = 2026-12-19T22:00:00Z (Sáb, 19 dez)
 const INICIO_MS = Date.UTC(2026, 11, 19, 22, 0, 0);
@@ -126,7 +126,7 @@ describe('adicionar Ensaio à agenda (Google Agenda e .ics)', () => {
     // Nenhuma quebra de linha solta sem CR antes.
     expect(ics.replace(/\r\n/g, '')).not.toContain('\n');
 
-    const linhas = ics.split('\r\n');
+    const linhas = ics.replace(/\r\n /g, '').split('\r\n');
     expect(linhas).toContain('BEGIN:VCALENDAR');
     expect(linhas).toContain('VERSION:2.0');
     expect(linhas).toContain('BEGIN:VEVENT');
@@ -149,9 +149,35 @@ describe('adicionar Ensaio à agenda (Google Agenda e .ics)', () => {
 
   it('inclui RRULE:FREQ=WEEKLY no .ics somente quando repete é true', () => {
     const ics = gerarIcsEnsaio(criarEnsaio({ repete: true, localTexto: '' }), 'https://garage-rock.vercel.app', AGORA_MS);
-    const linhas = ics.split('\r\n');
+    const linhas = ics.replace(/\r\n /g, '').split('\r\n');
 
     expect(linhas).toContain('RRULE:FREQ=WEEKLY');
     expect(linhas.some(l => l.startsWith('LOCATION:'))).toBe(false);
+  });
+
+  it('aplica line folding RFC 5545 em linhas acima de 75 octetos UTF-8 sem corromper acentos', () => {
+    const tituloLongo = 'Ensaio geral de preparação para o festival de garagem em Brasília — edição especial';
+    const itemLongo = 'Passar arranjo completo da música nova com atenção à virada de bateria e dinâmica de refrão';
+    const ics = gerarIcsEnsaio(
+      criarEnsaio({
+        titulo: tituloLongo,
+        notas: [
+          { id: 1, autorId: 1, autorNome: 'Ana', momento: 'pauta', texto: itemLongo, concluido: false, criadoEm: INICIO_MS }
+        ]
+      }),
+      'https://garage-rock.vercel.app',
+      AGORA_MS
+    );
+
+    const linhasFisicas = ics.split('\r\n');
+    expect(linhasFisicas.some(l => l.startsWith(' '))).toBe(true);
+    for (const linha of linhasFisicas) {
+      expect(Buffer.byteLength(linha, 'utf8'), `linha > 75 octetos: "${linha}"`).toBeLessThanOrEqual(75);
+    }
+
+    // Ao desdobrar (RFC 5545: remover CRLF seguido de espaço), o conteúdo volta intacto.
+    const desdobrado = ics.replace(/\r\n /g, '');
+    expect(desdobrado).toContain(`SUMMARY:Os Ruídos — ${tituloLongo}`);
+    expect(desdobrado).toContain(itemLongo);
   });
 });

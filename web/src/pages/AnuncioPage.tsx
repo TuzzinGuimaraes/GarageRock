@@ -19,8 +19,6 @@ import { FolhaDenuncia } from '../components/FolhaDenuncia.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
 import { ListaReferencias } from '../components/ListaReferencias.tsx';
 
-export { ListaReferencias };
-
 export function AnuncioPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();

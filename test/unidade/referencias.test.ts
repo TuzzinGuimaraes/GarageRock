@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectarPlataforma, rotuloReferencia } from '../../web/src/lib/referencias.ts';
+import { detectarPlataforma, rotuloReferencia } from '../../web/src/lib/referencias.js';
 
 describe('referências musicais: detectarPlataforma', () => {
   it('identifica YouTube em domínios principal, mobile, music e youtu.be', () => {

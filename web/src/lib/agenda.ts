@@ -49,6 +49,34 @@ function escaparIcs(texto: string): string {
     .replace(/\r\n|\r|\n/g, '\\n');
 }
 
+function octetosUtf8(ch: string): number {
+  const cp = ch.codePointAt(0) ?? 0;
+  if (cp <= 0x7f) return 1;
+  if (cp <= 0x7ff) return 2;
+  if (cp <= 0xffff) return 3;
+  return 4;
+}
+
+/** Quebra linhas acima de 75 octetos UTF-8 conforme RFC 5545 §3.1 (`\r\n `), sem partir caracteres multibyte. */
+function dobrarLinhaIcs(linha: string): string {
+  const partes: string[] = [];
+  let atual = '';
+  let bytes = 0;
+  for (const ch of linha) {
+    const tam = octetosUtf8(ch);
+    if (bytes + tam > 75 && atual.length > 0) {
+      partes.push(atual);
+      atual = ` ${ch}`;
+      bytes = 1 + tam;
+    } else {
+      atual += ch;
+      bytes += tam;
+    }
+  }
+  partes.push(atual);
+  return partes.join('\r\n');
+}
+
 function tituloAgenda(ensaio: Ensaio): string {
   return `${ensaio.banda.titulo} — ${ensaio.titulo}`;
 }
@@ -106,7 +134,7 @@ export function gerarIcsEnsaio(ensaio: Ensaio, origem: string, agoraMs = Date.no
   linhas.push(`URL:${url}`);
   if (ensaio.repete) linhas.push('RRULE:FREQ=WEEKLY');
   linhas.push('END:VEVENT', 'END:VCALENDAR');
-  return `${linhas.join('\r\n')}\r\n`;
+  return `${linhas.map(dobrarLinhaIcs).join('\r\n')}\r\n`;
 }
 
 /** Dispara o download do arquivo .ics do Ensaio no navegador. */
