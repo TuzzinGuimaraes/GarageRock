@@ -163,13 +163,13 @@ export function EnsaiosPage() {
         }`}
       >
         <div className="flex items-start justify-between gap-2">
-          <span className={`rounded-full px-2.5 py-0.5 text-[0.72rem] font-bold ${
+          <span className={`rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
             e.podeGerir ? 'bg-marca-tint text-marca-texto' : 'bg-alta text-suave'
           }`}>
             {e.podeGerir ? 'Minha banda' : 'Convite'} · {e.banda.titulo}
           </span>
           {passado
-            ? <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-ok">Realizado</span>
+            ? <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-ok">Realizado</span>
             : <SeloPresenca status={e.meuStatus} />
           }
         </div>
@@ -199,7 +199,7 @@ export function EnsaiosPage() {
           <>
             {pauta.length > 0 && (
               <div className="grid gap-1 rounded-xl border border-borda bg-fundo px-3 py-2 text-[0.8rem] text-texto">
-                <span className="text-[0.68rem] font-bold uppercase tracking-wider text-suave">Pauta ({pauta.length})</span>
+                <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Pauta ({pauta.length})</span>
                 {pauta.map(n => (
                   <span key={n.id} className={n.concluido ? 'text-suave line-through' : ''}>
                     • {n.texto}
@@ -218,11 +218,11 @@ export function EnsaiosPage() {
                       <p className="flex items-center gap-1.5 truncate text-[0.84rem] font-bold text-forte">
                         <span className="truncate">{p.nome}</span>
                         {p.tipo === 'candidato' && (
-                          <span className="rounded-full bg-marca-tint px-1.5 py-0.5 text-[0.64rem] font-bold text-marca-texto">Tryout</span>
+                          <span className="rounded-full bg-marca-tint px-1.5 py-0.5 text-[0.75rem] font-bold text-marca-texto">Tryout</span>
                         )}
                       </p>
                       {p.instrumentos.length > 0 && (
-                        <p className="truncate text-[0.74rem] text-suave">{p.instrumentos.join(' · ')}</p>
+                        <p className="truncate text-[0.75rem] text-suave">{p.instrumentos.join(' · ')}</p>
                       )}
                     </div>
                   </div>
@@ -274,14 +274,14 @@ export function EnsaiosPage() {
           </>
         ) : (
           <div className="grid gap-2 border-t border-borda pt-2.5">
-            <span className="text-[0.7rem] font-bold uppercase tracking-wider text-suave">
+            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">
               Anotações pós-ensaio ({notasPos.length})
             </span>
             {notasPos.length > 0 ? (
               <div className="grid gap-1.5">
                 {notasPos.map(n => (
                   <div key={n.id} className="rounded-xl border border-borda bg-fundo px-3 py-2 text-[0.82rem]">
-                    <p className="text-[0.72rem] font-bold text-marca-texto">{n.autorNome}</p>
+                    <p className="text-[0.75rem] font-bold text-marca-texto">{n.autorNome}</p>
                     <p className="text-texto">{n.texto}</p>
                   </div>
                 ))}

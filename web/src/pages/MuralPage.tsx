@@ -253,7 +253,7 @@ export function MuralPage() {
         <Folha titulo="Filtrar mural" compacta aoFechar={() => setFiltrosAberto(false)}>
           <div className="grid gap-4">
             <div className="grid gap-2">
-              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Instrumento</span>
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Instrumento</span>
               <div className="flex flex-wrap gap-1.5">
                 {['', ...INSTRUMENTOS].map(inst => {
                   const ativo = instrumento === inst;
@@ -277,7 +277,7 @@ export function MuralPage() {
             </div>
 
             <div className="grid gap-2">
-              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Estilo</span>
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Estilo</span>
               <div className="flex flex-wrap gap-1.5">
                 {['', ...ESTILOS].map(est => {
                   const ativo = estilo === est;
@@ -350,7 +350,7 @@ function CartaoAnuncio({
       <span className="grid min-w-0 flex-1 gap-1.5">
         {compativel && (
           <span className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2 py-0.5 text-[0.72rem] font-bold text-marca-texto">
+            <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2 py-0.5 text-[0.75rem] font-bold text-marca-texto">
               <Sparkles className="h-3 w-3" aria-hidden="true" />
               Para seu perfil
             </span>
@@ -362,7 +362,7 @@ function CartaoAnuncio({
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-display text-[1.12rem] font-semibold leading-snug text-forte">{a.titulo}</span>
             {meu && (
-              <span className="flex-none rounded bg-alta px-1.5 py-0.5 text-[0.68rem] font-bold text-suave">Seu</span>
+              <span className="flex-none rounded bg-alta px-1.5 py-0.5 text-[0.75rem] font-bold text-suave">Seu</span>
             )}
           </span>
           {!compativel && (

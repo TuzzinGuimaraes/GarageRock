@@ -201,11 +201,11 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
           {conv.proximoEnsaio ? (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-marca-texto">
+                <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-marca-texto">
                   <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                   Tryout agendado
                 </span>
-                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${
+                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${
                   conv.proximoEnsaio.status === 'confirmado' ? 'bg-ok-tint text-ok'
                     : conv.proximoEnsaio.status === 'recusado' ? 'bg-erro-tint text-erro'
                     : 'bg-aviso-tint text-aviso'
@@ -441,7 +441,7 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
             >
               <span className="sr-only">{minha ? 'Você: ' : `${conv.outro.nome}: `}</span>
               <span className="whitespace-pre-wrap break-words">{e.texto}</span>
-              <span className="mt-1 block text-[0.72rem] opacity-75">
+              <span className="mt-1 block text-[0.75rem] opacity-75">
                 {tempoRelativo(e.em, Date.now())}
                 {!minha && e.id > 0 && (
                   <>
@@ -459,7 +459,7 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
                           mensagensDeContexto: aoRedor.map(m => ({ id: m.id, texto: m.texto, autor: m.de === eu ? 'Você' : conv.outro.nome }))
                         });
                       }}
-                      className="min-h-6 border-0 bg-transparent p-0 text-[0.74rem] text-inherit underline"
+                      className="min-h-6 border-0 bg-transparent p-0 text-[0.75rem] text-inherit underline"
                     >
                       Denunciar
                     </button>

@@ -62,7 +62,7 @@ export function CalendarioMensal({ ensaios, diaSelecionado, aoEscolherDia, agora
 
       <div className={`grid grid-cols-7 text-center ${grande ? 'gap-1.5' : 'gap-1'}`}>
         {DIAS_SEMANA.map((d, i) => (
-          <span key={i} className="pb-1 text-[0.72rem] font-bold text-suave">{d}</span>
+          <span key={i} className="pb-1 text-[0.75rem] font-bold text-suave">{d}</span>
         ))}
         {Array.from({ length: offsetInicio }).map((_, i) => (
           <span key={`v-${i}`} />

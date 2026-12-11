@@ -89,7 +89,7 @@ export function Layout() {
               >
                 <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
                 {avisosBadge > 0 && (
-                  <span className="absolute -right-1 -top-1 min-w-[17px] rounded-full bg-marca px-1 text-center text-[0.64rem] font-bold leading-[17px] text-sobre-marca">
+                  <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-marca px-1 text-center text-[0.75rem] font-bold leading-[18px] text-sobre-marca">
                     {avisosBadge > 99 ? '99+' : avisosBadge}
                   </span>
                 )}
@@ -188,7 +188,7 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
             <span aria-hidden="true">{i.icone}</span>
             <span>{i.rotulo}</span>
             {(i.badge || 0) > 0 && (
-              <span className="ml-auto min-w-[20px] rounded-full bg-marca px-1.5 text-center text-[0.68rem] font-bold leading-5 text-sobre-marca">
+              <span className="ml-auto min-w-[20px] rounded-full bg-marca px-1.5 text-center text-[0.75rem] font-bold leading-5 text-sobre-marca">
                 {(i.badge || 0) > 99 ? '99+' : i.badge}
                 <span className="sr-only"> pendentes</span>
               </span>
@@ -226,14 +226,14 @@ function Aba({ to, ativa, icone, rotulo, badge = 0 }: { to: string; ativa: boole
     <Link
       to={to}
       aria-current={ativa ? 'page' : undefined}
-      className={`relative flex min-h-[var(--abas)] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.68rem] no-underline transition-colors ${
+      className={`relative flex min-h-[var(--abas)] flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[0.75rem] no-underline transition-colors ${
         ativa ? 'font-bold text-marca-texto' : 'font-medium text-suave hover:text-forte'
       }`}
     >
       <span aria-hidden="true">{icone}</span>
       <span className="whitespace-nowrap">{rotulo}</span>
       {badge > 0 && (
-        <span className="absolute left-[calc(50%+6px)] top-1.5 min-w-[17px] rounded-full bg-marca px-1 text-center text-[0.64rem] font-bold leading-[17px] text-sobre-marca">
+        <span className="absolute left-[calc(50%+6px)] top-1.5 min-w-[18px] rounded-full bg-marca px-1 text-center text-[0.75rem] font-bold leading-[18px] text-sobre-marca">
           {badge > 99 ? '99+' : badge}
           <span className="sr-only"> pendentes</span>
         </span>

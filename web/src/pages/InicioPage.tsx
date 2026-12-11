@@ -200,7 +200,7 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
       {ultimoPassado && (
         <article className="grid gap-2 rounded-2xl border border-ok bg-ok-tint/50 p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-ok">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-ok">
               Como foi em {formatarDiaDaSemana(ultimoPassado.dataInicio)}?
             </span>
             <button
@@ -247,7 +247,7 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
         <article className="card-compativel grid gap-3 rounded-2xl p-3.5">
           {!ensaioJaNoPasso && (<>
           <div className="flex items-center justify-between gap-2">
-            <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-marca-texto">
+            <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-marca-texto">
               Próximo ensaio · {proximoEnsaio.banda.titulo}
             </span>
             <SeloPresenca status={proximoEnsaio.meuStatus} />
@@ -274,7 +274,7 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
           </>)}
 
           <div className="grid gap-2 rounded-xl border border-borda bg-fundo p-2.5">
-            <div className="flex items-center justify-between text-[0.7rem] font-bold uppercase tracking-wider text-suave">
+            <div className="flex items-center justify-between text-[0.75rem] font-bold uppercase tracking-wider text-suave">
               <span>{ensaioJaNoPasso ? `Checklist / Pauta · ${proximoEnsaio.titulo}` : 'Checklist / Pauta do ensaio'}</span>
               <span>{pautaProximo.filter(n => n.concluido).length}/{pautaProximo.length}</span>
             </div>

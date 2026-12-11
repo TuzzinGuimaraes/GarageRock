@@ -182,7 +182,7 @@ export function AnuncioPage() {
                 <div className="text-[0.95rem] font-bold text-forte">Formação em aberto</div>
                 <div className="text-[0.82rem] text-suave">Qualquer instrumento pode se candidatar</div>
               </div>
-              <span className="rounded-md bg-marca px-2 py-0.5 text-[0.74rem] font-bold text-sobre-marca">Aberta</span>
+              <span className="rounded-md bg-marca px-2 py-0.5 text-[0.75rem] font-bold text-sobre-marca">Aberta</span>
             </div>
           ) : a.vagasAbertas.length > 0 ? (
             <ul aria-label="Vagas abertas" className="grid grid-cols-2 gap-2">
@@ -212,7 +212,7 @@ export function AnuncioPage() {
                         </span>
                         <span
                           aria-hidden="true"
-                          className={`grid h-5 w-5 flex-none place-items-center rounded-full text-[0.72rem] font-bold ${
+                          className={`grid h-5 w-5 flex-none place-items-center rounded-full text-[0.75rem] font-bold ${
                             enviada
                               ? 'bg-ok text-sobre-marca'
                               : marcada
@@ -246,21 +246,21 @@ export function AnuncioPage() {
           <h2 className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Combinados</h2>
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl border border-borda bg-superficie p-2.5">
-              <div className="flex items-center gap-1 text-[0.74rem] text-suave">
+              <div className="flex items-center gap-1 text-[0.75rem] text-suave">
                 <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Ensaios</span>
               </div>
               <div className="mt-1 text-[0.84rem] font-bold leading-snug text-forte">{a.frequencia}</div>
             </div>
             <div className="rounded-xl border border-borda bg-superficie p-2.5">
-              <div className="flex items-center gap-1 text-[0.74rem] text-suave">
+              <div className="flex items-center gap-1 text-[0.75rem] text-suave">
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Horário</span>
               </div>
               <div className="mt-1 text-[0.84rem] font-bold leading-snug text-forte">{a.horarios}</div>
             </div>
             <div className="rounded-xl border border-borda bg-superficie p-2.5">
-              <div className="flex items-center gap-1 text-[0.74rem] text-suave">
+              <div className="flex items-center gap-1 text-[0.75rem] text-suave">
                 <Target className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Foco</span>
               </div>
@@ -290,7 +290,7 @@ export function AnuncioPage() {
                       to={`/perfil/${i.perfilId}`}
                       className="btn-tactil flex items-center gap-2 rounded-xl border border-borda bg-superficie px-3 py-2 text-inherit no-underline"
                     >
-                      <span className="grid h-7 w-7 place-items-center rounded-full bg-alta text-[0.74rem] font-bold text-forte">
+                      <span className="grid h-7 w-7 place-items-center rounded-full bg-alta text-[0.75rem] font-bold text-forte">
                         {i.nome.slice(0, 2).toUpperCase()}
                       </span>
                       <span className="grid leading-tight">
@@ -300,7 +300,7 @@ export function AnuncioPage() {
                     </Link>
                   ) : (
                     <div className="flex items-center gap-2 rounded-xl border border-borda bg-superficie px-3 py-2">
-                      <span className="grid h-7 w-7 place-items-center rounded-full bg-alta text-[0.74rem] font-bold text-forte">
+                      <span className="grid h-7 w-7 place-items-center rounded-full bg-alta text-[0.75rem] font-bold text-forte">
                         {i.nome.slice(0, 2).toUpperCase()}
                       </span>
                       <span className="grid leading-tight">

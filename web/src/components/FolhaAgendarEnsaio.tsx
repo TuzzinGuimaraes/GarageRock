@@ -162,7 +162,7 @@ export function FolhaAgendarEnsaio({
         >
           {bandas.length > 1 && (
             <label className="grid gap-1">
-              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Banda</span>
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Banda</span>
               <select
                 value={bandaId}
                 onChange={e => { setBandaId(Number(e.target.value)); setTryouts({}); }}
@@ -174,7 +174,7 @@ export function FolhaAgendarEnsaio({
           )}
 
           <label className="grid gap-1">
-            <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Título do ensaio</span>
+            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Título do ensaio</span>
             <input
               type="text"
               required
@@ -189,7 +189,7 @@ export function FolhaAgendarEnsaio({
 
           <div className="grid grid-cols-[1.3fr_1fr] gap-2.5">
             <label className="grid gap-1">
-              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Data</span>
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Data</span>
               <input
                 type="date"
                 required
@@ -200,7 +200,7 @@ export function FolhaAgendarEnsaio({
               />
             </label>
             <label className="grid gap-1">
-              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Horário</span>
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Horário</span>
               <input
                 type="time"
                 required
@@ -212,7 +212,7 @@ export function FolhaAgendarEnsaio({
           </div>
 
           <div className="grid gap-1.5">
-            <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Duração</span>
+            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Duração</span>
             <div className="flex flex-wrap gap-1.5">
               {DURACOES.map(d => (
                 <button
@@ -249,7 +249,7 @@ export function FolhaAgendarEnsaio({
           )}
 
           <label className="grid gap-1">
-            <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Local (opcional)</span>
+            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Local (opcional)</span>
             <input
               type="text"
               maxLength={160}
@@ -262,7 +262,7 @@ export function FolhaAgendarEnsaio({
 
           {aprovados.length > 0 && (
             <div className="grid gap-2">
-              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">
                 Convidar candidatos para tryout (opcional)
               </span>
               {aprovados.map(c => {
@@ -322,7 +322,7 @@ export function FolhaAgendarEnsaio({
           )}
 
           <label className="grid gap-1">
-            <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Primeira anotação / pauta (opcional)</span>
+            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Primeira anotação / pauta (opcional)</span>
             <input
               type="text"
               maxLength={200}

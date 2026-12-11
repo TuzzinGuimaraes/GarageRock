@@ -13,7 +13,7 @@ const DURACOES = [60, 90, 120, 180];
 
 /** "Este e os próximos" vale só para a ocorrência de uma série que ainda não começou (o servidor confere também). */
 const valeParaOsProximos = (e: Ensaio) => e.repete && e.dataInicio > Date.now();
-const ROTULO = 'text-[0.74rem] font-bold uppercase tracking-wider text-suave';
+const ROTULO = 'text-[0.75rem] font-bold uppercase tracking-wider text-suave';
 const CAMPO = 'min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte';
 
 function EscolhaAlcance({ valor, aoMudar, nome }: { valor: AlcanceEnsaio; aoMudar: (a: AlcanceEnsaio) => void; nome: string }) {

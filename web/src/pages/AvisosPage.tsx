@@ -105,7 +105,7 @@ export function AvisosPage() {
         <ul className="grid gap-2.5">
           {lista.map(n => {
             const seloNovo = !n.lido && (
-              <span className="ml-2 rounded-full bg-marca px-2 py-0.5 text-[0.68rem] font-bold tracking-normal text-sobre-marca">novo</span>
+              <span className="ml-2 rounded-full bg-marca px-2 py-0.5 text-[0.75rem] font-bold tracking-normal text-sobre-marca">novo</span>
             );
             if (n.tipo === 'interesse') {
               return (
@@ -113,7 +113,7 @@ export function AvisosPage() {
                   key={n.id}
                   className={`aviso interesse grid gap-2.5 rounded-xl border bg-superficie p-3.5 ${n.lido ? 'border-borda' : 'border-marca'}`}
                 >
-                  <p className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
+                  <p className="inline-flex items-center gap-1 text-[0.75rem] font-bold uppercase tracking-wider text-marca-texto">
                     <Star className="h-3.5 w-3.5" aria-hidden="true" />
                     Nova candidatura{seloNovo}
                   </p>
@@ -160,7 +160,7 @@ export function AvisosPage() {
                     to={`/conversa/${n.contatoId}`}
                     className={`aviso decisao btn-tactil grid gap-2 rounded-xl border bg-superficie p-3.5 text-inherit no-underline ${n.lido ? 'border-borda' : 'border-marca'}`}
                   >
-                    <span className={`inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider ${n.resumo === 'recusado' ? 'text-suave' : 'text-ok'}`}>
+                    <span className={`inline-flex items-center gap-1 text-[0.75rem] font-bold uppercase tracking-wider ${n.resumo === 'recusado' ? 'text-suave' : 'text-ok'}`}>
                       {IconeRotulo && <IconeRotulo className="h-3.5 w-3.5" aria-hidden="true" />}
                       {rotulo}{seloNovo}
                     </span>
@@ -185,7 +185,7 @@ export function AvisosPage() {
                   key={n.id}
                   className={`aviso vaga grid gap-2.5 rounded-xl border bg-superficie p-3.5 ${n.lido ? 'border-borda' : 'border-marca'}`}
                 >
-                  <span className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
+                  <span className="inline-flex items-center gap-1 text-[0.75rem] font-bold uppercase tracking-wider text-marca-texto">
                     <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
                     Vaga nova{seloNovo}
                   </span>
@@ -231,7 +231,7 @@ export function AvisosPage() {
                   className={`aviso ensaio grid gap-2.5 rounded-xl border bg-superficie p-3.5 ${n.lido && !pendente ? 'border-borda' : 'border-marca'}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">
+                    <span className="inline-flex items-center gap-1 text-[0.75rem] font-bold uppercase tracking-wider text-marca-texto">
                       {lembrete
                         ? <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                         : serie ? <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
@@ -309,7 +309,7 @@ export function AvisosPage() {
                   onClick={() => marcarUm(n.id)}
                   className={`aviso convite btn-tactil grid gap-2 rounded-xl border bg-superficie p-3.5 text-inherit no-underline ${n.lido ? 'border-borda' : 'border-marca'}`}
                 >
-                  <span className="inline-flex items-center gap-1 text-[0.74rem] font-bold uppercase tracking-wider text-azul">
+                  <span className="inline-flex items-center gap-1 text-[0.75rem] font-bold uppercase tracking-wider text-azul">
                     <Music className="h-3.5 w-3.5" aria-hidden="true" />
                     Banda &amp; formação{seloNovo}
                   </span>

@@ -11,7 +11,7 @@ const SELO = {
 export function SeloPresenca({ status, compacto = false }: { status: StatusPresenca; compacto?: boolean }) {
   const { Icone, texto, cor } = SELO[status];
   return (
-    <span className={`inline-flex flex-none items-center gap-1 rounded-full font-bold ${cor} ${compacto ? 'px-2 py-0.5 text-[0.68rem]' : 'px-2.5 py-0.5 text-[0.72rem]'}`}>
+    <span className={`inline-flex flex-none items-center gap-1 rounded-full text-[0.75rem] font-bold ${cor} ${compacto ? 'px-2 py-0.5' : 'px-2.5 py-0.5'}`}>
       <Icone className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
       {texto}
     </span>
