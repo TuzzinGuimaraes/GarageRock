@@ -51,6 +51,7 @@ type EnvHono = {
     token: string | null;
     corpo: Record<string, unknown>;
     ip: string;
+    requestId: string;
   };
 };
 
@@ -147,6 +148,9 @@ export function criarApp({
   // Proteção CSRF, parsing JSON com limite de 1 MB e carga da sessão em /api/*. A rotina não usa cookie nem corpo
   // (é protegida pelo segredo no cabeçalho) e fica de fora, para o cron-job.org não precisar mandar JSON.
   app.use('/api/*', async (c, next) => {
+    const requestId = crypto.randomUUID();
+    c.set('requestId', requestId);
+    c.header('X-Request-Id', requestId);
     const metodo = c.req.method;
     let corpo: Record<string, unknown> = {};
     if (metodo !== 'GET' && metodo !== 'HEAD' && c.req.path !== '/api/rotina') {
@@ -193,7 +197,10 @@ export function criarApp({
   app.get('/api/assetlinks', responderAssetlinks);
 
   // ---------------- rotas públicas e conta ----------------
-  app.get('/api/ping', c => c.json({ ok: true }));
+  app.get('/api/ping', async c => {
+    const banco = await db.saudavel();
+    return c.json({ ok: banco, banco }, banco ? 200 : 503);
+  });
   app.get('/api/catalogo', c => c.json({ instrumentos: INSTRUMENTOS, estilos: ESTILOS, motivos: MOTIVOS_DENUNCIA }));
   app.get('/api/sessao', c => {
     const s = c.get('sessao');
@@ -524,6 +531,8 @@ export function criarApp({
   });
 
   app.onError((e, c) => {
+    const requestId = c.get('requestId');
+    if (requestId) c.header('X-Request-Id', requestId);
     if (e instanceof ErroHttp) return c.json({ erro: e.message, codigo: e.codigo }, e.status);
     console.error(e);
     return c.json({ erro: 'Erro inesperado. Tente de novo.' }, 500);

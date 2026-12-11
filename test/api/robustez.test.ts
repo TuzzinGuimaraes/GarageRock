@@ -26,7 +26,7 @@ test('endereços malformados recebem 4xx e o servidor continua de pé', async ()
 test('/api/ping e assetlinks respondem sem sessão', async () => {
   const r = await app.cliente().get('/api/ping');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.dados, { ok: true });
+  assert.deepEqual(r.dados, { ok: true, banco: true });
   const links = (await app.cliente().get('/.well-known/assetlinks.json')).dados;
   assert.equal(links[0].target.package_name, 'br.app.garagerock.twa');
 });

@@ -19,6 +19,7 @@ export interface Banco {
   transacao<T>(fn: (tx: Orm) => Promise<T>): Promise<T>;
   depois(fn: () => void): void;
   executarSqlBruto(comando: string): Promise<void>;
+  saudavel(timeoutMs?: number): Promise<boolean>;
   fechar(): Promise<void>;
 }
 
@@ -46,6 +47,22 @@ function criarBanco(baseOrm: Orm, fechar: () => Promise<void>): Banco {
     },
     async executarSqlBruto(comando: string) {
       await (atual.getStore()?.orm ?? baseOrm).execute(sql.raw(comando));
+    },
+    async saudavel(timeoutMs = 3000): Promise<boolean> {
+      let temporizador: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          (atual.getStore()?.orm ?? baseOrm).execute(sql`SELECT 1`),
+          new Promise<never>((_, rejeitar) => {
+            temporizador = setTimeout(() => rejeitar(new Error('timeout')), timeoutMs);
+          })
+        ]);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        if (temporizador) clearTimeout(temporizador);
+      }
     },
     fechar
   };
