@@ -122,6 +122,27 @@ export function registrarJornadas(desktop: boolean) {
     await cadastrar(rui, { email: 'rui@exemplo.com', nome: 'Rui', instrumentos: ['Voz', 'Bateria'] });
     await rui.goto(base + '/mural');
     await rui.getByText('Para seu perfil', { exact: true }).waitFor();
+    // Ticket 01 (A2): + Nova banda no topo (não fixo) e atalho claro de candidatura no cartão compatível
+    const novaBanda = rui.getByRole('link', { name: 'Nova banda' });
+    await novaBanda.waitFor();
+    const caixaNovaBanda = (await novaBanda.boundingBox())!;
+    assert.ok(caixaNovaBanda.height >= 43.5, `Nova banda com ${caixaNovaBanda.height}px de altura`);
+    const ehFixo = await novaBanda.evaluate(el => {
+      for (let cur: HTMLElement | null = el as HTMLElement; cur; cur = cur.parentElement) {
+        if (getComputedStyle(cur).position === 'fixed') return true;
+      }
+      return false;
+    });
+    assert.equal(ehFixo, false, 'Nova banda não deve ficar em container fixo (FAB)');
+    const cartaoRui = (await rui.getByRole('link', { name: /Trio de garagem/ }).textContent())!;
+    assert.match(cartaoRui, /Candidatar-se/);
+    assert.doesNotMatch(cartaoRui, /Ver vagas e candidatar-se/);
+
+    // Cartão da própria banda mostra "Seu" e não exibe atalho de candidatura
+    await lia.goto(base + '/mural');
+    const cartaoProprio = (await lia.getByRole('link', { name: /Trio de garagem/ }).textContent())!;
+    assert.match(cartaoProprio, /Seu/);
+    assert.doesNotMatch(cartaoProprio, /Candidatar-se|Ver vagas e candidatar-se/);
 
     await rui.getByRole('button', { name: /Filtros/ }).click();
     const folhaFiltros = rui.locator('dialog[open]');
@@ -382,7 +403,9 @@ export function registrarJornadas(desktop: boolean) {
     // visitante: sem Região, a Banda mais nova vem primeiro; escolhendo a Região, a da mesma Região sobe e nada some
     const primeiroCartao = async () => (await duda.locator('a[href^="/anuncio/"]').first().textContent())!;
     await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).waitFor();
+    assert.equal(await duda.getByRole('link', { name: 'Nova banda' }).count(), 0, 'visitante não vê Nova banda');
     assert.match(await primeiroCartao(), /Jazz de Ceilândia/);
+    assert.match(await primeiroCartao(), /Ver vagas e candidatar-se/);
     assert.match(await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).textContent() ?? '', /Ceilândia/);
     await duda.getByRole('button', { name: 'Sua Região' }).click();
     await duda.getByLabel('Região', { exact: true }).selectOption('Taguatinga');
@@ -421,7 +444,11 @@ export function registrarJornadas(desktop: boolean) {
     const cartaoTrio = (await duda.getByRole('link', { name: /Trio de garagem/ }).textContent())!;
     assert.match(cartaoTrio, /Taguatinga/);
     assert.match(cartaoTrio, /Voz\s*· Iniciante/);
-    assert.match(await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).textContent() ?? '', /Bateria\s*· Qualquer nível/);
+    assert.match(cartaoTrio, /Candidatar-se/);
+    assert.doesNotMatch(cartaoTrio, /Ver vagas e candidatar-se/);
+    const cartaoJazz = (await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).textContent())!;
+    assert.match(cartaoJazz, /Bateria\s*· Qualquer nível/);
+    assert.match(cartaoJazz, /Ver vagas e candidatar-se/);
 
     await duda.getByRole('link', { name: /Trio de garagem/ }).click();
     await duda.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
