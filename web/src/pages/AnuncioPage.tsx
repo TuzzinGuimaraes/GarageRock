@@ -2,9 +2,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calendar, Check, ChevronLeft, Clock, ExternalLink, Flag, MapPin, Plus, Target } from 'lucide-react';
+import { Calendar, Check, ChevronLeft, Clock, Flag, MapPin, Plus, Target } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
-import type { AnuncioDetalhe, Referencia } from '@shared/tipos';
+import type { AnuncioDetalhe } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -17,34 +17,9 @@ import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia } from '../components/FolhaDenuncia.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
+import { ListaReferencias } from '../components/ListaReferencias.tsx';
 
-const TIPO_REF = { referencia: 'Referência', gravacao: 'Gravação própria' } as const;
-
-export function ListaReferencias({ lista }: { lista: Referencia[] }) {
-  if (!lista?.length) return null;
-  return (
-    <ul className="mt-2 grid gap-1.5">
-      {lista.map((r, i) => (
-        <li key={i}>
-          <a
-            href={r.url}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="btn-tactil flex items-center justify-between gap-2 rounded-xl border border-borda bg-superficie px-3 py-2.5 text-inherit no-underline"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <ExternalLink className="h-3.5 w-3.5 flex-none text-marca-texto" aria-hidden="true" />
-              <span className="truncate text-[0.86rem] font-semibold text-forte">
-                {r.titulo || new URL(r.url).hostname}
-              </span>
-            </span>
-            <span className="flex-none text-[0.75rem] text-suave">{TIPO_REF[r.tipo]}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  );
-}
+export { ListaReferencias };
 
 export function AnuncioPage() {
   const { id = '' } = useParams();
