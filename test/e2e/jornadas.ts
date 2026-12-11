@@ -1,6 +1,7 @@
 // Jornadas E2E na PWA React compilada (dist/), com duas contas. `registrarJornadas` roda as mesmas histórias em 390 px (celular) e em 1366 px (desktop).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { and, eq, sql } from 'drizzle-orm';
@@ -1072,6 +1073,109 @@ export function registrarJornadas(desktop: boolean) {
     } finally {
       await aparelho1.context().close();
       await aparelho2.context().close();
+    }
+  });
+
+  // ---- Extras do piloto: prévia padrão, referências vivas, compartilhar Ensaio e agenda (.ics / Google Agenda) ----
+
+  test('Extras do piloto: convite de gravação, referências com plataforma, compartilhar Ensaio e exportar agenda', async () => {
+    // 1. Perfil sem gravação exibe convite discreto; adicionar gravação e referência destaca plataforma e some com o convite.
+    await lia.goto(base + '/perfil');
+    const convite = lia.getByRole('link', { name: /Adicione 1 link seu tocando/ });
+    await convite.waitFor();
+    assert.equal(await convite.getAttribute('href'), '/perfil/editar');
+    await convite.click();
+    await lia.waitForURL(/\/perfil\/editar$/);
+
+    await lia.getByRole('button', { name: '+ Adicionar link' }).click();
+    await lia.getByLabel('Link', { exact: true }).nth(0).fill('https://youtu.be/dQw4w9WgXcQ');
+    await lia.getByLabel('Descrição do link').nth(0).fill('Solo de guitarra ao vivo');
+
+    await lia.getByRole('button', { name: '+ Adicionar link' }).click();
+    await lia.getByLabel('Tipo do link').nth(1).selectOption('referencia');
+    await lia.getByLabel('Link', { exact: true }).nth(1).fill('https://open.spotify.com/track/123456');
+    await lia.getByLabel('Descrição do link').nth(1).fill('Referência de timbre');
+
+    await lia.getByRole('button', { name: 'Salvar perfil' }).click();
+    await lia.waitForURL(/\/perfil$/);
+    await lia.getByText('Perfil salvo.').waitFor();
+
+    assert.equal(await lia.getByRole('link', { name: /Adicione 1 link seu tocando/ }).count(), 0);
+    const listaRefs = lia.getByRole('list', { name: 'Links de referências e gravações' });
+    await listaRefs.waitFor();
+    const linkYt = listaRefs.getByRole('link', { name: /Solo de guitarra ao vivo/ });
+    const linkSp = listaRefs.getByRole('link', { name: /Referência de timbre/ });
+    assert.match((await linkYt.textContent())!, /YouTube.*Gravação própria/);
+    assert.match((await linkSp.textContent())!, /Spotify.*Referência/);
+    assert.equal(await linkYt.getAttribute('rel'), 'noopener noreferrer nofollow');
+    assert.ok((await linkYt.boundingBox())!.height >= 43.5);
+
+    // 2. Compartilhar Ensaio no WhatsApp e adicionar Ensaio que se repete à agenda (Google Agenda + .ics).
+    const beto = await pessoa();
+    try {
+      await beto.goto(base + '/entrar');
+      await beto.locator('input[name=email]').fill('beto@exemplo.com');
+      await beto.locator('input[name=senha]').fill('senha-segura');
+      await beto.getByRole('button', { name: 'Entrar' }).click();
+      await beto.getByRole('link', { name: /Meu perfil/ }).waitFor();
+
+      await beto.goto(base + '/ensaios');
+      if (!desktop) {
+        const linkEnsaio = beto.getByRole('link', { name: 'Ensaio de sexta' }).first();
+        await linkEnsaio.click();
+        await beto.waitForURL(/\/ensaios\?ensaio=\d+/);
+        await beto.getByRole('button', { name: 'Ensaios', exact: true }).waitFor();
+      }
+
+      const btnCompartilhar = beto.getByRole('button', { name: 'Compartilhar' }).first();
+      const btnAgenda = beto.getByRole('button', { name: 'Agenda' }).first();
+      await btnCompartilhar.waitFor();
+      await btnAgenda.waitFor();
+      assert.ok((await btnCompartilhar.boundingBox())!.height >= 43.5);
+      assert.ok((await btnAgenda.boundingBox())!.height >= 43.5);
+
+      // Compartilhar (em Chromium headless sem navigator.share abre a folha com WhatsApp e copiar).
+      await btnCompartilhar.click();
+      const folhaShare = beto.locator('dialog[open]');
+      await folhaShare.getByRole('heading', { name: 'Compartilhar ensaio' }).waitFor();
+      const linkWa = folhaShare.getByRole('link', { name: 'Abrir no WhatsApp' });
+      const hrefWa = (await linkWa.getAttribute('href'))!;
+      assert.match(hrefWa, /^https:\/\/wa\.me\/\?text=/);
+      const textoWa = decodeURIComponent(hrefWa.replace(/^https:\/\/wa\.me\/\?text=/, ''));
+      assert.match(textoWa, /Garagem do Beto/);
+      assert.match(textoWa, /Ensaio de sexta/);
+      assert.match(textoWa, /\/ensaios\?ensaio=\d+/);
+      await folhaShare.getByRole('button', { name: 'Fechar' }).click();
+      await folhaShare.waitFor({ state: 'detached' });
+
+      // Agenda: link Google Agenda com RRULE semanal + download do .ics válido.
+      await btnAgenda.click();
+      const folhaAgenda = beto.locator('dialog[open]');
+      await folhaAgenda.getByRole('heading', { name: 'Adicionar à agenda' }).waitFor();
+      const linkGoogle = folhaAgenda.getByRole('link', { name: 'Google Agenda' });
+      const hrefGoogle = (await linkGoogle.getAttribute('href'))!;
+      const uGoogle = new URL(hrefGoogle);
+      assert.equal(uGoogle.origin + uGoogle.pathname, 'https://calendar.google.com/calendar/render');
+      assert.equal(uGoogle.searchParams.get('action'), 'TEMPLATE');
+      assert.equal(uGoogle.searchParams.get('recur'), 'RRULE:FREQ=WEEKLY');
+      assert.match(uGoogle.searchParams.get('dates') ?? '', /^\d{8}T\d{6}Z\/\d{8}T\d{6}Z$/);
+      assert.equal(await linkGoogle.getAttribute('rel'), 'noopener noreferrer');
+
+      const esperaDownload = beto.waitForEvent('download');
+      await folhaAgenda.getByRole('button', { name: 'Baixar .ics (Apple/Outlook)' }).click();
+      const download = await esperaDownload;
+      assert.match(download.suggestedFilename(), /^ensaio-\d+\.ics$/);
+      const caminho = await download.path();
+      assert.ok(caminho, 'arquivo .ics baixado deve ter caminho em disco');
+      const conteudoIcs = readFileSync(caminho, 'utf8');
+      assert.match(conteudoIcs, /BEGIN:VCALENDAR\r\n/);
+      assert.match(conteudoIcs, /UID:ensaio-\d+@garage-rock\r\n/);
+      assert.match(conteudoIcs, /RRULE:FREQ=WEEKLY\r\n/);
+      assert.match(conteudoIcs, /SUMMARY:Garagem do Beto — Ensaio de sexta\r\n/);
+
+      assert.deepEqual(erros, []);
+    } finally {
+      await beto.context().close();
     }
   });
 }
