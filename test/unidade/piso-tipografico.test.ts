@@ -7,14 +7,14 @@ const RAIZ_WEB = fileURLToPath(new URL('../../web/src', import.meta.url));
 const EXTS = new Set(['.ts', '.tsx', '.css']);
 
 function listarArquivos(dir: string): string[] {
-  const out: string[] = [];
+  const arquivos: string[] = [];
   for (const entrada of readdirSync(dir)) {
     const caminho = join(dir, entrada);
     const st = statSync(caminho);
-    if (st.isDirectory()) out.push(...listarArquivos(caminho));
-    else if (EXTS.has(extname(entrada))) out.push(caminho);
+    if (st.isDirectory()) arquivos.push(...listarArquivos(caminho));
+    else if (EXTS.has(extname(entrada))) arquivos.push(caminho);
   }
-  return out;
+  return arquivos;
 }
 
 // Captura classes Tailwind `text-[...rem]` / `text-[...px]` e `font-size: ...rem` / `...px` abaixo de 0.75rem (12px).

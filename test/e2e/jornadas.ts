@@ -36,6 +36,17 @@ export function registrarJornadas(desktop: boolean) {
     return pagina;
   }
 
+  async function exigirPrimeiraMensagemVisivelSemRolar(pagina: Page, msg: ReturnType<Page['locator']>) {
+    await msg.waitFor();
+    await pagina.evaluate(() => window.scrollTo(0, 0));
+    const caixaMsg = (await msg.boundingBox())!;
+    const caixaForm = (await pagina.locator('form:has(textarea)').boundingBox())!;
+    assert.ok(
+      caixaMsg.y >= 0 && caixaMsg.y + caixaMsg.height <= caixaForm.y,
+      `1ª mensagem fora da dobra sem rolar (msg=${caixaMsg.y}..${caixaMsg.y + caixaMsg.height}, form.y=${caixaForm.y})`
+    );
+  }
+
   // Cadastro pela tela, com as validações do formulário. `intencao: null` responde "Agora não" à pergunta que vem em seguida.
   // `naTela`: a pessoa já está no formulário (veio de um link com volta).
   async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar', regiao, nivel, naTela = false }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null; regiao?: string; nivel?: string; naTela?: boolean }) {
@@ -195,15 +206,16 @@ export function registrarJornadas(desktop: boolean) {
 
     await lia.getByRole('button', { name: 'Aprovar candidato' }).click();
     await lia.getByText('Aprovado').first().waitFor();
-    await lia.getByRole('button', { name: 'Agendar tryout' }).waitFor();
+    await lia.getByRole('button', { name: 'Agendar tryout' }).click();
+    const folhaTryout = lia.locator('dialog[open]');
+    await folhaTryout.getByLabel('Título do ensaio').waitFor();
+    await folhaTryout.getByRole('button', { name: 'Fechar' }).click();
+    await folhaTryout.waitFor({ state: 'detached' });
     assert.equal(await lia.getByRole('button', { name: 'Voltar p/ análise' }).count(), 0);
 
     await lia.getByLabel('Mensagem para Rui').fill('Oi Rui! Topa um ensaio?');
     await lia.getByRole('button', { name: 'Enviar' }).click();
-    const primeiraMsgLia = lia.locator('.mensagens li.minha', { hasText: 'Topa um ensaio' });
-    await primeiraMsgLia.waitFor();
-    const caixaMsgLia = (await primeiraMsgLia.boundingBox())!;
-    assert.ok(caixaMsgLia.y < 800 && caixaMsgLia.y + caixaMsgLia.height <= lia.viewportSize()!.height, `1ª mensagem fora da dobra (y=${caixaMsgLia.y})`);
+    await exigirPrimeiraMensagemVisivelSemRolar(lia, lia.locator('.mensagens li.minha', { hasText: 'Topa um ensaio' }));
   });
 
   test('Rui recebe aviso de aprovação, vê banda em destaque em Conversas e responde', async () => {
@@ -214,10 +226,7 @@ export function registrarJornadas(desktop: boolean) {
     assert.equal((await item.locator('.banda').textContent())?.trim(), 'Trio de garagem');
     await item.click();
     // Ticket 03 (A7): ao abrir a Conversa em 390 px, a 1ª mensagem já aparece sem rolar e Retirar fica no menu ⋯
-    const primeiraMsgRui = rui.locator('.mensagens li', { hasText: 'Topa um ensaio' });
-    await primeiraMsgRui.waitFor();
-    const caixaMsgRui = (await primeiraMsgRui.boundingBox())!;
-    assert.ok(caixaMsgRui.y < 800 && caixaMsgRui.y + caixaMsgRui.height <= rui.viewportSize()!.height, `1ª mensagem fora da dobra para Candidato (y=${caixaMsgRui.y})`);
+    await exigirPrimeiraMensagemVisivelSemRolar(rui, rui.locator('.mensagens li', { hasText: 'Topa um ensaio' }));
     assert.equal(await rui.getByRole('button', { name: 'Retirar minha candidatura' }).count(), 0);
     await rui.getByRole('button', { name: 'Mais ações da conversa' }).click();
     await rui.getByRole('menuitem', { name: 'Retirar minha candidatura' }).waitFor();
@@ -306,10 +315,7 @@ export function registrarJornadas(desktop: boolean) {
     await lia.locator('.conversa-item').first().click();
     await lia.getByRole('link', { name: 'Ver em Ensaios' }).waitFor();
     assert.equal(await lia.getByRole('button', { name: '+ Novo tryout' }).count(), 0);
-    const primeiraComTryout = lia.locator('.mensagens li', { hasText: 'Topa um ensaio' });
-    await primeiraComTryout.waitFor();
-    const caixaComTryout = (await primeiraComTryout.boundingBox())!;
-    assert.ok(caixaComTryout.y < 800, `1ª mensagem fora da dobra com Tryout (y=${caixaComTryout.y})`);
+    await exigirPrimeiraMensagemVisivelSemRolar(lia, lia.locator('.mensagens li', { hasText: 'Topa um ensaio' }));
     await lia.getByRole('button', { name: 'Mais ações da conversa' }).click();
     await lia.getByRole('menuitem', { name: '+ Novo tryout' }).waitFor();
     await lia.keyboard.press('Escape');
