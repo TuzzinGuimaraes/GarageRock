@@ -11,6 +11,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { FolhaCancelarEnsaio, FolhaEditarEnsaio } from '../components/FolhaEditarEnsaio.tsx';
+import { BotoesAcoesEnsaio } from '../components/FolhasEnsaioAcoes.tsx';
 import { PendenciasDaPauta } from '../components/PendenciasDaPauta.tsx';
 import { SeloPresenca } from '../components/SeloPresenca.tsx';
 import { SeloSerie } from '../components/SeloSerie.tsx';
@@ -271,6 +272,8 @@ export function EnsaiosPage() {
                 </button>
               )}
             </div>
+
+            <BotoesAcoesEnsaio ensaio={e} />
           </>
         ) : (
           <div className="grid gap-2 border-t border-borda pt-2.5">
