@@ -299,6 +299,31 @@ export const notaEnsaioSchema = z.object({
   texto: campoTexto('Anotação', { min: 1, max: 300 })
 });
 
+export const criarEnqueteEnsaioSchema = z.object({
+  anuncioId: z.coerce.number().int().positive('Escolha a banda.'),
+  titulo: campoTexto('Título do ensaio', { min: 2, max: 80 }),
+  duracaoMin: z.coerce.number().int().min(30, 'Duração mínima de 30 minutos.').max(480, 'Duração máxima de 8 horas.').default(120),
+  localTexto: campoTexto('Local', { max: 160 }).optional().default(''),
+  observacoes: campoTexto('Observações', { max: 500 }).optional().default(''),
+  opcoes: z.array(z.coerce.number().int().positive('Informe uma data e horário válidos.'), {
+    invalid_type_error: 'Informe de 2 a 4 opções de horário.',
+    required_error: 'Informe de 2 a 4 opções de horário.'
+  })
+    .min(2, 'Informe pelo menos 2 opções de horário.')
+    .max(4, 'Informe no máximo 4 opções de horário.')
+    .refine(arr => new Set(arr).size === arr.length, { message: 'As opções de horário precisam ser diferentes.' }),
+  candidatos: z.array(candidatoEnsaioSchema).max(10, 'No máximo 10 candidatos por enquete.').optional().default([])
+});
+
+export const votoEnqueteSchema = z.object({
+  opcaoId: z.coerce.number().int().positive('Opção de horário inválida.'),
+  voto: z.enum(['posso', 'nao_posso'], { errorMap: () => ({ message: 'Escolha se você pode ou não.' }) })
+});
+
+export const confirmarEnqueteSchema = z.object({
+  opcaoId: z.coerce.number().int().positive('Opção de horário inválida.')
+});
+
 export const LIMITE_ERRO_MENSAGEM = 500;
 export const LIMITE_ERRO_PILHA = 4000;
 export const LIMITE_ERRO_ROTA = 200;

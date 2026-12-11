@@ -311,5 +311,43 @@ export const MIGRACOES: readonly (readonly string[])[] = [
     `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS disponibilidade TEXT NOT NULL DEFAULT '[]'`,
     `ALTER TABLE estou_disponivel ADD COLUMN IF NOT EXISTS disponibilidade TEXT NOT NULL DEFAULT '[]'`,
     `ALTER TABLE anuncios ADD COLUMN IF NOT EXISTS disponibilidade TEXT NOT NULL DEFAULT '[]'`
+  ],
+  // v14
+  [
+    `CREATE TABLE IF NOT EXISTS ensaio_enquetes (
+      id BIGSERIAL PRIMARY KEY,
+      anuncio_id BIGINT NOT NULL REFERENCES anuncios(id) ON DELETE CASCADE,
+      criador_id BIGINT NOT NULL REFERENCES usuarios(id),
+      titulo TEXT NOT NULL,
+      duracao_min INTEGER NOT NULL DEFAULT 120,
+      local_texto TEXT NOT NULL DEFAULT '',
+      observacoes TEXT NOT NULL DEFAULT '',
+      estado TEXT NOT NULL DEFAULT 'aberta' CHECK (estado IN ('aberta', 'confirmada', 'cancelada')),
+      ensaio_id BIGINT REFERENCES ensaios(id) ON DELETE SET NULL,
+      criado_em BIGINT NOT NULL,
+      encerrada_em BIGINT
+    )`,
+    `CREATE TABLE IF NOT EXISTS ensaio_enquete_opcoes (
+      id BIGSERIAL PRIMARY KEY,
+      enquete_id BIGINT NOT NULL REFERENCES ensaio_enquetes(id) ON DELETE CASCADE,
+      data_inicio BIGINT NOT NULL,
+      ordem INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS ensaio_enquete_votos (
+      opcao_id BIGINT NOT NULL REFERENCES ensaio_enquete_opcoes(id) ON DELETE CASCADE,
+      usuario_id BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+      voto TEXT NOT NULL CHECK (voto IN ('posso', 'nao_posso')),
+      respondido_em BIGINT NOT NULL,
+      PRIMARY KEY (opcao_id, usuario_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS ensaio_enquete_candidatos (
+      enquete_id BIGINT NOT NULL REFERENCES ensaio_enquetes(id) ON DELETE CASCADE,
+      contato_id BIGINT NOT NULL REFERENCES contatos(id) ON DELETE CASCADE,
+      usuario_id BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+      instrumentos TEXT NOT NULL DEFAULT '[]',
+      PRIMARY KEY (enquete_id, usuario_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS ensaio_enquetes_abertas ON ensaio_enquetes(anuncio_id) WHERE estado = 'aberta'`,
+    `CREATE INDEX IF NOT EXISTS ensaio_enquete_opcoes_enquete ON ensaio_enquete_opcoes(enquete_id)`
   ]
 ];

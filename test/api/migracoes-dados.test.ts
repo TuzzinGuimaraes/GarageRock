@@ -58,28 +58,31 @@ test('migrações novas preservam os dados da versão 2 e criam as tabelas novas
     assert.deepEqual(tent, { chave: 'cadastro:127.0.0.1', n: 3, expira_em: null });
 
     // Tabelas das migrações novas existem e aceitam dados ligados aos antigos.
-    for (const tabela of ['ensaios', 'ensaio_participantes', 'ensaio_notas', 'erros_app']) {
+    for (const tabela of ['ensaios', 'ensaio_participantes', 'ensaio_notas', 'erros_app', 'ensaio_enquetes', 'ensaio_enquete_opcoes', 'ensaio_enquete_votos', 'ensaio_enquete_candidatos']) {
       assert.equal((await linhas(db, `SELECT count(*)::int AS n FROM ${tabela}`))[0].n, 0, tabela);
     }
     await db.executarSqlBruto(`INSERT INTO ensaios (anuncio_id, criador_id, titulo, data_inicio, criado_em) VALUES (1, 1, 'Ensaio', 5000, 4000)`);
     assert.equal((await linhas(db, 'SELECT titulo FROM ensaios'))[0].titulo, 'Ensaio');
 
-    // Índices da v12 existem em pg_indexes no schema atual.
+    // Índices da v12 e v14 existem em pg_indexes no schema atual.
     const indices = await linhas(
       db,
       `SELECT indexname, tablename, indexdef FROM pg_indexes
-       WHERE schemaname = current_schema() AND indexname IN ('avisos_ensaio', 'ensaios_criador')
+       WHERE schemaname = current_schema() AND indexname IN ('avisos_ensaio', 'ensaios_criador', 'ensaio_enquetes_abertas', 'ensaio_enquete_opcoes_enquete')
        ORDER BY indexname`
     );
     assert.deepEqual(
       indices.map(i => ({ nome: i.indexname, tabela: i.tablename })),
       [
         { nome: 'avisos_ensaio', tabela: 'avisos' },
+        { nome: 'ensaio_enquete_opcoes_enquete', tabela: 'ensaio_enquete_opcoes' },
+        { nome: 'ensaio_enquetes_abertas', tabela: 'ensaio_enquetes' },
         { nome: 'ensaios_criador', tabela: 'ensaios' }
       ]
     );
     assert.match(String(indices[0].indexdef), /ensaio_id IS NOT NULL/i);
-    assert.match(String(indices[1].indexdef), /\(criador_id\)/i);
+    assert.match(String(indices[2].indexdef), /estado = 'aberta'/i);
+    assert.match(String(indices[3].indexdef), /\(criador_id\)/i);
   } finally {
     await db.fechar();
   }

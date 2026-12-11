@@ -277,8 +277,44 @@ export const ensaioNotas = pgTable('ensaio_notas', {
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
+export const ensaioEnquetes = pgTable('ensaio_enquetes', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  anuncioId: bigint('anuncio_id', { mode: 'number' }).notNull().references(() => anuncios.id, { onDelete: 'cascade' }),
+  criadorId: bigint('criador_id', { mode: 'number' }).notNull().references(() => usuarios.id),
+  titulo: text('titulo').notNull(),
+  duracaoMin: integer('duracao_min').notNull().default(120),
+  localTexto: text('local_texto').notNull().default(''),
+  observacoes: text('observacoes').notNull().default(''),
+  estado: text('estado').notNull().default('aberta'),
+  ensaioId: bigint('ensaio_id', { mode: 'number' }).references(() => ensaios.id, { onDelete: 'set null' }),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull(),
+  encerradaEm: bigint('encerrada_em', { mode: 'number' })
+});
+
+export const ensaioEnqueteOpcoes = pgTable('ensaio_enquete_opcoes', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  enqueteId: bigint('enquete_id', { mode: 'number' }).notNull().references(() => ensaioEnquetes.id, { onDelete: 'cascade' }),
+  dataInicio: bigint('data_inicio', { mode: 'number' }).notNull(),
+  ordem: integer('ordem').notNull()
+});
+
+export const ensaioEnqueteVotos = pgTable('ensaio_enquete_votos', {
+  opcaoId: bigint('opcao_id', { mode: 'number' }).notNull().references(() => ensaioEnqueteOpcoes.id, { onDelete: 'cascade' }),
+  usuarioId: bigint('usuario_id', { mode: 'number' }).notNull().references(() => usuarios.id, { onDelete: 'cascade' }),
+  voto: text('voto').notNull(),
+  respondidoEm: bigint('respondido_em', { mode: 'number' }).notNull()
+}, t => [primaryKey({ columns: [t.opcaoId, t.usuarioId] })]);
+
+export const ensaioEnqueteCandidatos = pgTable('ensaio_enquete_candidatos', {
+  enqueteId: bigint('enquete_id', { mode: 'number' }).notNull().references(() => ensaioEnquetes.id, { onDelete: 'cascade' }),
+  contatoId: bigint('contato_id', { mode: 'number' }).notNull().references(() => contatos.id, { onDelete: 'cascade' }),
+  usuarioId: bigint('usuario_id', { mode: 'number' }).notNull().references(() => usuarios.id, { onDelete: 'cascade' }),
+  instrumentos: text('instrumentos').notNull().default('[]')
+}, t => [primaryKey({ columns: [t.enqueteId, t.usuarioId] })]);
+
 export const schema = {
   usuarios, sessoes, anuncios, vagas, integrantes, contatos, interesses,
   mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, errosApp, migracoes,
-  ensaios, ensaioSeries, ensaioParticipantes, ensaioNotas, estouDisponivel
+  ensaios, ensaioSeries, ensaioParticipantes, ensaioNotas, estouDisponivel,
+  ensaioEnquetes, ensaioEnqueteOpcoes, ensaioEnqueteVotos, ensaioEnqueteCandidatos
 };

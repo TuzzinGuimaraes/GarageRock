@@ -266,7 +266,9 @@ export type EventoAviso =
   | 'presenca'
   | 'lembrete'
   | 'serie-marcada'
-  | 'serie-cancelada';
+  | 'serie-cancelada'
+  | 'enquete-aberta'
+  | 'enquete-cancelada';
 
 export interface Aviso {
   id: number;
@@ -370,6 +372,40 @@ export interface PendenciasDaPauta {
 
 /** Editar ou cancelar uma ocorrência de um Ensaio que se repete vale "Só este" ou "Este e os próximos". */
 export type AlcanceEnsaio = 'so-este' | 'este-e-proximos';
+
+export type VotoEnquete = 'posso' | 'nao_posso';
+
+export interface EnqueteOpcaoVoto {
+  usuarioId: number;
+  nome: string;
+  voto: VotoEnquete;
+}
+
+export interface EnqueteOpcao {
+  id: number;
+  dataInicio: number;
+  ordem: number;
+  posso: number;
+  naoPosso: number;
+  meuVoto: VotoEnquete | null;
+  votos: EnqueteOpcaoVoto[];
+}
+
+export interface EnqueteEnsaio {
+  id: number;
+  banda: { id: number; titulo: string };
+  criadorId: number;
+  criadorNome: string;
+  titulo: string;
+  duracaoMin: number;
+  localTexto: string;
+  observacoes: string;
+  criadoEm: number;
+  podeEncerrar: boolean;
+  ehTryout: boolean;
+  candidatos: { usuarioId: number; nome: string; instrumentos: string[] }[];
+  opcoes: EnqueteOpcao[];
+}
 
 export interface DenunciaAdmin {
   id: number;
