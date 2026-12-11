@@ -122,9 +122,10 @@ test('prévia do Anúncio: o HTML do app traz og: com nome, estilos, Região e V
   assert.equal(m['twitter:card'], 'summary_large_image');
   assert.match(r.headers.get('content-security-policy')!, /script-src 'self'/);
 
-  // O resto do app continua estático: outra rota recebe o index.html sem metatags da Banda.
+  // O resto do app continua estático: outra rota recebe o index.html com a Prévia padrão do app (sem dados da Banda).
   const mural = await paginaDoApp('/mural');
-  assert.equal(mural.m['og:title'], undefined);
+  assert.equal(mural.m['og:title'], 'Garage Rock');
+  assert.equal(mural.m['og:image'], 'https://garage-rock.vercel.app/previa-padrao.png');
 });
 
 test('prévia do Link da banda: og: com nome, estilos e Região, também para Banda fechada', async () => {

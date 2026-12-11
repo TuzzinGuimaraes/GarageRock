@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { AudioLines, Check, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { INSTRUMENTOS, type TurnoDisponibilidade } from '@shared/catalogo';
 import { editarPerfilSchema } from '@shared/schemas';
 import type { ConversaResumo, PerfilMeu, PerfilPublico, Referencia } from '@shared/tipos';
@@ -21,7 +21,7 @@ import { SeletorTema } from '../components/SeletorTema.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia } from '../components/FolhaDenuncia.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
-import { ListaReferencias } from './AnuncioPage.tsx';
+import { ListaReferencias } from '../components/ListaReferencias.tsx';
 
 function CorpoPerfil({ p }: { p: PerfilPublico }) {
   return (
@@ -74,9 +74,33 @@ export function MeuPerfilPage() {
   });
 
   if (isLoading || !p) return <SkeletonPagina />;
+  const semGravacao = p.referencias.every(r => r.tipo !== 'gravacao');
   return (
     <div className="grid gap-4 pt-4">
       <CorpoPerfil p={p} />
+
+      {semGravacao && (
+        <Link
+          to="/perfil/editar"
+          className="btn-tactil flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-dashed border-marca/45 bg-marca-card px-3.5 py-3 text-inherit no-underline"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="grid h-9 w-9 flex-none place-items-center rounded-lg bg-marca-tint text-marca-texto"
+            >
+              <AudioLines className="h-4 w-4" />
+            </span>
+            <span className="grid min-w-0 gap-0.5">
+              <strong className="text-[0.88rem] text-forte">Mostre seu som</strong>
+              <span className="text-[0.8rem] leading-snug text-suave">
+                Adicione 1 link seu tocando (YouTube, Instagram ou SoundCloud) para bandas ouvirem seu som
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 flex-none text-marca-texto" aria-hidden="true" />
+        </Link>
+      )}
 
       <SeletorIntencao />
 
