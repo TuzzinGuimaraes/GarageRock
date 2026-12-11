@@ -874,8 +874,8 @@ export function registrarJornadas(desktop: boolean) {
     await beto.goto(base + '/ensaios');
     await beto.getByRole('button', { name: 'Próximos (7)' }).waitFor();
 
-    // Uma semana depois: a primeira sexta já passou, com o item da Pauta sem concluir.
-    await db.orm.update(ensaios).set({ dataInicio: sql`${ensaios.dataInicio} - ${7 * 86_400_000}` })
+    // Duas semanas para trás: garante que a primeira sexta já terminou mesmo quando o teste roda numa sexta-feira.
+    await db.orm.update(ensaios).set({ dataInicio: sql`${ensaios.dataInicio} - ${14 * 86_400_000}` })
       .where(and(eq(ensaios.titulo, 'Ensaio de sexta'), eq(ensaios.serieOrdem, 0)));
     await beto.reload();
     await beto.getByRole('button', { name: 'Histórico (1)' }).waitFor();
