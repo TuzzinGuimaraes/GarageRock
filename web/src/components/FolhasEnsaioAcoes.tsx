@@ -1,8 +1,9 @@
 // Ações de compartilhamento (WhatsApp/copiar) e agenda no detalhe do Ensaio.
 import { useState } from 'react';
-import { Copy, MessageCircle, Share2 } from 'lucide-react';
+import { CalendarPlus, Copy, Download, MessageCircle, Share2 } from 'lucide-react';
+import { formatarDataHora, formatarDuracao } from '@shared/tempo';
 import type { Ensaio } from '@shared/tipos';
-import { resumoEnsaioParaCompartilhar, urlDoEnsaio, urlWhatsApp } from '../lib/agenda.ts';
+import { baixarIcsEnsaio, resumoEnsaioParaCompartilhar, urlDoEnsaio, urlGoogleAgenda, urlWhatsApp } from '../lib/agenda.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Folha } from './Folha.tsx';
 
@@ -71,8 +72,52 @@ export function FolhaCompartilharEnsaio({ ensaio, aoFechar }: { ensaio: Ensaio; 
   );
 }
 
+export function FolhaAgendaEnsaio({ ensaio, aoFechar }: { ensaio: Ensaio; aoFechar: () => void }) {
+  const { avisar } = useAppUi();
+  const origem = window.location.origin;
+
+  const baixar = () => {
+    baixarIcsEnsaio(ensaio, origem);
+    avisar('Arquivo .ics baixado.');
+    aoFechar();
+  };
+
+  return (
+    <Folha titulo="Adicionar à agenda" compacta aoFechar={aoFechar}>
+      <div className="grid gap-1 rounded-xl border border-borda bg-fundo px-3.5 py-2.5 text-[0.84rem]">
+        <strong className="text-forte">{ensaio.banda.titulo} — {ensaio.titulo}</strong>
+        <span className="text-suave">
+          {formatarDataHora(ensaio.dataInicio)} ({formatarDuracao(ensaio.duracaoMin)})
+          {ensaio.repete ? ' · Repete toda semana' : ''}
+        </span>
+      </div>
+      <div className="grid gap-2">
+        <a
+          href={urlGoogleAgenda(ensaio, origem)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={aoFechar}
+          className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline"
+        >
+          <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+          <span>Google Agenda</span>
+        </a>
+        <button
+          type="button"
+          onClick={baixar}
+          className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-borda bg-fundo px-4 text-[0.88rem] font-bold text-forte"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
+          <span>Baixar .ics (Apple/Outlook)</span>
+        </button>
+      </div>
+    </Folha>
+  );
+}
+
 export function BotoesAcoesEnsaio({ ensaio }: { ensaio: Ensaio }) {
   const [compartilharAberto, setCompartilharAberto] = useState(false);
+  const [agendaAberta, setAgendaAberta] = useState(false);
 
   const compartilhar = async () => {
     const origem = window.location.origin;
@@ -104,10 +149,21 @@ export function BotoesAcoesEnsaio({ ensaio }: { ensaio: Ensaio }) {
           <Share2 className="h-4 w-4 text-marca-texto" aria-hidden="true" />
           <span>Compartilhar</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setAgendaAberta(true)}
+          className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-borda bg-fundo px-3 text-[0.8rem] font-bold text-forte"
+        >
+          <CalendarPlus className="h-4 w-4 text-marca-texto" aria-hidden="true" />
+          <span>Agenda</span>
+        </button>
       </div>
 
       {compartilharAberto && (
         <FolhaCompartilharEnsaio ensaio={ensaio} aoFechar={() => setCompartilharAberto(false)} />
+      )}
+      {agendaAberta && (
+        <FolhaAgendaEnsaio ensaio={ensaio} aoFechar={() => setAgendaAberta(false)} />
       )}
     </>
   );

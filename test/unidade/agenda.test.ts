@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FUSO_BRASILIA } from '../../shared/tempo.ts';
 import type { Ensaio } from '../../shared/tipos.ts';
-import { resumoEnsaioParaCompartilhar, urlWhatsApp } from '../../web/src/lib/agenda.ts';
+import { gerarIcsEnsaio, resumoEnsaioParaCompartilhar, urlGoogleAgenda, urlWhatsApp } from '../../web/src/lib/agenda.ts';
 
 // 2026-12-19 19:00 em Brasília (UTC-3) = 2026-12-19T22:00:00Z (Sáb, 19 dez)
 const INICIO_MS = Date.UTC(2026, 11, 19, 22, 0, 0);
@@ -77,5 +77,81 @@ describe('compartilhar Ensaio no WhatsApp', () => {
   it('gera URL do WhatsApp com texto escapado', () => {
     const link = urlWhatsApp('Ensaio: Os Ruídos\nSáb, 19 dez & Rock');
     expect(link).toBe('https://wa.me/?text=Ensaio%3A%20Os%20Ru%C3%ADdos%0AS%C3%A1b%2C%2019%20dez%20%26%20Rock');
+  });
+});
+
+describe('adicionar Ensaio à agenda (Google Agenda e .ics)', () => {
+  const AGORA_MS = Date.UTC(2026, 11, 11, 15, 30, 0);
+
+  it('monta URL do Google Agenda com datas UTC, título, local, detalhes sem Pós-ensaio e sem RRULE em ensaio avulso', () => {
+    const href = urlGoogleAgenda(criarEnsaio({ duracaoMin: 90 }), 'https://garage-rock.vercel.app/');
+    const u = new URL(href);
+
+    expect(u.origin + u.pathname).toBe('https://calendar.google.com/calendar/render');
+    expect(u.searchParams.get('action')).toBe('TEMPLATE');
+    expect(u.searchParams.get('text')).toBe('Os Ruídos — Ensaio de sábado');
+    expect(u.searchParams.get('dates')).toBe('20261219T220000Z/20261219T233000Z');
+    expect(u.searchParams.get('location')).toBe('Estúdio 404, Asa Norte');
+    expect(u.searchParams.get('recur')).toBeNull();
+
+    const details = u.searchParams.get('details') ?? '';
+    expect(details).toContain('Passar música nova');
+    expect(details).toContain('https://garage-rock.vercel.app/ensaios?ensaio=77');
+    expect(details).not.toContain('SEGREDO POS ENSAIO PRIVADO');
+    expect(details).not.toContain('Afinar caixa');
+  });
+
+  it('inclui recur=RRULE:FREQ=WEEKLY no Google Agenda quando repete é true e omite location quando vazio', () => {
+    const href = urlGoogleAgenda(criarEnsaio({ repete: true, localTexto: '' }), 'https://garage-rock.vercel.app');
+    const u = new URL(href);
+
+    expect(u.searchParams.get('recur')).toBe('RRULE:FREQ=WEEKLY');
+    expect(u.searchParams.get('location')).toBeNull();
+  });
+
+  it('gera arquivo .ics RFC 5545 válido com CRLF, UTC, UID estável e escape de caracteres especiais', () => {
+    const ensaioEspecial = criarEnsaio({
+      id: 91,
+      titulo: 'Ensaio; som, teste\\final',
+      localTexto: 'Sala 2, Bloco B; Asa Sul\nSubsolo',
+      notas: [
+        { id: 1, autorId: 1, autorNome: 'Ana', momento: 'pauta', texto: 'Música A, B; parte\\1', concluido: false, criadoEm: INICIO_MS },
+        { id: 2, autorId: 1, autorNome: 'Ana', momento: 'pos_ensaio', texto: 'Nota privada', concluido: false, criadoEm: INICIO_MS }
+      ]
+    });
+
+    const ics = gerarIcsEnsaio(ensaioEspecial, 'https://garage-rock.vercel.app', AGORA_MS);
+
+    expect(ics.endsWith('\r\n')).toBe(true);
+    // Nenhuma quebra de linha solta sem CR antes.
+    expect(ics.replace(/\r\n/g, '')).not.toContain('\n');
+
+    const linhas = ics.split('\r\n');
+    expect(linhas).toContain('BEGIN:VCALENDAR');
+    expect(linhas).toContain('VERSION:2.0');
+    expect(linhas).toContain('BEGIN:VEVENT');
+    expect(linhas).toContain('UID:ensaio-91@garage-rock');
+    expect(linhas).toContain('DTSTAMP:20261211T153000Z');
+    expect(linhas).toContain('DTSTART:20261219T220000Z');
+    expect(linhas).toContain('DTEND:20261220T000000Z');
+    expect(linhas).toContain('SUMMARY:Os Ruídos — Ensaio\\; som\\, teste\\\\final');
+    expect(linhas).toContain('LOCATION:Sala 2\\, Bloco B\\; Asa Sul\\nSubsolo');
+    expect(linhas).toContain('URL:https://garage-rock.vercel.app/ensaios?ensaio=91');
+    expect(linhas).toContain('END:VEVENT');
+    expect(linhas).toContain('END:VCALENDAR');
+    expect(linhas.some(l => l.startsWith('RRULE:'))).toBe(false);
+
+    const linhaDesc = linhas.find(l => l.startsWith('DESCRIPTION:')) ?? '';
+    expect(linhaDesc).toContain('Música A\\, B\\; parte\\\\1');
+    expect(linhaDesc).toContain('https://garage-rock.vercel.app/ensaios?ensaio=91');
+    expect(linhaDesc).not.toContain('Nota privada');
+  });
+
+  it('inclui RRULE:FREQ=WEEKLY no .ics somente quando repete é true', () => {
+    const ics = gerarIcsEnsaio(criarEnsaio({ repete: true, localTexto: '' }), 'https://garage-rock.vercel.app', AGORA_MS);
+    const linhas = ics.split('\r\n');
+
+    expect(linhas).toContain('RRULE:FREQ=WEEKLY');
+    expect(linhas.some(l => l.startsWith('LOCATION:'))).toBe(false);
   });
 });
