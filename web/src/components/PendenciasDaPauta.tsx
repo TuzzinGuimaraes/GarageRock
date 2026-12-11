@@ -23,7 +23,7 @@ export function PendenciasDaPauta({ ensaio }: { ensaio: Ensaio }) {
   if (!p || !ensaio.podeGerir) return null;
   return (
     <section aria-label="Pendências do último ensaio" className="grid gap-1.5 rounded-xl border border-dashed border-borda bg-fundo p-2.5">
-      <p className="text-[0.7rem] font-bold uppercase tracking-wider text-suave">
+      <p className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">
         Ficou do último ensaio ({formatarDiaDaSemana(p.ensaio.dataInicio)})
       </p>
       <ul className="grid gap-1">

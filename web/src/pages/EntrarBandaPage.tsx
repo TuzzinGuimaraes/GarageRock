@@ -56,7 +56,7 @@ export function EntrarBandaPage() {
       <section aria-label="Convite para a banda" className="hero-banda flex items-start gap-4 rounded-2xl border border-borda p-4">
         <Capa nome={d.anuncio.titulo} estilos={d.anuncio.estilos} tamanho="grande" />
         <div className="grid min-w-0 flex-1 gap-2">
-          <span className="text-[0.74rem] font-bold uppercase tracking-wider text-marca-texto">Convite para a banda</span>
+          <span className="text-[0.75rem] font-bold uppercase tracking-wider text-marca-texto">Convite para a banda</span>
           <h1 tabIndex={-1} data-foco="" className="break-words font-display text-[1.55rem] font-semibold leading-tight text-forte">{d.anuncio.titulo}</h1>
           <div className="flex flex-wrap gap-1.5">
             {d.anuncio.estilos.map(est => (

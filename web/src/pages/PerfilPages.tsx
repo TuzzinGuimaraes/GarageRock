@@ -38,11 +38,11 @@ function CorpoPerfil({ p }: { p: PerfilPublico }) {
       {(p.experiencia || p.descricao) && (
         <div className="grid gap-3.5 rounded-xl border border-borda bg-superficie p-4">
           <div>
-            <h2 className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Experiência</h2>
+            <h2 className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Experiência</h2>
             <p className="mt-1 whitespace-pre-wrap break-words text-[0.92rem] text-texto">{p.experiencia || 'Não informada.'}</p>
           </div>
           <div className="border-t border-borda pt-3">
-            <h2 className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Sobre</h2>
+            <h2 className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Sobre</h2>
             <p className="mt-1 whitespace-pre-wrap break-words text-[0.92rem] text-texto">{p.descricao || 'Não informado.'}</p>
           </div>
         </div>
@@ -50,7 +50,7 @@ function CorpoPerfil({ p }: { p: PerfilPublico }) {
 
       {p.referencias.length > 0 && (
         <section>
-          <h2 className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Referências e gravações</h2>
+          <h2 className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Referências e gravações</h2>
           <ListaReferencias lista={p.referencias} />
         </section>
       )}

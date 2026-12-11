@@ -25,7 +25,7 @@ export function LinhaSituacao({ estado, compacto = false }: { estado: SituacaoAn
   const info = SITUACAO_INFO[estado];
   return (
     <span className="situacao inline-flex flex-wrap items-center gap-1.5">
-      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.74rem] font-bold ${info.pill}`}>
+      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${info.pill}`}>
         <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${info.ponto}`} />
         {info.rotulo}
       </span>
@@ -107,7 +107,7 @@ export function MeusAnunciosPage() {
                   <div className="grid min-w-0 flex-1 gap-1.5">
                     <div className="flex items-center gap-2">
                       <span className="truncate font-display text-[1.1rem] font-semibold text-forte">{a.titulo}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[0.68rem] font-bold ${
+                      <span className={`rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${
                         a.meuPapel === 'integrante' ? 'bg-alta text-suave' : 'bg-marca-tint text-marca-texto'
                       }`}>
                         {a.meuPapel === 'integrante' ? 'Integrante' : 'Líder'}

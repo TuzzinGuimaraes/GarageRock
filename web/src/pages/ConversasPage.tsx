@@ -45,7 +45,7 @@ export function ConversasPage() {
                     <strong className="banda truncate text-[0.98rem] font-bold leading-snug text-forte">
                       {c.anuncio.titulo}
                     </strong>
-                    <span className="flex-none text-[0.74rem] text-suave">{tempoRelativo(c.em, Date.now())}</span>
+                    <span className="flex-none text-[0.75rem] text-suave">{tempoRelativo(c.em, Date.now())}</span>
                   </span>
 
                   <span className="flex flex-wrap items-center gap-1.5 text-[0.82rem]">
@@ -65,7 +65,7 @@ export function ConversasPage() {
                         : 'Nenhuma mensagem'}
                     </span>
                     {c.naoLidos > 0 && (
-                      <span className="min-w-5 flex-none rounded-full bg-marca px-1.5 text-center text-[0.72rem] font-bold leading-5 text-sobre-marca">
+                      <span className="min-w-5 flex-none rounded-full bg-marca px-1.5 text-center text-[0.75rem] font-bold leading-5 text-sobre-marca">
                         {c.naoLidos}
                         <span className="sr-only"> não lidas</span>
                       </span>

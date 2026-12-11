@@ -84,7 +84,7 @@ export function AdminPage() {
         <ul className="grid gap-2.5">
           {fila.map(d => (
             <li key={d.id} className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-4">
-              <p className="text-[0.74rem] font-bold uppercase tracking-wider text-erro">{d.alvoTipo} · {d.motivo}</p>
+              <p className="text-[0.75rem] font-bold uppercase tracking-wider text-erro">{d.alvoTipo} · {d.motivo}</p>
               <p className="text-[0.82rem] text-suave">Por {d.denunciante} · {tempoRelativo(d.criadaEm, Date.now())}</p>
               {d.detalhe && <p className="whitespace-pre-wrap break-words text-forte">“{d.detalhe}”</p>}
               <RegistroDenuncia d={d} />
@@ -170,7 +170,7 @@ function RegistroDenuncia({ d }: { d: DenunciaAdmin }) {
         <p className="whitespace-pre-wrap break-words rounded-xl border border-borda bg-fundo p-3 text-[0.88rem] text-forte">{mensagem.texto}</p>
         {contexto.length > 0 ? (
           <>
-            <p className="text-[0.72rem] font-bold uppercase tracking-wider text-suave">Contexto anexado</p>
+            <p className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Contexto anexado</p>
             <ul className="grid gap-1">
               {contexto.map((m, i) => <li key={i} className="whitespace-pre-wrap break-words text-[0.84rem] text-texto">{m.remetente}: {m.texto}</li>)}
             </ul>

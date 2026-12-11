@@ -1,8 +1,8 @@
-// Mural público em lista única ordenada: compatíveis com seu perfil no topo + Filtros em folha + FAB "+ Nova banda".
+// Mural público em lista única ordenada: compatíveis com seu perfil no topo + Filtros em folha + "+ Nova banda" discreto no topo.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronRight, MapPin, Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronRight, MapPin, Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { ESTILOS, INSTRUMENTOS, NIVEL_QUALQUER, REGIOES, type Regiao } from '@shared/catalogo';
 import type { AnuncioResumo } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -85,7 +85,7 @@ export function MuralPage() {
   const qtdCompativeis = ordenados.filter(ehCompativel).length;
 
   return (
-    <div className="grid gap-3 pt-3.5 pb-14">
+    <div className="grid gap-3 pt-3.5 pb-4">
       <h1 className="sr-only" tabIndex={-1} data-foco="">Mural</h1>
 
       {!usuario && (
@@ -95,31 +95,43 @@ export function MuralPage() {
         </section>
       )}
 
-      {/* Barra superior enxuta: contagem/contexto + botão único Filtros */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 text-[0.82rem] text-suave">
-          {anuncios ? (
-            qtdFiltros > 0 ? (
-              <span className="truncate">
-                {[instrumento, estilo].filter(Boolean).join(' · ')} ({ordenados.length})
-              </span>
+      {/* Barra superior enxuta: contagem/contexto + "+ Nova banda" secundário (só logados) + Região e Filtros */}
+      <div className="grid gap-2 sm:flex sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between gap-2 sm:contents">
+          <div className="min-w-0 text-[0.82rem] text-suave sm:flex-1">
+            {anuncios ? (
+              qtdFiltros > 0 ? (
+                <span className="truncate">
+                  {[instrumento, estilo].filter(Boolean).join(' · ')} ({ordenados.length})
+                </span>
+              ) : (
+                <span className="flex flex-wrap items-center gap-x-1.5">
+                  <span>{ordenados.length} anúncio{ordenados.length === 1 ? '' : 's'}</span>
+                  {qtdCompativeis > 0 && (
+                    <span className="font-semibold text-marca-texto">
+                      · {qtdCompativeis} para seu perfil
+                    </span>
+                  )}
+                  {isFetching && !isLoading && <span>· atualizando…</span>}
+                </span>
+              )
             ) : (
-              <span className="flex flex-wrap items-center gap-x-1.5">
-                <span>{ordenados.length} anúncio{ordenados.length === 1 ? '' : 's'}</span>
-                {qtdCompativeis > 0 && (
-                  <span className="font-semibold text-marca-texto">
-                    · {qtdCompativeis} para seu perfil
-                  </span>
-                )}
-                {isFetching && !isLoading && <span>· atualizando…</span>}
-              </span>
-            )
-          ) : (
-            <span>Carregando mural…</span>
+              <span>Carregando mural…</span>
+            )}
+          </div>
+
+          {usuario && (
+            <Link
+              to="/publicar"
+              className="btn-tactil inline-flex min-h-[44px] flex-none items-center gap-1 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-semibold text-forte no-underline sm:order-3"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Nova banda</span>
+            </Link>
           )}
         </div>
 
-        <div className="flex flex-none items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:order-2 sm:flex-none">
           <button
             type="button"
             onClick={() => setRegiaoAberta(true)}
@@ -130,15 +142,6 @@ export function MuralPage() {
             <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
             <span className="truncate">{regiaoDeReferencia || 'Sua Região'}</span>
           </button>
-          {qtdFiltros > 0 && (
-            <button
-              type="button"
-              onClick={() => { setInstrumento(''); setEstilo(''); }}
-              className="text-[0.82rem] font-bold text-marca-texto"
-            >
-              Limpar
-            </button>
-          )}
           <button
             type="button"
             aria-label={qtdFiltros ? `Filtros (${qtdFiltros} ativos)` : 'Filtros'}
@@ -152,6 +155,15 @@ export function MuralPage() {
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Filtros{qtdFiltros ? ` (${qtdFiltros})` : ''}</span>
           </button>
+          {qtdFiltros > 0 && (
+            <button
+              type="button"
+              onClick={() => { setInstrumento(''); setEstilo(''); }}
+              className="inline-flex min-h-[44px] items-center px-2 text-[0.82rem] font-bold text-marca-texto"
+            >
+              Limpar
+            </button>
+          )}
         </div>
       </div>
 
@@ -216,22 +228,6 @@ export function MuralPage() {
         </p>
       )}
 
-      {/* Botão flutuante "+ Nova banda": só com conta (o visitante tem "Criar conta" na navegação). No desktop, alinhado à
-          direita da coluna de conteúdo, ao lado da barra lateral (as mesmas medidas do Layout). */}
-      {usuario && (
-        <div className="pointer-events-none fixed bottom-[calc(var(--abas)+14px+env(safe-area-inset-bottom))] left-0 right-0 z-10 lg:bottom-6 lg:left-[var(--lateral)] lg:px-8">
-          <div className="mx-auto flex max-w-[520px] justify-end px-4 lg:max-w-[760px] lg:px-0">
-            <Link
-              to="/publicar"
-              className="btn-tactil pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline shadow-lg"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Nova banda</span>
-            </Link>
-          </div>
-        </div>
-      )}
-
       {/* Folha da Região: só ordena o Mural, nenhuma banda some */}
       {regiaoAberta && (
         <Folha titulo="Ordenar pela sua Região" compacta aoFechar={() => setRegiaoAberta(false)}>
@@ -257,7 +253,7 @@ export function MuralPage() {
         <Folha titulo="Filtrar mural" compacta aoFechar={() => setFiltrosAberto(false)}>
           <div className="grid gap-4">
             <div className="grid gap-2">
-              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Instrumento</span>
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Instrumento</span>
               <div className="flex flex-wrap gap-1.5">
                 {['', ...INSTRUMENTOS].map(inst => {
                   const ativo = instrumento === inst;
@@ -281,7 +277,7 @@ export function MuralPage() {
             </div>
 
             <div className="grid gap-2">
-              <span className="text-[0.74rem] font-bold uppercase tracking-wider text-suave">Estilo</span>
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Estilo</span>
               <div className="flex flex-wrap gap-1.5">
                 {['', ...ESTILOS].map(est => {
                   const ativo = estilo === est;
@@ -354,7 +350,7 @@ function CartaoAnuncio({
       <span className="grid min-w-0 flex-1 gap-1.5">
         {compativel && (
           <span className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2 py-0.5 text-[0.72rem] font-bold text-marca-texto">
+            <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2 py-0.5 text-[0.75rem] font-bold text-marca-texto">
               <Sparkles className="h-3 w-3" aria-hidden="true" />
               Para seu perfil
             </span>
@@ -366,7 +362,7 @@ function CartaoAnuncio({
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-display text-[1.12rem] font-semibold leading-snug text-forte">{a.titulo}</span>
             {meu && (
-              <span className="flex-none rounded bg-alta px-1.5 py-0.5 text-[0.68rem] font-bold text-suave">Seu</span>
+              <span className="flex-none rounded bg-alta px-1.5 py-0.5 text-[0.75rem] font-bold text-suave">Seu</span>
             )}
           </span>
           {!compativel && (
@@ -400,6 +396,17 @@ function CartaoAnuncio({
             );
           })}
         </span>
+
+        {!meu && (
+          <span
+            className={`mt-1 flex items-center justify-between gap-2 border-t border-borda/60 pt-2 text-[0.84rem] font-bold ${
+              compativel ? 'text-marca-texto' : 'text-forte'
+            }`}
+          >
+            <span>{compativel ? 'Candidatar-se' : 'Ver vagas e candidatar-se'}</span>
+            <ArrowRight className={`h-4 w-4 flex-none ${compativel ? 'text-marca-texto' : 'text-suave'}`} aria-hidden="true" />
+          </span>
+        )}
       </span>
     </Link>
   );

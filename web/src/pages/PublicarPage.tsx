@@ -478,7 +478,7 @@ function PublicarVagas() {
 
           {/* Prévia ao vivo do card no mural */}
           <div className="grid gap-1.5 pt-1">
-            <span className="text-[0.72rem] font-bold uppercase tracking-wider text-suave">Prévia no mural</span>
+            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Prévia no mural</span>
             <div className="grid gap-2 rounded-xl border border-marca/60 bg-superficie p-3.5">
               <div className="text-[1rem] font-bold text-forte">{titulo.trim() || 'Ainda sem nome'}</div>
               <div className="truncate text-[0.82rem] text-suave">

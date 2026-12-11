@@ -36,6 +36,17 @@ export function registrarJornadas(desktop: boolean) {
     return pagina;
   }
 
+  async function exigirPrimeiraMensagemVisivelSemRolar(pagina: Page, msg: ReturnType<Page['locator']>) {
+    await msg.waitFor();
+    await pagina.evaluate(() => window.scrollTo(0, 0));
+    const caixaMsg = (await msg.boundingBox())!;
+    const caixaForm = (await pagina.locator('form:has(textarea)').boundingBox())!;
+    assert.ok(
+      caixaMsg.y >= 0 && caixaMsg.y + caixaMsg.height <= caixaForm.y,
+      `1ª mensagem fora da dobra sem rolar (msg=${caixaMsg.y}..${caixaMsg.y + caixaMsg.height}, form.y=${caixaForm.y})`
+    );
+  }
+
   // Cadastro pela tela, com as validações do formulário. `intencao: null` responde "Agora não" à pergunta que vem em seguida.
   // `naTela`: a pessoa já está no formulário (veio de um link com volta).
   async function cadastrar(p: Page, { email, nome, instrumentos, intencao = 'achar', regiao, nivel, naTela = false }: { email: string; nome: string; instrumentos: string[]; intencao?: Intencao | null; regiao?: string; nivel?: string; naTela?: boolean }) {
@@ -122,6 +133,27 @@ export function registrarJornadas(desktop: boolean) {
     await cadastrar(rui, { email: 'rui@exemplo.com', nome: 'Rui', instrumentos: ['Voz', 'Bateria'] });
     await rui.goto(base + '/mural');
     await rui.getByText('Para seu perfil', { exact: true }).waitFor();
+    // Ticket 01 (A2): + Nova banda no topo (não fixo) e atalho claro de candidatura no cartão compatível
+    const novaBanda = rui.getByRole('link', { name: 'Nova banda' });
+    await novaBanda.waitFor();
+    const caixaNovaBanda = (await novaBanda.boundingBox())!;
+    assert.ok(caixaNovaBanda.height >= 43.5, `Nova banda com ${caixaNovaBanda.height}px de altura`);
+    const ehFixo = await novaBanda.evaluate(el => {
+      for (let cur: HTMLElement | null = el as HTMLElement; cur; cur = cur.parentElement) {
+        if (getComputedStyle(cur).position === 'fixed') return true;
+      }
+      return false;
+    });
+    assert.equal(ehFixo, false, 'Nova banda não deve ficar em container fixo (FAB)');
+    const cartaoRui = (await rui.getByRole('link', { name: /Trio de garagem/ }).textContent())!;
+    assert.match(cartaoRui, /Candidatar-se/);
+    assert.doesNotMatch(cartaoRui, /Ver vagas e candidatar-se/);
+
+    // Cartão da própria banda mostra "Seu" e não exibe atalho de candidatura
+    await lia.goto(base + '/mural');
+    const cartaoProprio = (await lia.getByRole('link', { name: /Trio de garagem/ }).textContent())!;
+    assert.match(cartaoProprio, /Seu/);
+    assert.doesNotMatch(cartaoProprio, /Candidatar-se|Ver vagas e candidatar-se/);
 
     await rui.getByRole('button', { name: /Filtros/ }).click();
     const folhaFiltros = rui.locator('dialog[open]');
@@ -162,11 +194,28 @@ export function registrarJornadas(desktop: boolean) {
     await lia.getByRole('heading', { name: 'Rui' }).waitFor();
     await lia.getByRole('link', { name: 'Abrir conversa' }).click();
     await lia.getByRole('heading', { name: 'Trio de garagem' }).waitFor();
+    // Ticket 03 (A7): fora do menu fica apenas a ação primária do estado (Aprovar candidato); secundárias vão para ⋯
+    assert.equal(await lia.getByRole('button', { name: 'Não selecionar' }).count(), 0);
+    assert.equal(await lia.getByRole('link', { name: 'Ver perfil' }).count(), 0);
+    await lia.getByRole('button', { name: 'Mais ações da conversa' }).click();
+    await lia.getByRole('menuitem', { name: 'Ver perfil' }).waitFor();
+    await lia.getByRole('menuitem', { name: 'Não selecionar' }).click();
+    const confirmaRecusar = lia.locator('dialog[open]', { hasText: /Não selecionar Rui/ });
+    await confirmaRecusar.waitFor();
+    await confirmaRecusar.getByRole('button', { name: 'Cancelar' }).click();
+
     await lia.getByRole('button', { name: 'Aprovar candidato' }).click();
     await lia.getByText('Aprovado').first().waitFor();
+    await lia.getByRole('button', { name: 'Agendar tryout' }).click();
+    const folhaTryout = lia.locator('dialog[open]');
+    await folhaTryout.getByLabel('Título do ensaio').waitFor();
+    await folhaTryout.getByRole('button', { name: 'Fechar' }).click();
+    await folhaTryout.waitFor({ state: 'detached' });
+    assert.equal(await lia.getByRole('button', { name: 'Voltar p/ análise' }).count(), 0);
+
     await lia.getByLabel('Mensagem para Rui').fill('Oi Rui! Topa um ensaio?');
     await lia.getByRole('button', { name: 'Enviar' }).click();
-    await lia.locator('.mensagens li.minha', { hasText: 'Topa um ensaio' }).waitFor();
+    await exigirPrimeiraMensagemVisivelSemRolar(lia, lia.locator('.mensagens li.minha', { hasText: 'Topa um ensaio' }));
   });
 
   test('Rui recebe aviso de aprovação, vê banda em destaque em Conversas e responde', async () => {
@@ -176,6 +225,14 @@ export function registrarJornadas(desktop: boolean) {
     const item = rui.locator('.conversa-item').first();
     assert.equal((await item.locator('.banda').textContent())?.trim(), 'Trio de garagem');
     await item.click();
+    // Ticket 03 (A7): ao abrir a Conversa em 390 px, a 1ª mensagem já aparece sem rolar e Retirar fica no menu ⋯
+    await exigirPrimeiraMensagemVisivelSemRolar(rui, rui.locator('.mensagens li', { hasText: 'Topa um ensaio' }));
+    assert.equal(await rui.getByRole('button', { name: 'Retirar minha candidatura' }).count(), 0);
+    await rui.getByRole('button', { name: 'Mais ações da conversa' }).click();
+    await rui.getByRole('menuitem', { name: 'Retirar minha candidatura' }).waitFor();
+    await rui.getByRole('menuitem', { name: 'Ver perfil' }).waitFor();
+    await rui.keyboard.press('Escape');
+
     await rui.getByLabel('Mensagem para Lia').fill('Topo! Sábado?');
     await rui.getByRole('button', { name: 'Enviar' }).click();
     await rui.locator('.mensagens li.minha', { hasText: 'Topo!' }).waitFor();
@@ -252,6 +309,16 @@ export function registrarJornadas(desktop: boolean) {
     assert.equal(await lia.getByRole('heading', { name: 'Tryout de sábado' }).count(), 1);
     await lia.getByText('Checklist / Pauta · Tryout de sábado').waitFor();
     await lia.getByText('Levar baquetas reserva').click();
+
+    // Ticket 03 (A7): com Tryout agendado, faixa compacta mostra Ver em Ensaios, + Novo tryout vai ao menu ⋯ e 1ª mensagem segue visível
+    await lia.goto(base + '/conversas');
+    await lia.locator('.conversa-item').first().click();
+    await lia.getByRole('link', { name: 'Ver em Ensaios' }).waitFor();
+    assert.equal(await lia.getByRole('button', { name: '+ Novo tryout' }).count(), 0);
+    await exigirPrimeiraMensagemVisivelSemRolar(lia, lia.locator('.mensagens li', { hasText: 'Topa um ensaio' }));
+    await lia.getByRole('button', { name: 'Mais ações da conversa' }).click();
+    await lia.getByRole('menuitem', { name: '+ Novo tryout' }).waitFor();
+    await lia.keyboard.press('Escape');
     assert.deepEqual(erros, []);
   });
 
@@ -382,7 +449,9 @@ export function registrarJornadas(desktop: boolean) {
     // visitante: sem Região, a Banda mais nova vem primeiro; escolhendo a Região, a da mesma Região sobe e nada some
     const primeiroCartao = async () => (await duda.locator('a[href^="/anuncio/"]').first().textContent())!;
     await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).waitFor();
+    assert.equal(await duda.getByRole('link', { name: 'Nova banda' }).count(), 0, 'visitante não vê Nova banda');
     assert.match(await primeiroCartao(), /Jazz de Ceilândia/);
+    assert.match(await primeiroCartao(), /Ver vagas e candidatar-se/);
     assert.match(await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).textContent() ?? '', /Ceilândia/);
     await duda.getByRole('button', { name: 'Sua Região' }).click();
     await duda.getByLabel('Região', { exact: true }).selectOption('Taguatinga');
@@ -421,7 +490,11 @@ export function registrarJornadas(desktop: boolean) {
     const cartaoTrio = (await duda.getByRole('link', { name: /Trio de garagem/ }).textContent())!;
     assert.match(cartaoTrio, /Taguatinga/);
     assert.match(cartaoTrio, /Voz\s*· Iniciante/);
-    assert.match(await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).textContent() ?? '', /Bateria\s*· Qualquer nível/);
+    assert.match(cartaoTrio, /Candidatar-se/);
+    assert.doesNotMatch(cartaoTrio, /Ver vagas e candidatar-se/);
+    const cartaoJazz = (await duda.getByRole('link', { name: /Jazz de Ceilândia/ }).textContent())!;
+    assert.match(cartaoJazz, /Bateria\s*· Qualquer nível/);
+    assert.match(cartaoJazz, /Ver vagas e candidatar-se/);
 
     await duda.getByRole('link', { name: /Trio de garagem/ }).click();
     await duda.getByRole('heading', { name: 'Trio de garagem' }).waitFor();

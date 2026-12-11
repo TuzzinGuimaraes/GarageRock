@@ -179,7 +179,7 @@ export function GerirAnuncioPage() {
         <section className="grid gap-2 rounded-2xl border border-borda bg-superficie p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 tabIndex={-1} data-foco="" className="text-[1.35rem] font-bold leading-tight text-forte">{a.titulo}</h1>
-            <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.72rem] font-bold text-suave">Integrante</span>
+            <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.75rem] font-bold text-suave">Integrante</span>
           </div>
           <p className="text-[0.84rem] text-suave">{a.estilos.join(' · ')} · Líder: {det.autor.nome}</p>
           <div className="flex gap-2 pt-1">
@@ -205,7 +205,7 @@ export function GerirAnuncioPage() {
           <ul className="grid gap-2">
             <li className="flex items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 py-3">
               <span className="font-bold text-forte">{det.autor.nome}</span>
-              <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-marca-texto">Líder</span>
+              <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-marca-texto">Líder</span>
             </li>
             {det.integrantes.map(i => (
               <li key={i.id} className="flex items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 py-3">
@@ -213,7 +213,7 @@ export function GerirAnuncioPage() {
                   <div className="font-bold text-forte">{i.nome}</div>
                   <div className="text-[0.78rem] text-suave">{i.instrumento}</div>
                 </div>
-                <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.72rem] font-bold text-suave">Integrante</span>
+                <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.75rem] font-bold text-suave">Integrante</span>
               </li>
             ))}
           </ul>

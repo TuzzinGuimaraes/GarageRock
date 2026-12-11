@@ -7,8 +7,8 @@ interface Props {
 }
 
 const TAMANHOS = {
-  mini: 'h-6 w-6 text-[0.7rem]',
-  pequeno: 'h-7 w-7 text-[0.74rem]',
+  mini: 'h-6 w-6 text-[0.75rem]',
+  pequeno: 'h-7 w-7 text-[0.75rem]',
   normal: 'h-9 w-9 text-[0.84rem]',
   grande: 'h-20 w-20 text-[1.9rem]'
 };

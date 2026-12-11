@@ -10,6 +10,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { juntar } from '../lib/formato.ts';
 import { formatarDataHora, tempoRelativo } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
+import { MenuAcoes, type ItemMenu } from '../components/MenuAcoes.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
@@ -144,14 +145,13 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
   const insts = conv.porVaga ? conv.ativos.filter((x): x is string => Boolean(x)) : conv.instrumentosOferecidos;
   // Candidatura que nasceu do Estou disponível: a Banda convidou, e a faixa explica isso em vez de "Sua candidatura".
   const convite = conv.origem === 'convite';
-  const quem = conv.souAutor ? `Candidatura de ${conv.outro.nome}` : 'Sua candidatura';
   const ultimoNaoMsg = conv.eventos.filter(e => e.tipo !== 'mensagem').at(-1);
-  const textoFaixa = conv.ativos.length
+  const textoVagas = conv.ativos.length
     ? (convite
       ? (conv.souAutor ? `Você convidou ${conv.outro.nome} para ${juntar(insts)}` : `A banda convidou você para tocar ${juntar(insts)}`)
-      : `${quem}: ${insts.length ? juntar(insts) : 'formação em aberto'}`)
-    : ultimoNaoMsg?.tipo === 'retirada' ? `${quem} foi retirada. A conversa continua.`
-    : 'Vaga preenchida ou fechada. A conversa continua.';
+      : (insts.length ? juntar(insts) : 'Formação em aberto'))
+    : ultimoNaoMsg?.tipo === 'retirada' ? 'Candidatura retirada · conversa continua'
+    : 'Vaga preenchida ou fechada';
   const podeRecusarConvite = convite && !conv.souAutor && !conv.encerrado && conv.decisao !== 'recusado' && !conv.bloqueio;
 
   const podeEscrever = conv.decisao !== 'recusado' && !conv.encerrado && !conv.bloqueio;
@@ -167,240 +167,232 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
     } catch (e) { avisar(erroDe(e), true); }
   };
 
+  const itensMenu: ItemMenu[] = [
+    { rotulo: 'Ver perfil', para: `/perfil/${conv.outro.id}` }
+  ];
+  if (conv.souAutor && !conv.bloqueio) {
+    if (conv.decisao === 'aprovado' && conv.proximoEnsaio) {
+      itensMenu.push({ rotulo: '+ Novo tryout', aoEscolher: () => setAbrirTryout(true) });
+    }
+    if (conv.decisao === 'aprovado') {
+      itensMenu.push({
+        rotulo: 'Voltar p/ análise',
+        aoEscolher: () => decisaoMut.mutate({ decisao: 'pendente', msg: 'Candidato voltou para em análise.' })
+      });
+    }
+    if (conv.decisao === 'recusado') {
+      itensMenu.push({
+        rotulo: 'Reconsiderar',
+        aoEscolher: () => decisaoMut.mutate({ decisao: 'pendente', msg: 'Candidatura reaberta.' })
+      });
+    } else {
+      itensMenu.push({
+        rotulo: 'Não selecionar',
+        aoEscolher: () => setConfirmacao('recusar'),
+        perigo: true
+      });
+    }
+  }
+  if (!conv.souAutor && !convite && conv.ativos.length > 0 && !conv.encerrado && conv.decisao !== 'recusado') {
+    itensMenu.push({
+      rotulo: 'Retirar minha candidatura',
+      aoEscolher: () => setConfirmacao('retirar'),
+      perigo: true
+    });
+  }
+  if (conv.encerrado === 'eu') {
+    itensMenu.push({
+      rotulo: 'Reabrir contato',
+      aoEscolher: () => { void executar(() => api.post(`/api/conversas/${conv.id}/reabrir`), 'Contato reaberto.'); }
+    });
+  } else if (!conv.encerrado && conv.decisao !== 'recusado') {
+    itensMenu.push({
+      rotulo: 'Encerrar contato',
+      aoEscolher: () => setConfirmacao('encerrar')
+    });
+  }
+  if (conv.bloqueio === 'eu') {
+    itensMenu.push({
+      rotulo: 'Desbloquear',
+      aoEscolher: () => { void executar(() => api.del(`/api/bloqueios/${conv.outro.id}`), 'Desbloqueado.'); }
+    });
+  } else {
+    itensMenu.push({
+      rotulo: 'Bloquear',
+      aoEscolher: () => setConfirmacao('bloquear'),
+      perigo: true
+    });
+  }
+  itensMenu.push({
+    rotulo: 'Denunciar perfil',
+    aoEscolher: () => setAlvoDenuncia({ alvoTipo: 'perfil', alvoId: conv.outro.id, rotulo: `Perfil de ${conv.outro.nome}` })
+  });
+
   return (
-    <div className="grid gap-2.5">
-      {!embutida && (
-        <div className="pt-2">
-          <Link to="/conversas" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Conversas</span>
-          </Link>
-        </div>
-      )}
-
-      <div className="flex items-center gap-2.5 rounded-xl border border-borda bg-superficie p-3">
-        <Avatar pessoa={conv.outro} />
-        <div className="grid min-w-0 flex-1 gap-0.5">
-          {embutida ? (
-            <h2 className="truncate text-[1.1rem] font-bold leading-tight text-forte">Conversa com {conv.outro.nome}</h2>
-          ) : (
-            <h1 tabIndex={-1} data-foco="" className="truncate text-[1.1rem] font-bold leading-tight text-forte">
-              <Link to={`/anuncio/${conv.anuncio.id}`} className="text-inherit no-underline">{conv.anuncio.titulo}</Link>
-            </h1>
+    <div className={`grid gap-2 ${embutida ? '' : 'pt-2.5'}`}>
+      {/* Cabeçalho compacto unificado: voltar (mobile) + pessoa/Banda + menu ⋯ + selo e vagas */}
+      <div className="grid gap-2 rounded-xl border border-borda bg-superficie p-2.5">
+        <div className="flex items-center gap-2">
+          {!embutida && (
+            <Link
+              to="/conversas"
+              aria-label="Voltar às conversas"
+              className="btn-tactil grid h-11 w-11 flex-none place-items-center rounded-lg border border-borda bg-fundo text-forte no-underline"
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            </Link>
           )}
-          <p className="truncate text-[0.82rem] text-suave">{conv.souAutor ? 'Candidato: ' : 'Com '}{conv.outro.nome}</p>
+          <Avatar pessoa={conv.outro} />
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            {embutida ? (
+              <h2 className="truncate text-[1.02rem] font-bold leading-tight text-forte">Conversa com {conv.outro.nome}</h2>
+            ) : (
+              <h1 tabIndex={-1} data-foco="" className="truncate text-[1.02rem] font-bold leading-tight text-forte">
+                <Link to={`/anuncio/${conv.anuncio.id}`} className="text-inherit no-underline">{conv.anuncio.titulo}</Link>
+              </h1>
+            )}
+            {!embutida && (
+              <p className="truncate text-[0.8rem] text-suave">{conv.souAutor ? 'Candidato: ' : 'Com '}{conv.outro.nome}</p>
+            )}
+          </div>
+          <MenuAcoes rotulo="Mais ações da conversa" itens={itensMenu} />
         </div>
-        <Link to={`/perfil/${conv.outro.id}`} className="btn-tactil flex min-h-[44px] flex-none items-center rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline">
-          Ver perfil
-        </Link>
+
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-borda/60 pt-2">
+          <SeloCandidatura estado={conv.estadoCandidatura} />
+          <p className="min-w-0 flex-1 text-[0.82rem] font-semibold text-texto">{textoVagas}</p>
+        </div>
       </div>
 
-      {/* Cartão de Tryout integrado na Conversa */}
-      {(conv.proximoEnsaio || (conv.souAutor && conv.decisao === 'aprovado')) && (
-        <div className="card-compativel grid gap-2 rounded-xl p-3">
-          {conv.proximoEnsaio ? (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.72rem] font-bold text-marca-texto">
-                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                  Tryout agendado
-                </span>
-                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${
-                  conv.proximoEnsaio.status === 'confirmado' ? 'bg-ok-tint text-ok'
-                    : conv.proximoEnsaio.status === 'recusado' ? 'bg-erro-tint text-erro'
-                    : 'bg-aviso-tint text-aviso'
-                }`}>
-                  {conv.proximoEnsaio.status === 'confirmado'
-                    ? <><Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Confirmado</>
-                    : conv.proximoEnsaio.status === 'recusado'
-                      ? <><X className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Não vai</>
-                      : <><Clock className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Aguardando</>}
-                </span>
-              </div>
-              <p className="text-[0.88rem] font-bold text-forte">
-                {formatarDataHora(conv.proximoEnsaio.dataInicio)}
-                {conv.proximoEnsaio.instrumentos.length > 0 ? ` · ${conv.proximoEnsaio.instrumentos.join(', ')}` : ''}
-              </p>
-              {conv.proximoEnsaio.localTexto && (
-                <p className="inline-flex items-center gap-1 text-[0.78rem] text-suave">
-                  <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
-                  {conv.proximoEnsaio.localTexto}
-                </p>
-              )}
-              {!conv.souAutor && conv.proximoEnsaio.meuStatus === 'pendente' ? (
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    disabled={presencaMut.isPending}
-                    onClick={() => presencaMut.mutate({ ensaioId: conv.proximoEnsaio!.id, status: 'confirmado' })}
-                    className="btn-tactil min-h-[44px] rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
-                  >
-                    Confirmar presença
-                  </button>
-                  <button
-                    type="button"
-                    disabled={presencaMut.isPending}
-                    onClick={() => presencaMut.mutate({ ensaioId: conv.proximoEnsaio!.id, status: 'recusado' })}
-                    className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.8rem] font-bold text-erro"
-                  >
-                    Não vou
-                  </button>
-                </div>
-              ) : conv.souAutor ? (
-                <div className="flex gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setAbrirTryout(true)}
-                    className="btn-tactil min-h-[44px] rounded-lg bg-marca px-3 text-[0.78rem] font-bold text-sobre-marca"
-                  >
-                    + Novo tryout
-                  </button>
-                  <Link to="/ensaios" className="btn-tactil flex min-h-[44px] items-center rounded-lg border border-borda bg-fundo px-3 text-[0.78rem] font-bold text-forte no-underline">
-                    Ver em Ensaios
-                  </Link>
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[0.84rem] font-bold text-forte">Candidato aprovado</p>
-                <p className="text-[0.76rem] text-suave">Marque um tryout para testar o som juntos.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAbrirTryout(true)}
-                className="btn-tactil inline-flex min-h-[44px] flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
-              >
-                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                Agendar tryout
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="grid gap-1.5 rounded-xl border border-borda bg-superficie px-3.5 py-2.5 text-[0.86rem]">
-        <SeloCandidatura estado={conv.estadoCandidatura} />
-        <p className="font-semibold text-forte">{textoFaixa}</p>
-      </div>
-
+      {/* Convite do Estou disponível: ação de recusa visível para quem foi convidado */}
       {podeRecusarConvite && (
-        <div className="cartaz grid gap-2.5 rounded-lg p-3.5">
-          <p className="text-[0.86rem] text-texto">
+        <div className="cartaz grid gap-2 rounded-lg p-3">
+          <p className="text-[0.84rem] text-texto">
             {conv.anuncio.titulo} viu seu Estou disponível e já aprovou você para a Vaga. Responda aqui para combinar um ensaio, ou diga que não tem interesse.
           </p>
           <button
             type="button"
             onClick={() => setConfirmacao('sem-interesse')}
-            className="btn-tactil min-h-[44px] rounded-lg border-2 border-forte bg-transparent px-3 text-[0.88rem] font-bold text-forte"
+            className="btn-tactil min-h-[44px] rounded-lg border-2 border-forte bg-transparent px-3 text-[0.86rem] font-bold text-forte"
           >
             Não tenho interesse
           </button>
         </div>
       )}
 
-      {conv.souAutor && !conv.bloqueio && (
-        <div className="grid grid-cols-2 gap-2">
-          {conv.decisao === 'aprovado' ? (
-            <button
-              type="button"
-              onClick={() => decisaoMut.mutate({ decisao: 'pendente', msg: 'Candidato voltou para em análise.' })}
-              className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-superficie px-3 text-[0.85rem] font-bold text-forte"
-            >
-              Voltar p/ análise
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => decisaoMut.mutate({ decisao: 'aprovado', msg: `${conv.outro.nome} aprovado! O candidato recebeu um aviso.` })}
-              className="btn-tactil min-h-[44px] rounded-xl bg-ok-tint px-3 text-[0.85rem] font-bold text-ok"
-            >
-              Aprovar candidato
-            </button>
+      {/* Ação primária única do estado para o Líder */}
+      {conv.souAutor && !conv.bloqueio && conv.decisao === 'pendente' && (
+        <button
+          type="button"
+          disabled={decisaoMut.isPending}
+          onClick={() => decisaoMut.mutate({ decisao: 'aprovado', msg: `${conv.outro.nome} aprovado! O candidato recebeu um aviso.` })}
+          className="btn-tactil min-h-[44px] w-full rounded-xl bg-marca px-3.5 text-[0.88rem] font-bold text-sobre-marca"
+        >
+          Aprovar candidato
+        </button>
+      )}
+
+      {conv.souAutor && !conv.bloqueio && conv.decisao === 'aprovado' && !conv.proximoEnsaio && (
+        <div className="card-compativel flex items-center justify-between gap-2 rounded-xl px-3 py-2">
+          <p className="min-w-0 text-[0.82rem] font-semibold text-forte">Marque um tryout para testar o som juntos.</p>
+          <button
+            type="button"
+            onClick={() => setAbrirTryout(true)}
+            className="btn-tactil inline-flex min-h-[44px] flex-none items-center gap-1.5 rounded-lg bg-marca px-3 text-[0.82rem] font-bold text-sobre-marca"
+          >
+            <CalendarDays className="h-4 w-4" aria-hidden="true" />
+            Agendar tryout
+          </button>
+        </div>
+      )}
+
+      {/* Faixa compacta de Tryout quando já existe agendado */}
+      {conv.proximoEnsaio && (
+        <div className="card-compativel grid gap-1.5 rounded-xl px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1.5 text-[0.84rem] font-bold text-forte">
+              <CalendarDays className="h-4 w-4 flex-none text-marca-texto" aria-hidden="true" />
+              <span className="truncate">
+                {formatarDataHora(conv.proximoEnsaio.dataInicio)}
+                {conv.proximoEnsaio.instrumentos.length > 0 ? ` · ${conv.proximoEnsaio.instrumentos.join(', ')}` : ''}
+              </span>
+            </p>
+            <span className={`inline-flex flex-none items-center gap-1 rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${
+              conv.proximoEnsaio.status === 'confirmado' ? 'bg-ok-tint text-ok'
+                : conv.proximoEnsaio.status === 'recusado' ? 'bg-erro-tint text-erro'
+                : 'bg-aviso-tint text-aviso'
+            }`}>
+              {conv.proximoEnsaio.status === 'confirmado'
+                ? <><Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Confirmado</>
+                : conv.proximoEnsaio.status === 'recusado'
+                  ? <><X className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Não vai</>
+                  : <><Clock className="h-3 w-3" strokeWidth={3} aria-hidden="true" />Aguardando</>}
+            </span>
+          </div>
+          {(conv.proximoEnsaio.localTexto || conv.souAutor) && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex min-w-0 items-center gap-1 text-[0.78rem] text-suave">
+                {conv.proximoEnsaio.localTexto ? (
+                  <>
+                    <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+                    <span className="truncate">{conv.proximoEnsaio.localTexto}</span>
+                  </>
+                ) : (
+                  <span>Tryout agendado</span>
+                )}
+              </span>
+              {conv.souAutor && (
+                <Link
+                  to="/ensaios"
+                  className="-my-2 inline-flex min-h-[44px] flex-none items-center px-1 text-[0.8rem] font-bold text-marca-texto no-underline hover:underline"
+                >
+                  Ver em Ensaios
+                </Link>
+              )}
+            </div>
           )}
-          {conv.decisao === 'recusado' ? (
-            <button
-              type="button"
-              onClick={() => decisaoMut.mutate({ decisao: 'pendente', msg: 'Candidatura reaberta.' })}
-              className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-superficie px-3 text-[0.85rem] font-bold text-forte"
-            >
-              Reconsiderar
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmacao('recusar')}
-              className="btn-tactil min-h-[44px] rounded-xl bg-erro-tint px-3 text-[0.85rem] font-bold text-erro"
-            >
-              Não selecionar
-            </button>
+          {!conv.souAutor && conv.proximoEnsaio.meuStatus === 'pendente' && (
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <button
+                type="button"
+                disabled={presencaMut.isPending}
+                onClick={() => presencaMut.mutate({ ensaioId: conv.proximoEnsaio!.id, status: 'confirmado' })}
+                className="btn-tactil min-h-[44px] rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
+              >
+                Confirmar presença
+              </button>
+              <button
+                type="button"
+                disabled={presencaMut.isPending}
+                onClick={() => presencaMut.mutate({ ensaioId: conv.proximoEnsaio!.id, status: 'recusado' })}
+                className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.8rem] font-bold text-erro"
+              >
+                Não vou
+              </button>
+            </div>
           )}
         </div>
       )}
 
-      {!conv.souAutor && !convite && conv.ativos.length > 0 && !conv.encerrado && conv.decisao !== 'recusado' && (
-        <button
-          type="button"
-          onClick={() => setConfirmacao('retirar')}
-          className="inline-flex min-h-[44px] w-fit items-center text-[0.84rem] font-semibold text-erro underline"
-        >
-          Retirar minha candidatura
-        </button>
-      )}
-
       {conv.decisao === 'recusado' && (
-        <p className="rounded-xl border border-erro/35 bg-erro-tint px-3.5 py-2.5 text-[0.86rem] text-erro">
+        <p className="rounded-xl border border-erro/35 bg-erro-tint px-3.5 py-2.5 text-[0.84rem] text-erro">
           {conv.souAutor
             ? `Você marcou ${conv.outro.nome} como não selecionado. Novas mensagens ficam bloqueadas até reconsiderar.`
             : 'A banda seguiu com outro perfil desta vez. Novas mensagens nesta conversa foram encerradas.'}
         </p>
       )}
       {conv.encerrado && (
-        <p className="rounded-xl border border-aviso/35 bg-aviso-tint px-3.5 py-2.5 text-[0.86rem] text-aviso">
+        <p className="rounded-xl border border-aviso/35 bg-aviso-tint px-3.5 py-2.5 text-[0.84rem] text-aviso">
           {conv.encerrado === 'eu'
             ? 'Você encerrou este contato. Só você pode reabrir.'
             : `${conv.outro.nome} encerrou este contato. Não é possível enviar mensagens.`}
         </p>
       )}
       {conv.bloqueio && (
-        <p className="rounded-xl border border-erro/35 bg-erro-tint px-3.5 py-2.5 text-[0.86rem] text-erro">
+        <p className="rounded-xl border border-erro/35 bg-erro-tint px-3.5 py-2.5 text-[0.84rem] text-erro">
           {conv.bloqueio === 'eu' ? `Você bloqueou ${conv.outro.nome}.` : 'Não é possível enviar mensagens para esta conta.'}
         </p>
       )}
-
-      <details className="text-[0.86rem]">
-        <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold text-suave">⋯ Mais ações</summary>
-        <div className="flex flex-wrap items-center gap-2 pb-1 pt-2">
-          {conv.encerrado === 'eu' ? (
-            <button type="button" onClick={() => executar(() => api.post(`/api/conversas/${conv.id}/reabrir`), 'Contato reaberto.')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
-              Reabrir contato
-            </button>
-          ) : !conv.encerrado && conv.decisao !== 'recusado' ? (
-            <button type="button" onClick={() => setConfirmacao('encerrar')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
-              Encerrar contato
-            </button>
-          ) : null}
-
-          {conv.bloqueio === 'eu' ? (
-            <button type="button" onClick={() => executar(() => api.del(`/api/bloqueios/${conv.outro.id}`), 'Desbloqueado.')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte">
-              Desbloquear
-            </button>
-          ) : (
-            <button type="button" onClick={() => setConfirmacao('bloquear')} className="btn-tactil min-h-[44px] rounded-lg bg-erro-tint px-3 text-[0.82rem] font-bold text-erro">
-              Bloquear
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setAlvoDenuncia({ alvoTipo: 'perfil', alvoId: conv.outro.id, rotulo: `Perfil de ${conv.outro.nome}` })}
-            className="min-h-[44px] px-2 text-[0.82rem] font-semibold text-suave underline"
-          >
-            Denunciar perfil
-          </button>
-        </div>
-      </details>
 
       <ol aria-label="Mensagens" aria-live="polite" className="mensagens my-1 grid gap-2">
         {conv.eventos.map((e, idx) => {
@@ -441,7 +433,7 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
             >
               <span className="sr-only">{minha ? 'Você: ' : `${conv.outro.nome}: `}</span>
               <span className="whitespace-pre-wrap break-words">{e.texto}</span>
-              <span className="mt-1 block text-[0.72rem] opacity-75">
+              <span className="mt-1 block text-[0.75rem] opacity-75">
                 {tempoRelativo(e.em, Date.now())}
                 {!minha && e.id > 0 && (
                   <>
@@ -459,7 +451,7 @@ export function Conversa({ id, embutida = false }: { id: string; embutida?: bool
                           mensagensDeContexto: aoRedor.map(m => ({ id: m.id, texto: m.texto, autor: m.de === eu ? 'Você' : conv.outro.nome }))
                         });
                       }}
-                      className="min-h-6 border-0 bg-transparent p-0 text-[0.74rem] text-inherit underline"
+                      className="min-h-6 border-0 bg-transparent p-0 text-[0.75rem] text-inherit underline"
                     >
                       Denunciar
                     </button>
