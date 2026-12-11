@@ -20,6 +20,7 @@ import { criarContatos } from './dominio/contatos.js';
 import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
+import { criarEnquetes } from './dominio/enquetes.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
 import { criarLimites, type LimitesPersonalizados } from './dominio/limites.js';
 import { criarObservabilidade, type EnviadorAlerta, type ServicoObservabilidade } from './dominio/observabilidade.js';
@@ -99,6 +100,7 @@ export function criarApp({
   const alerta = criarAlertaDeVagas({ db, agora, banda, avisos, enviarPush: (id, carga) => push.notificar(id, carga), aoFundo });
   const anuncios = criarAnuncios({ db, agora, banda, alerta, avisos });
   const ensaios = criarEnsaios({ db, agora, banda, avisos });
+  const enquetes = criarEnquetes({ db, agora, banda, avisos });
   const estouDisponivel = criarEstouDisponivel({ db, agora, banda });
   const contatos = criarContatos({ db, agora, anuncios, banda, estouDisponivel, avisos, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
   const perfis = criarPerfis({ db, agora, anuncios, contatos, estouDisponivel });
@@ -428,7 +430,23 @@ export function criarApp({
     return c.json({ ok: true });
   });
 
-  // ---------------- ensaios e tryouts ----------------
+  // ---------------- ensaios, enquetes e tryouts ----------------
+  app.get('/api/ensaios/enquetes', async c => c.json(await enquetes.listar(exigirSessao(c))));
+  app.post('/api/ensaios/enquetes', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('ensaio', s.usuario.id);
+    return c.json(await enquetes.criar(s, c.get('corpo')), 201);
+  });
+  app.post('/api/ensaios/enquetes/:id/voto', async c => {
+    await enquetes.votar(exigirSessao(c), c.req.param('id'), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/ensaios/enquetes/:id/confirmar', async c => c.json(await enquetes.confirmar(exigirSessao(c), c.req.param('id'), c.get('corpo'))));
+  app.delete('/api/ensaios/enquetes/:id', async c => {
+    await enquetes.cancelar(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
   app.get('/api/ensaios', async c => c.json(await ensaios.listar(exigirSessao(c))));
   app.post('/api/ensaios', async c => {
     const s = exigirSessao(c);

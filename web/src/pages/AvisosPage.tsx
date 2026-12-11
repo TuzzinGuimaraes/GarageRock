@@ -225,6 +225,8 @@ export function AvisosPage() {
               const pendente = comPresenca.has(n.id);
               // Lembrete da véspera (ticket 15): vem do app, não de uma pessoa, e leva ao próprio Ensaio.
               const lembrete = n.evento === 'lembrete';
+              const enqueteConfirmada = n.evento === 'enquete-confirmada';
+              const enquete = n.evento === 'enquete-aberta' || n.evento === 'enquete-cancelada';
               return (
                 <li
                   key={n.id}
@@ -232,11 +234,11 @@ export function AvisosPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 text-[0.75rem] font-bold uppercase tracking-wider text-marca-texto">
-                      {lembrete
+                      {lembrete || enquete || enqueteConfirmada
                         ? <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                         : serie ? <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
                         : <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />}
-                      {lembrete ? 'Lembrete de ensaio' : serie ? 'Ensaio toda semana' : 'Ensaio / Tryout'}{seloNovo}
+                      {lembrete ? 'Lembrete de ensaio' : enqueteConfirmada ? 'Horário confirmado' : enquete ? 'Enquete de ensaio' : serie ? 'Ensaio toda semana' : 'Ensaio / Tryout'}{seloNovo}
                     </span>
                     {ens && !serie && <SeloPresenca status={ens.meuStatus} compacto />}
                   </div>
@@ -250,7 +252,7 @@ export function AvisosPage() {
                     )}
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <strong className="text-forte">{n.titulo}</strong>
-                      <span className="text-[0.86rem] text-texto">{lembrete ? n.resumo : `${n.de.nome} ${n.resumo}`}.</span>
+                      <span className="text-[0.86rem] text-texto">{lembrete || enqueteConfirmada ? n.resumo : `${n.de.nome} ${n.resumo}`}.</span>
                       {ens?.localTexto && (
                         <span className="inline-flex items-center gap-1 text-[0.78rem] text-suave">
                           <MapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
@@ -282,11 +284,11 @@ export function AvisosPage() {
                   ) : (
                     <div className="flex gap-2">
                       <Link
-                        to={lembrete || serie ? n.url : '/ensaios'}
+                        to={lembrete || serie || enqueteConfirmada ? n.url : '/ensaios'}
                         onClick={() => marcarUm(n.id)}
                         className="btn-tactil flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte no-underline"
                       >
-                        {lembrete ? 'Ver o ensaio' : 'Ver em Ensaios'}
+                        {lembrete || enqueteConfirmada ? 'Ver o ensaio' : 'Ver em Ensaios'}
                       </Link>
                       {n.contatoId && (
                         <Link

@@ -30,6 +30,9 @@ interface DadosDoEvento {
   lembrete: object;
   'serie-marcada': object;
   'serie-cancelada': object;
+  'enquete-aberta': { tituloEnquete: string; opcoes: number[] };
+  'enquete-confirmada': object;
+  'enquete-cancelada': { tituloEnquete: string };
 }
 
 interface Referencias {
@@ -62,7 +65,10 @@ const TIPO: Record<EventoAviso, TipoAviso> = {
   presenca: 'ensaio',
   lembrete: 'ensaio',
   'serie-marcada': 'ensaio',
-  'serie-cancelada': 'ensaio'
+  'serie-cancelada': 'ensaio',
+  'enquete-aberta': 'ensaio',
+  'enquete-confirmada': 'ensaio',
+  'enquete-cancelada': 'ensaio'
 };
 
 /** O que a leitura de um Aviso traz do banco para montar o texto. */
@@ -186,7 +192,47 @@ const TEXTOS: { [E in EventoAviso]: (c: Contexto, d: DadosDoEvento[E]) => Texto 
     if (!e) return null;
     const resumo = `cancelou "${e.titulo}" (${regraDe(e)}) a partir de ${diaDe(e.dataInicio)}`;
     return { resumo, url: '/ensaios', push: { titulo: `Ensaio cancelado · ${c.banda}`, corpo: `${c.de} ${resumo}.`, url: '/ensaios' } };
-  }
+  },
+  'enquete-aberta': (c, d) => {
+    const datas = (d.opcoes ?? []).slice().sort((a, b) => a - b).map(quando);
+    const resumo = datas.length
+      ? `abriu enquete para "${d.tituloEnquete}" (${datas.length} opções, a partir de ${datas[0]})`
+      : `abriu enquete para "${d.tituloEnquete}"`;
+    return {
+      resumo,
+      url: '/ensaios',
+      push: {
+        titulo: `Combinar horário · ${c.banda}`,
+        corpo: datas.length
+          ? `${c.de} abriu enquete para "${d.tituloEnquete}" (${datas.join(', ')}).`
+          : `${c.de} abriu enquete para "${d.tituloEnquete}".`,
+        url: '/ensaios'
+      }
+    };
+  },
+  'enquete-confirmada': ({ ensaio: e, ...c }) => {
+    if (!e) return null;
+    const resumo = `Horário confirmado para "${e.titulo}" (${quando(e.dataInicio)})`;
+    const url = `/ensaios?ensaio=${e.id}`;
+    return {
+      resumo,
+      url,
+      push: {
+        titulo: `Horário confirmado · ${c.banda}`,
+        corpo: `${resumo}.`,
+        url
+      }
+    };
+  },
+  'enquete-cancelada': (c, d) => ({
+    resumo: `cancelou a enquete "${d.tituloEnquete}"`,
+    url: '/ensaios',
+    push: {
+      titulo: `Enquete cancelada · ${c.banda}`,
+      corpo: `${c.de} cancelou a enquete "${d.tituloEnquete}".`,
+      url: '/ensaios'
+    }
+  })
 };
 
 const EVENTOS = new Set(Object.keys(TIPO));

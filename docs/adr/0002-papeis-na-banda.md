@@ -10,6 +10,9 @@ Integrante é o Líder mais quem tem vínculo confirmado (`vinculado`). Quem ace
 | Cancelar Ensaio | Quem marcou ou o Líder |
 | Remover anotação de outra pessoa | Líder |
 | Responder Presença | Quem foi chamado e ainda é Integrante, inclusive quem entrou depois de o Ensaio ser marcado; o Candidato chamado para um Tryout |
+| Abrir Enquete de ensaio | Qualquer Integrante |
+| Confirmar ou cancelar Enquete de ensaio | Quem abriu ou o Líder |
+| Votar em Enquete de ensaio | Integrantes da Banda (inclusive quem entrou depois de aberta) e Candidatos chamados |
 
 Não há segundo Líder nem transferência de liderança no piloto. Isso volta junto com a revisão do ADR 0001.
 
@@ -18,3 +21,4 @@ Não há segundo Líder nem transferência de liderança no piloto. Isso volta j
 - A tabela vive em `server/dominio/banda.ts` (`pode`, `exigir`); Anúncios, Candidaturas e Ensaios perguntam a esse módulo. A regra de cancelar só por quem marcou ou pelo Líder, decidida em 09/12/2026, está no código: o servidor devolve `podeCancelar` em cada Ensaio e a tela só mostra "Cancelar" para quem pode. Cada linha da tabela tem teste em `test/api/papeis-na-banda.test.ts`; a do Estou disponível, em `test/api/estou-disponivel.test.ts`.
 - Quem sai da Banda deixa de ver os Ensaios dela e não responde mais Presença.
 - Ensaio que se repete (ticket 16): cancelar "Este e os próximos" segue a linha de cancelar, com quem marcou a série ou o Líder. Editar, com "Só este" ou "Este e os próximos", e trazer uma Pendência para a Pauta seguem a linha de marcar e editar. Os casos ficam em `test/api/ensaio-que-se-repete.test.ts`.
+- Enquete de ensaio: abrir exige ser Integrante; confirmar ou cancelar segue a regra de `criadorId` ou Líder em `server/dominio/banda.ts` (o servidor devolve `podeEncerrar` e a tela oculta os botões para os demais); votar exige ser Integrante atual da Banda ou Candidato chamado. Os casos ficam em `test/api/enquetes.test.ts`.

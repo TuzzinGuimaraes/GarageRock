@@ -1076,6 +1076,129 @@ export function registrarJornadas(desktop: boolean) {
     }
   });
 
+  // ---- Disponibilidade de turnos e Enquete de ensaio ----
+
+  test('Disponibilidade: definir turno no Perfil, ver sugestão no Estou disponível e destaque no Mural', async () => {
+    const fabi = await pessoa();
+    try {
+      // Lia define turnos habituais na banda "Trio de garagem"
+      await lia.goto(base + '/meus-anuncios');
+      await lia.getByRole('link', { name: /Trio de garagem/ }).click();
+      await lia.getByRole('tab', { name: 'Banda' }).click();
+      await lia.getByRole('link', { name: 'Editar textos' }).click();
+      await lia.getByRole('heading', { name: 'Editar anúncio' }).waitFor();
+      await lia.locator('.marcador', { hasText: /^Semana à noite$/ }).click();
+      await lia.locator('.marcador', { hasText: /^Sábado$/ }).click();
+      await lia.getByRole('button', { name: 'Salvar alterações' }).click();
+      await lia.getByText('Alterações salvas.').waitFor();
+
+      // Fabi cria conta, define Sábado no Perfil e vê sugestão no Estou disponível
+      const email = `fabi-disp-${desktop ? 'desk' : 'mob'}@exemplo.com`;
+      await cadastrar(fabi, { email, nome: 'Fabi', instrumentos: ['Bateria'], intencao: 'achar', regiao: 'Taguatinga', nivel: 'Iniciante' });
+      await fabi.goto(base + '/perfil/editar');
+      await fabi.getByRole('heading', { name: 'Editar perfil' }).waitFor();
+      await fabi.locator('.marcador', { hasText: /^Sábado$/ }).click();
+      await fabi.getByRole('button', { name: 'Salvar perfil' }).click();
+      await fabi.getByText('Perfil salvo.').waitFor();
+
+      // No Estou disponível, o turno Sábado já vem marcado a partir do Perfil
+      await fabi.goto(base + '/estou-disponivel');
+      await fabi.getByRole('heading', { name: 'Estou disponível' }).waitFor();
+      assert.equal(await fabi.getByRole('checkbox', { name: /^Sábado$/ }).isChecked(), true);
+      await fabi.getByRole('button', { name: 'Publicar Estou disponível' }).click();
+      await fabi.getByRole('heading', { name: 'Pronto, você está disponível' }).waitFor();
+
+      // No Mural, vê ambos os turnos da banda e o destaque de turno em comum ("bate com você") sem esconder nada
+      await fabi.goto(base + '/mural');
+      const cartaoTrio = fabi.getByRole('link', { name: /Trio de garagem/ });
+      await cartaoTrio.waitFor();
+      const textoCard = (await cartaoTrio.textContent())!;
+      assert.match(textoCard, /Semana à noite/);
+      assert.match(textoCard, /Sábado\s*\(bate com você\)/);
+      assert.deepEqual(erros, []);
+    } finally {
+      await fabi.context().close();
+    }
+  });
+
+  test('Enquete de ensaio: Líder abre com 2 opções, Integrante recebe Aviso e vota na 2ª opção, Líder confirma e ambos aparecem confirmados no Ensaio', async () => {
+    const vera = await pessoa();
+    try {
+      await lia.goto(base + '/ensaios');
+      await lia.getByRole('button', { name: 'Novo' }).click();
+      const folha = lia.locator('dialog[open]');
+      await folha.getByRole('tab', { name: 'Combinar horário' }).click();
+      assert.equal(await folha.getByLabel(/Repetir toda semana/).count(), 0, 'Repetir toda semana fica oculto na enquete');
+
+      await folha.getByLabel('Título do ensaio').fill('Ensaio de repertório');
+      const d1 = chaveDoDia(Date.now() + 4 * 86_400_000);
+      const d2 = chaveDoDia(Date.now() + 5 * 86_400_000);
+      await folha.getByLabel('Data da opção 1').fill(d1);
+      await folha.getByLabel('Horário da opção 1').fill('19:00');
+      await folha.getByLabel('Data da opção 2').fill(d2);
+      await folha.getByLabel('Horário da opção 2').fill('20:00');
+
+      // Testa adicionar e remover uma 3ª opção
+      await folha.getByRole('button', { name: 'Outra opção' }).click();
+      await folha.getByLabel('Data da opção 3').waitFor();
+      await folha.getByRole('button', { name: 'Remover opção 3' }).click();
+      assert.equal(await folha.getByLabel('Data da opção 3').count(), 0);
+
+      await folha.getByRole('button', { name: 'Abrir enquete' }).click();
+      await lia.getByText('Enquete aberta! Os participantes foram avisados.').waitFor();
+
+      const secaoLia = lia.getByRole('region', { name: 'Horários em votação' });
+      await secaoLia.getByRole('heading', { name: 'Ensaio de repertório' }).waitFor();
+      await secaoLia.getByRole('button', { name: 'Confirmar este horário' }).first().waitFor();
+      await secaoLia.getByRole('button', { name: 'Cancelar enquete' }).waitFor();
+
+      // Vera (Integrante) recebe o Aviso, vai para Ensaios e vota na 2ª opção (sem ver botões de confirmar/cancelar)
+      await vera.goto(base + '/entrar');
+      await vera.locator('input[name=email]').fill('vera@exemplo.com');
+      await vera.locator('input[name=senha]').fill('senha-segura');
+      await vera.getByRole('button', { name: 'Entrar' }).click();
+      await vera.getByRole('link', { name: /Meu perfil/ }).waitFor();
+
+      await vera.goto(base + '/avisos');
+      const avisoEnq = vera.locator('.aviso.ensaio', { hasText: 'Enquete de ensaio' }).first();
+      await avisoEnq.waitFor();
+      assert.match((await avisoEnq.textContent())!, /Ensaio de repertório/);
+      await avisoEnq.getByRole('link', { name: 'Ver em Ensaios' }).click();
+      await vera.waitForURL(/\/ensaios/);
+
+      const secaoVera = vera.getByRole('region', { name: 'Horários em votação' });
+      await secaoVera.getByRole('heading', { name: 'Ensaio de repertório' }).waitFor();
+      assert.equal(await secaoVera.getByRole('button', { name: 'Confirmar este horário' }).count(), 0);
+      assert.equal(await secaoVera.getByRole('button', { name: 'Cancelar enquete' }).count(), 0);
+
+      const opcoesVera = secaoVera.getByRole('list', { name: 'Opções de Ensaio de repertório' }).getByRole('listitem');
+      await opcoesVera.nth(0).getByRole('button', { name: 'Não posso' }).click();
+      await opcoesVera.nth(1).getByRole('button', { name: 'Posso', exact: true }).click();
+      await opcoesVera.nth(1).getByText('2 podem').waitFor();
+
+      // Lia recarrega, vê "2 podem" na 2ª opção e confirma esse horário
+      await lia.reload();
+      const opcoesLia = lia.getByRole('list', { name: 'Opções de Ensaio de repertório' }).getByRole('listitem');
+      await opcoesLia.nth(1).getByText('2 podem').waitFor();
+      await opcoesLia.nth(1).getByRole('button', { name: 'Confirmar este horário' }).click();
+      await lia.getByText('Horário confirmado! O ensaio já está em Próximos.').waitFor();
+
+      // Enquete some e o Ensaio oficial aparece em Próximos já com Lia e Vera confirmadas
+      await lia.getByRole('region', { name: 'Horários em votação' }).waitFor({ state: 'detached' });
+      const linkEnsaio = lia.getByRole('link', { name: /Ensaio de repertório/ }).first();
+      await linkEnsaio.waitFor();
+      await linkEnsaio.click();
+      const cartaoDet = lia.locator('article', { hasText: 'Ensaio de repertório' });
+      await cartaoDet.waitFor();
+      const textoDet = (await cartaoDet.textContent())!;
+      assert.match(textoDet, /Lia.*Vou/s);
+      assert.match(textoDet, /Vera.*Vou/s);
+      assert.deepEqual(erros, []);
+    } finally {
+      await vera.context().close();
+    }
+  });
+
   // ---- Extras do piloto: prévia padrão, referências vivas, compartilhar Ensaio e agenda (.ics / Google Agenda) ----
 
   test('Extras do piloto: convite de gravação, referências com plataforma, compartilhar Ensaio e exportar agenda', async () => {

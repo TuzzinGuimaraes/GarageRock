@@ -2,7 +2,7 @@
 // aberta naquele instrumento vê. Não é diretório: não há busca por nome, ranking nem lista pública.
 import { and, eq, gt, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { anuncios, bloqueios, contatos, estouDisponivel, usuarios, vagas } from '../db/schema.js';
-import { json } from './comum.js';
+import { json, parsearDisponibilidade } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
@@ -57,6 +57,7 @@ export function criarEstouDisponivel({ db, agora, banda: servicoBanda }: { db: B
       instrumentos: json<string[]>(o.instrumentos, []),
       nivel: NIVEIS.find(n => n === o.nivel) as Nivel,
       regiao: REGIOES.find(r => r === o.regiao) as Regiao,
+      disponibilidade: parsearDisponibilidade(o.disponibilidade),
       frase: o.frase,
       pausado: Boolean(o.pausado),
       expirada: expirada(o),
@@ -89,7 +90,14 @@ export function criarEstouDisponivel({ db, agora, banda: servicoBanda }: { db: B
     async publicar(ctx: ContextoSessao, entrada: unknown): Promise<EstouDisponivel> {
       const d = validar(estouDisponivelSchema, entrada);
       const t = agora();
-      const campos = { instrumentos: JSON.stringify(d.instrumentos), nivel: d.nivel, regiao: d.regiao, frase: d.frase, confirmadoEm: t };
+      const campos = {
+        instrumentos: JSON.stringify(d.instrumentos),
+        nivel: d.nivel,
+        regiao: d.regiao,
+        disponibilidade: JSON.stringify(d.disponibilidade),
+        frase: d.frase,
+        confirmadoEm: t
+      };
       const [o] = await db.orm.insert(estouDisponivel)
         .values({ usuarioId: ctx.usuario.id, ...campos, criadoEm: t })
         .onConflictDoUpdate({ target: estouDisponivel.usuarioId, set: campos })
@@ -148,6 +156,7 @@ export function criarEstouDisponivel({ db, agora, banda: servicoBanda }: { db: B
           instrumentos: instrumentosDe(l.oferta),
           nivel: l.oferta.nivel as Nivel,
           regiao: l.oferta.regiao as Regiao,
+          disponibilidade: parsearDisponibilidade(l.oferta.disponibilidade),
           frase: l.oferta.frase,
           confirmadoEm: l.oferta.confirmadoEm,
           contatoId: contatoPor.get(l.oferta.usuarioId) ?? null

@@ -49,6 +49,10 @@ export const CIDADE_PILOTO = 'Brasília';
 
 export const DECISOES_CANDIDATURA = ['pendente', 'aprovado', 'recusado'] as const;
 
+export const TURNOS_DISPONIBILIDADE = ['Semana (manhã/tarde)', 'Semana à noite', 'Sábado', 'Domingo'] as const;
+
+export type TurnoDisponibilidade = (typeof TURNOS_DISPONIBILIDADE)[number];
+
 export type Regiao = (typeof REGIOES)[number];
 export type Nivel = (typeof NIVEIS)[number];
 export type NivelVaga = (typeof NIVEIS_VAGA)[number];

@@ -21,7 +21,7 @@ test('o músico publica, edita, pausa, retoma e retira a oferta; há uma só por
   assert.equal(publicada.status, 200);
   assert.deepEqual(
     { ...publicada.dados, confirmadoEm: undefined, criadoEm: undefined, expiraEm: undefined },
-    { instrumentos: ['Bateria'], nivel: 'Iniciante', regiao: 'Ceilândia', frase: 'Toco há um ano, quero banda de rock.',
+    { instrumentos: ['Bateria'], nivel: 'Iniciante', regiao: 'Ceilândia', disponibilidade: [], frase: 'Toco há um ano, quero banda de rock.',
       pausado: false, expirada: false, pedirConfirmacao: false, confirmadoEm: undefined, criadoEm: undefined, expiraEm: undefined }
   );
   assert.equal(publicada.dados.confirmadoEm, app.relogio.t);
@@ -154,7 +154,7 @@ test('só a Líder com Vaga aberta naquele instrumento vê a oferta, da mesma Re
   const caio = r.dados[0];
   assert.deepEqual(
     { ...caio, usuario: caio.usuario.nome, confirmadoEm: undefined },
-    { usuario: 'Caio', instrumentos: ['Bateria'], nivel: 'Iniciante', regiao: 'Gama', frase: 'Toco há um ano, quero banda de rock.', confirmadoEm: undefined, contatoId: null }
+    { usuario: 'Caio', instrumentos: ['Bateria'], nivel: 'Iniciante', regiao: 'Gama', disponibilidade: [], frase: 'Toco há um ano, quero banda de rock.', confirmadoEm: undefined, contatoId: null }
   );
 
   // A Vaga de Voz não traz ninguém de Bateria

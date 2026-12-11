@@ -17,8 +17,9 @@ export type PapelNaBanda = 'lider' | 'integrante' | 'aceito' | 'candidato' | nul
 export type AcaoNaBanda =
   | 'ver'
   | 'gerir' // Vagas, Candidaturas (decidir), Efetivar, Convites e Link da banda
-  | 'ensaiar' // marcar e editar Ensaio, escrever na Pauta e no Pós-ensaio
+  | 'ensaiar' // marcar e editar Ensaio, escrever na Pauta e no Pós-ensaio, abrir Enquete de ensaio
   | 'cancelar-ensaio' // quem marcou (`criadorId`) ou o Líder
+  | 'encerrar-enquete' // confirmar ou cancelar Enquete de ensaio: quem abriu (`criadorId`) ou o Líder
   | 'remover-anotacao-alheia';
 
 /** Integrantes de uma Banda com os instrumentos de cada um, na ordem da Formação (Líder primeiro). */
@@ -31,6 +32,7 @@ const MENSAGENS: Record<AcaoNaBanda, string> = {
   gerir: 'Só o líder da banda pode fazer isso.',
   ensaiar: 'Apenas integrantes vinculados da banda podem gerenciar ensaios.',
   'cancelar-ensaio': 'Só quem marcou o ensaio ou o líder da banda pode cancelá-lo.',
+  'encerrar-enquete': 'Só quem abriu a enquete ou o líder da banda pode encerrá-la.',
   'remover-anotacao-alheia': 'Apenas quem escreveu ou o líder da banda pode remover esta anotação.'
 };
 
@@ -41,7 +43,8 @@ export function pode(papel: PapelNaBanda, acao: AcaoNaBanda, { usuarioId, criado
     case 'gerir':
     case 'remover-anotacao-alheia': return papel === 'lider';
     case 'ensaiar': return papel === 'lider' || papel === 'integrante';
-    case 'cancelar-ensaio': return papel === 'lider' || (papel === 'integrante' && criadorId === usuarioId);
+    case 'cancelar-ensaio':
+    case 'encerrar-enquete': return papel === 'lider' || (papel === 'integrante' && criadorId === usuarioId);
   }
 }
 

@@ -14,6 +14,7 @@ import { Capa } from '../components/Capa.tsx';
 import { IconeInstrumento } from '../components/IconeInstrumento.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
+import { ChipsDisponibilidade } from '../components/SeletorDisponibilidade.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia } from '../components/FolhaDenuncia.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
@@ -240,6 +241,11 @@ export function AnuncioPage() {
               <div className="mt-1 text-[0.84rem] font-bold leading-snug text-forte">{a.objetivo}</div>
             </div>
           </div>
+          {a.disponibilidade.length > 0 && (
+            <div className="pt-0.5">
+              <ChipsDisponibilidade turnos={a.disponibilidade} emComumCom={usuario?.disponibilidade} rotuloComum="bate com você" />
+            </div>
+          )}
         </section>
 
         {/* 3. Sobre o som + Links */}
