@@ -11,6 +11,7 @@ import {
   Moon,
   Music2,
   Plus,
+  Shield,
   Sun,
   Users
 } from 'lucide-react';
@@ -23,11 +24,68 @@ import { useAppUi } from '../lib/toast.tsx';
 import { ModalBloqueioSala, ModalFormSala, SecaoSalas } from './SecaoSalas.tsx';
 import { ModalCadastrarAluno, ModalSenhaTemporaria, SecaoAlunosEquipe, type InfoSenhaTemporaria } from './SecaoAlunosEquipe.tsx';
 import { CartaoReservaEscola, ModalRecusarReserva, SecaoAgenda, SecaoReservas } from './SecaoReservasAgenda.tsx';
+import { FiltroMultiEscolas, type ComEscola } from './FiltroMultiEscolas.tsx';
 
 type SecaoId = 'visao' | 'reservas' | 'agenda' | 'salas' | 'alunos';
 
+interface VisaoAgregada {
+  mesReferencia: string;
+  metricas: VisaoGeralEscola['metricas'];
+  pendentes: ComEscola<ReservaEscola>[];
+  usoPorSala: ComEscola<VisaoGeralEscola['usoPorSala'][number]>[];
+  alunosDisponiveis: ComEscola<VisaoGeralEscola['alunosDisponiveis'][number]>[];
+}
+
+function agregarVisoes(listas: { escola: EscolaResumo; dados: VisaoGeralEscola }[]): VisaoAgregada {
+  const base = listas[0].dados;
+  const zero: VisaoGeralEscola['metricas'] = {
+    totalAlunos: 0,
+    alunosAdultos: 0,
+    alunosMenores: 0,
+    bandasComAlunos: 0,
+    alunosEmBandas: 0,
+    ensaiosMesTotal: 0,
+    ensaiosAprovadosMes: 0,
+    ensaiosRealizadosMes: 0,
+    ensaiosPendentesMes: 0,
+    ensaiosRecusadosMes: 0,
+    salasAtivas: 0,
+    salasTotal: 0,
+    horasReservadasMes: 0
+  };
+  for (const { dados } of listas) {
+    const m = dados.metricas;
+    zero.totalAlunos += m.totalAlunos;
+    zero.alunosAdultos += m.alunosAdultos;
+    zero.alunosMenores += m.alunosMenores;
+    zero.bandasComAlunos += m.bandasComAlunos;
+    zero.alunosEmBandas += m.alunosEmBandas;
+    zero.ensaiosMesTotal += m.ensaiosMesTotal;
+    zero.ensaiosAprovadosMes += m.ensaiosAprovadosMes;
+    zero.ensaiosRealizadosMes += m.ensaiosRealizadosMes;
+    zero.ensaiosPendentesMes += m.ensaiosPendentesMes;
+    zero.ensaiosRecusadosMes += m.ensaiosRecusadosMes;
+    zero.salasAtivas += m.salasAtivas;
+    zero.salasTotal += m.salasTotal;
+    zero.horasReservadasMes = Math.round((zero.horasReservadasMes + m.horasReservadasMes) * 10) / 10;
+  }
+  return {
+    mesReferencia: base.mesReferencia,
+    metricas: zero,
+    pendentes: listas
+      .flatMap(({ escola, dados }) => dados.pendentes.map(r => ({ ...r, _escolaId: escola.id, _escolaNome: escola.nome })))
+      .sort((a, b) => a.dataInicio - b.dataInicio),
+    usoPorSala: listas
+      .flatMap(({ escola, dados }) => dados.usoPorSala.map(s => ({ ...s, _escolaId: escola.id, _escolaNome: escola.nome })))
+      .sort((a, b) => b.horasMes - a.horasMes),
+    alunosDisponiveis: listas
+      .flatMap(({ escola, dados }) => dados.alunosDisponiveis.map(a => ({ ...a, _escolaId: escola.id, _escolaNome: escola.nome })))
+  };
+}
+
 export function EscolaPage() {
   const { usuario } = useSessao();
+  const ehAdmin = usuario?.papel === 'admin';
   const atualizarSessao = useAtualizarSessao();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -42,27 +100,64 @@ export function EscolaPage() {
   });
 
   const escolas = minhasQuery.data || [];
-  const escolaParam = Number(params.get('escola')) || 0;
-  const escolaAtiva = escolas.find(e => e.id === escolaParam) ?? escolas[0] ?? null;
+  const escolasSelecionadas: EscolaResumo[] = (() => {
+    if (!escolas.length) return [];
+    if (ehAdmin) {
+      const paramMulti = params.get('escolas') || params.get('escola') || '';
+      const ids = paramMulti.split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
+      if (ids.length > 0) {
+        const filtradas = escolas.filter(e => ids.includes(e.id));
+        if (filtradas.length > 0) return filtradas;
+      }
+      return escolas;
+    }
+    const escolaParam = Number(params.get('escola')) || 0;
+    const unica = escolas.find(e => e.id === escolaParam) ?? escolas[0];
+    return unica ? [unica] : [];
+  })();
+
+  const escolaAtiva = escolasSelecionadas[0] ?? null;
+  const idsKey = escolasSelecionadas.map(e => e.id).join(',');
   const secaoParam = params.get('secao') as SecaoId | null;
   const secao: SecaoId = (['visao', 'reservas', 'agenda', 'salas', 'alunos'] as const).includes(secaoParam as SecaoId)
     ? (secaoParam as SecaoId)
     : 'visao';
   const semanaIso = params.get('semana') || chaveDoDia(Date.now(), { fuso: FUSO_BRASILIA });
 
-  const irPara = (novaSecao: SecaoId, extras?: { escolaId?: number; semana?: string }) => {
+  const irPara = (novaSecao: SecaoId, extras?: { escolaId?: number; escolaIds?: number[]; semana?: string }) => {
     const next = new URLSearchParams(params);
     next.set('secao', novaSecao);
-    if (extras?.escolaId) next.set('escola', String(extras.escolaId));
-    else if (escolaAtiva) next.set('escola', String(escolaAtiva.id));
+    if (ehAdmin) {
+      if (extras?.escolaIds) {
+        if (extras.escolaIds.length === escolas.length || extras.escolaIds.length === 0) next.delete('escolas');
+        else next.set('escolas', extras.escolaIds.join(','));
+      } else if (params.get('escola') && !params.get('escolas')) {
+        if (escolasSelecionadas.length > 0 && escolasSelecionadas.length < escolas.length) {
+          next.set('escolas', escolasSelecionadas.map(e => e.id).join(','));
+        }
+      }
+      next.delete('escola');
+    } else if (extras?.escolaId) {
+      next.set('escola', String(extras.escolaId));
+    } else if (escolaAtiva) {
+      next.set('escola', String(escolaAtiva.id));
+    }
     if (extras?.semana) next.set('semana', extras.semana);
     setParams(next);
   };
 
   const visaoQuery = useQuery({
-    queryKey: escolaAtiva ? qk.escolaVisaoGeral(escolaAtiva.id) : ['escola', 0, 'visao-geral'],
-    queryFn: () => api.get<VisaoGeralEscola>(`/api/escola/${escolaAtiva ? escolaAtiva.id : 0}/visao-geral`),
-    enabled: Boolean(escolaAtiva)
+    queryKey: ['escola', 'multi', idsKey, 'visao-geral'],
+    queryFn: async () => {
+      const listas = await Promise.all(
+        escolasSelecionadas.map(async e => ({
+          escola: e,
+          dados: await api.get<VisaoGeralEscola>(`/api/escola/${e.id}/visao-geral`)
+        }))
+      );
+      return agregarVisoes(listas);
+    },
+    enabled: escolasSelecionadas.length > 0
   });
 
   const sair = async () => {
@@ -101,6 +196,21 @@ export function EscolaPage() {
   }
 
   if (!escolaAtiva) {
+    if (ehAdmin) {
+      return (
+        <main className="mx-auto grid max-w-[540px] gap-4 px-6 py-20 text-center">
+          <div className="grid justify-items-center gap-3 rounded-xl border-2 border-dashed border-borda bg-superficie p-8">
+            <h1 className="font-display text-[1.45rem] font-bold text-forte">Nenhuma escola parceira cadastrada</h1>
+            <p className="m-0 text-[0.88rem] text-suave">
+              Cadastre a primeira escola em Administração para acompanhar salas, alunos e reservas aqui.
+            </p>
+            <Link to="/admin" className="btn-tactil inline-flex min-h-[44px] items-center rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline">
+              Ir para Escolas
+            </Link>
+          </div>
+        </main>
+      );
+    }
     return (
       <main className="mx-auto grid max-w-[540px] gap-4 px-6 py-20 text-center">
         <div className="grid justify-items-center gap-3 rounded-xl border-2 border-dashed border-borda bg-superficie p-8">
@@ -139,7 +249,7 @@ export function EscolaPage() {
             </span>
             <div>
               <span className="block text-[1rem] font-extrabold leading-tight text-forte">Garage Rock</span>
-              <span className="block text-[0.78rem] text-suave">Painel da Escola</span>
+              <span className="block text-[0.78rem] text-suave">{ehAdmin ? 'Painel das escolas' : 'Painel da Escola'}</span>
             </div>
           </div>
           <button
@@ -152,18 +262,26 @@ export function EscolaPage() {
           </button>
         </div>
 
-        <label className="grid gap-1">
-          <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Escola ativa</span>
-          <select
-            aria-label="Escolher escola"
-            title={escolaAtiva.nome}
-            value={escolaAtiva.id}
-            onChange={e => irPara(secao, { escolaId: Number(e.target.value) })}
-            className="min-h-[44px] w-full truncate rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] font-bold text-forte"
-          >
-            {escolas.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
-          </select>
-        </label>
+        {ehAdmin ? (
+          <FiltroMultiEscolas
+            todas={escolas}
+            selecionadasIds={escolasSelecionadas.map(e => e.id)}
+            aoMudar={ids => irPara(secao, { escolaIds: ids })}
+          />
+        ) : (
+          <label className="grid gap-1">
+            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Escola ativa</span>
+            <select
+              aria-label="Escolher escola"
+              title={escolaAtiva.nome}
+              value={escolaAtiva.id}
+              onChange={e => irPara(secao, { escolaId: Number(e.target.value) })}
+              className="min-h-[44px] w-full truncate rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] font-bold text-forte"
+            >
+              {escolas.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
+            </select>
+          </label>
+        )}
 
         <nav className="grid gap-1">
           {itensMenu.map(item => {
@@ -199,8 +317,19 @@ export function EscolaPage() {
         <div className="mt-auto grid gap-2 border-t border-borda pt-3">
           <div className="text-[0.82rem] text-suave">
             <strong className="block text-[0.88rem] text-forte">{usuario?.nome}</strong>
-            Gestor · {escolaAtiva.regiao}
+            {ehAdmin
+              ? `Admin · ${escolasSelecionadas.length} escola(s)`
+              : `Gestor · ${escolaAtiva.regiao}`}
           </div>
+          {ehAdmin && (
+            <Link
+              to="/admin"
+              className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.84rem] font-bold text-forte no-underline hover:bg-alta"
+            >
+              <Shield className="h-4 w-4" aria-hidden="true" />
+              Cadastro de escolas
+            </Link>
+          )}
           <Link
             to="/"
             className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.84rem] font-bold text-forte no-underline hover:bg-alta"
@@ -222,55 +351,68 @@ export function EscolaPage() {
       <main className="mx-auto w-full max-w-[1200px] px-4 py-6 lg:px-8">
         {secao === 'visao' && (
           <SecaoVisaoGeral
-            escola={escolaAtiva}
+            escolas={escolasSelecionadas}
             visaoQuery={visaoQuery}
             aoIr={irPara}
             avisar={avisar}
           />
         )}
-        {secao === 'reservas' && <SecaoReservas escolaId={escolaAtiva.id} />}
+        {secao === 'reservas' && <SecaoReservas escolas={escolasSelecionadas} />}
         {secao === 'agenda' && (
           <SecaoAgenda
-            escolaId={escolaAtiva.id}
+            escolas={escolasSelecionadas}
             semanaIso={semanaIso}
             aoMudarSemana={nova => irPara('agenda', { semana: nova })}
           />
         )}
-        {secao === 'salas' && <SecaoSalas escolaId={escolaAtiva.id} escolaNome={escolaAtiva.nome} />}
-        {secao === 'alunos' && <SecaoAlunosEquipe escolaId={escolaAtiva.id} escolaNome={escolaAtiva.nome} />}
+        {secao === 'salas' && <SecaoSalas escolas={escolasSelecionadas} />}
+        {secao === 'alunos' && <SecaoAlunosEquipe escolas={escolasSelecionadas} />}
       </main>
     </div>
   );
 }
 
 function SecaoVisaoGeral({
-  escola,
+  escolas,
   visaoQuery,
   aoIr,
   avisar
 }: {
-  escola: EscolaResumo;
-  visaoQuery: ReturnType<typeof useQuery<VisaoGeralEscola>>;
+  escolas: EscolaResumo[];
+  visaoQuery: ReturnType<typeof useQuery<VisaoAgregada>>;
   aoIr: (secao: SecaoId) => void;
   avisar: (msg: string, erro?: boolean) => void;
 }) {
   const qc = useQueryClient();
+  const multi = escolas.length > 1;
+  const escolaPrincipal = escolas[0];
+  const idsKey = escolas.map(e => e.id).join(',');
   const [modalCadAluno, setModalCadAluno] = useState(false);
   const [modalNovaSala, setModalNovaSala] = useState(false);
   const [modalBloq, setModalBloq] = useState(false);
-  const [recusarAlvo, setRecusarAlvo] = useState<ReservaEscola | null>(null);
+  const [recusarAlvo, setRecusarAlvo] = useState<ComEscola<ReservaEscola> | null>(null);
   const [senhaGerada, setSenhaGerada] = useState<InfoSenhaTemporaria | null>(null);
 
   const salasQuery = useQuery({
-    queryKey: qk.escolaSalas(escola.id),
-    queryFn: () => api.get<SalaEscola[]>(`/api/escola/${escola.id}/salas`)
+    queryKey: ['escola', 'multi', idsKey, 'salas'],
+    queryFn: async () => {
+      const listas = await Promise.all(
+        escolas.map(async e => {
+          const itens = await api.get<SalaEscola[]>(`/api/escola/${e.id}/salas`);
+          return itens.map(s => ({ ...s, _escolaId: e.id, _escolaNome: e.nome }));
+        })
+      );
+      return listas.flat();
+    },
+    enabled: escolas.length > 0
   });
 
   const aprovarMut = useMutation({
-    mutationFn: (ensaioId: number) => api.post(`/api/escola/${escola.id}/reservas/${ensaioId}/aprovar`),
+    mutationFn: ({ escolaId, ensaioId }: { escolaId: number; ensaioId: number }) =>
+      api.post(`/api/escola/${escolaId}/reservas/${ensaioId}/aprovar`),
     onSuccess: () => {
       avisar('Reserva aprovada! Aviso enviado aos integrantes da banda.');
-      qc.invalidateQueries({ queryKey: ['escola', escola.id] });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
@@ -308,7 +450,11 @@ function SecaoVisaoGeral({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-[1.65rem] font-bold leading-tight text-forte">Visão geral</h1>
-          <p className="mt-1 text-[0.9rem] text-suave">{escola.nome} · {escola.regiao} · {dados.mesReferencia}</p>
+          <p className="mt-1 text-[0.9rem] text-suave">
+            {multi
+              ? `${escolas.length} escolas filtradas · ${dados.mesReferencia}`
+              : `${escolaPrincipal.nome} · ${escolaPrincipal.regiao} · ${dados.mesReferencia}`}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -389,9 +535,10 @@ function SecaoVisaoGeral({
                     <CartaoReservaEscola
                       key={r.id}
                       r={r}
+                      escolaNome={multi ? r._escolaNome : undefined}
                       aprovando={aprovarMut.isPending}
-                      aoAprovar={id => aprovarMut.mutate(id)}
-                      aoRecusar={res => setRecusarAlvo(res)}
+                      aoAprovar={id => aprovarMut.mutate({ escolaId: r._escolaId, ensaioId: id })}
+                      aoRecusar={() => setRecusarAlvo(r)}
                     />
                   ))}
                 </div>
@@ -412,10 +559,11 @@ function SecaoVisaoGeral({
                   </button>
                 </div>
                 {dados.usoPorSala.length > 0 ? dados.usoPorSala.map(s => (
-                  <div key={s.salaId} className="grid gap-1">
+                  <div key={`${s._escolaId}-${s.salaId}`} className="grid gap-1">
                     <div className="flex items-center justify-between gap-2 text-[0.84rem]">
                       <span className="font-bold text-forte">
                         {s.nome}{' '}
+                        {multi && <span className="rounded-full bg-azul-tint px-2 py-0.5 text-[0.75rem] text-azul">{s._escolaNome}</span>}{' '}
                         {!s.ativa && <span className="rounded-full bg-alta px-2 py-0.5 text-[0.75rem] text-suave">Inativa</span>}
                       </span>
                       <span className="text-suave">{s.horasMes} h ({s.ensaiosMes})</span>
@@ -437,8 +585,9 @@ function SecaoVisaoGeral({
                 {dados.alunosDisponiveis.length > 0 ? (
                   <div className="grid gap-2">
                     {dados.alunosDisponiveis.map(a => (
-                      <div key={a.usuarioId} className="flex items-start justify-between gap-2 rounded-lg border border-borda p-2.5">
+                      <div key={`${a._escolaId}-${a.usuarioId}`} className="flex items-start justify-between gap-2 rounded-lg border border-borda p-2.5">
                         <div>
+                          {multi && <span className="mb-1 inline-flex rounded-full bg-azul-tint px-2 py-0.5 text-[0.75rem] font-bold text-azul">{a._escolaNome}</span>}
                           <strong className="block text-[0.9rem] text-forte">{a.nome}</strong>
                           <span className="block text-[0.8rem] text-suave">{a.instrumentos.join(', ')} · {a.nivel}</span>
                           {a.disponibilidade.length > 0 && (
@@ -460,18 +609,25 @@ function SecaoVisaoGeral({
 
       {modalCadAluno && (
         <ModalCadastrarAluno
-          escolaId={escola.id}
+          escolaId={escolaPrincipal.id}
+          escolas={escolas}
           aoFechar={() => setModalCadAluno(false)}
           aoCriarComSenha={info => setSenhaGerada(info)}
         />
       )}
-      {modalNovaSala && <ModalFormSala escolaId={escola.id} aoFechar={() => setModalNovaSala(false)} />}
-      {modalBloq && <ModalBloqueioSala escolaId={escola.id} salas={salas} aoFechar={() => setModalBloq(false)} />}
+      {modalNovaSala && (
+        <ModalFormSala
+          escolaId={escolaPrincipal.id}
+          escolas={escolas}
+          aoFechar={() => setModalNovaSala(false)}
+        />
+      )}
+      {modalBloq && <ModalBloqueioSala escolaId={escolaPrincipal.id} salas={salas} aoFechar={() => setModalBloq(false)} />}
       {recusarAlvo && (
         <ModalRecusarReserva
-          escolaId={escola.id}
+          escolaId={recusarAlvo._escolaId}
           reserva={recusarAlvo}
-          salasAtivas={salas.filter(s => s.ativa)}
+          salasAtivas={salas.filter(s => s.ativa && s._escolaId === recusarAlvo._escolaId)}
           aoFechar={() => setRecusarAlvo(null)}
         />
       )}

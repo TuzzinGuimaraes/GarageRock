@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { REGIOES, type Regiao } from '@shared/catalogo';
 import type { DenunciaAdmin, EscolaAdmin } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
@@ -17,7 +17,7 @@ export function AdminPage() {
   const [params] = useSearchParams();
   const qc = useQueryClient();
   const { avisar } = useAppUi();
-  const aba = params.get('aba') === 'escolas' ? 'escolas' : 'moderacao';
+  const aba = params.get('aba') === 'moderacao' ? 'moderacao' : 'escolas';
   const estado = params.get('estado') === 'resolvida' ? 'resolvida' : 'aberta';
 
   const [removerAlvo, setRemoverAlvo] = useState<number | null>(null);
@@ -56,21 +56,21 @@ export function AdminPage() {
         <div role="group" aria-label="Área administrativa" className="inline-flex gap-1 rounded-xl bg-alta p-1">
           <Link
             to="/admin"
-            aria-current={aba === 'moderacao' ? 'page' : undefined}
-            className={`flex min-h-[44px] items-center justify-center rounded-lg px-3.5 text-[0.84rem] font-bold no-underline ${
-              aba === 'moderacao' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
-            }`}
-          >
-            Moderação
-          </Link>
-          <Link
-            to="/admin?aba=escolas"
             aria-current={aba === 'escolas' ? 'page' : undefined}
             className={`flex min-h-[44px] items-center justify-center rounded-lg px-3.5 text-[0.84rem] font-bold no-underline ${
               aba === 'escolas' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
             }`}
           >
             Escolas
+          </Link>
+          <Link
+            to="/admin?aba=moderacao"
+            aria-current={aba === 'moderacao' ? 'page' : undefined}
+            className={`flex min-h-[44px] items-center justify-center rounded-lg px-3.5 text-[0.84rem] font-bold no-underline ${
+              aba === 'moderacao' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
+            }`}
+          >
+            Moderação
           </Link>
         </div>
       </div>
@@ -81,7 +81,7 @@ export function AdminPage() {
         <>
           <div role="group" aria-label="Fila" className="grid grid-cols-2 gap-1 rounded-xl bg-alta p-1">
         <Link
-          to="/admin"
+          to="/admin?aba=moderacao"
           aria-current={estado === 'aberta' ? 'page' : undefined}
           className={`flex min-h-[44px] items-center justify-center rounded-lg text-[0.84rem] font-bold no-underline ${
             estado === 'aberta' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
@@ -90,7 +90,7 @@ export function AdminPage() {
           Abertas
         </Link>
         <Link
-          to="/admin?estado=resolvida"
+          to="/admin?aba=moderacao&estado=resolvida"
           aria-current={estado === 'resolvida' ? 'page' : undefined}
           className={`flex min-h-[44px] items-center justify-center rounded-lg text-[0.84rem] font-bold no-underline ${
             estado === 'resolvida' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
@@ -298,7 +298,14 @@ function AbaEscolasAdmin() {
                   ? esc.gestores.map(g => `${g.nome} (${g.email})`).join(', ')
                   : 'Nenhum gestor atribuído'}
               </div>
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to={`/escola?escolas=${esc.id}`}
+                  className="btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-marca px-3.5 text-[0.82rem] font-bold text-sobre-marca no-underline"
+                >
+                  <span>Abrir no Painel</span>
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
                 <button
                   type="button"
                   onClick={() => setAddGestorEscolaId(esc.id)}

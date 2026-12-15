@@ -12,6 +12,7 @@ export function CartaoEnquetes() {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
   const [cancelarAlvo, setCancelarAlvo] = useState<EnqueteEnsaio | null>(null);
+  const [mostrarExtras, setMostrarExtras] = useState(false);
 
   const enquetesQuery = useQuery({
     queryKey: qk.enquetes,
@@ -55,6 +56,8 @@ export function CartaoEnquetes() {
 
   const lista = enquetesQuery.data || [];
   if (!lista.length) return null;
+  const visiveis = mostrarExtras ? lista : lista.slice(0, 1);
+  const extras = lista.length - visiveis.length;
 
   return (
     <section aria-label="Horários em votação" className="grid gap-2.5">
@@ -66,7 +69,7 @@ export function CartaoEnquetes() {
       </div>
 
       <ul className="grid gap-3">
-        {lista.map(enq => {
+        {visiveis.map(enq => {
           const maxPosso = Math.max(0, ...enq.opcoes.map(o => o.posso));
           return (
             <li key={enq.id}>
@@ -208,6 +211,19 @@ export function CartaoEnquetes() {
           );
         })}
       </ul>
+
+      {lista.length > 1 && (
+        <button
+          type="button"
+          aria-expanded={mostrarExtras}
+          onClick={() => setMostrarExtras(v => !v)}
+          className="btn-tactil min-h-[44px] rounded-xl border border-borda bg-superficie px-3.5 text-[0.84rem] font-bold text-forte hover:bg-alta"
+        >
+          {mostrarExtras
+            ? 'Ocultar enquetes extras'
+            : `+ ${extras} ${extras === 1 ? 'enquete' : 'enquetes'} em votação`}
+        </button>
+      )}
 
       {cancelarAlvo && (
         <FolhaConfirmar

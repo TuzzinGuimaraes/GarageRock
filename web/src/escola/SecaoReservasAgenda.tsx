@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, Lock, Plus, X } from 'lucide-react';
-import type { AgendaSemanaEscola, ExpedienteDia, ReservaEscola, SalaEscola } from '@shared/tipos';
+import type { AgendaSemanaEscola, EscolaResumo, ExpedienteDia, ReservaEscola, SalaEscola } from '@shared/tipos';
 import { formatarMinutosHora, intervalosSobrepoem } from '@shared/escola-agenda';
 import {
   chaveDoDia,
@@ -16,10 +16,11 @@ import {
   instanteDe,
   partesDoInstante
 } from '@shared/tempo';
-import { api, erroDe, qk } from '../lib/api.ts';
+import { api, erroDe } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { ModalEscola } from './ModalEscola.tsx';
 import { ModalBloqueioSala, type PrePreenchimentoBloqueio } from './SecaoSalas.tsx';
+import type { ComEscola } from './FiltroMultiEscolas.tsx';
 
 const MINUTO = 60_000;
 const DIA = 86_400_000;
@@ -96,7 +97,7 @@ export function ModalRecusarReserva({
       avisar(sugestoes.length
         ? `Reserva recusada com ${sugestoes.length} sugestão(ões) enviada(s) à banda.`
         : 'Reserva recusada e banda avisada.');
-      qc.invalidateQueries({ queryKey: ['escola', escolaId] });
+      qc.invalidateQueries({ queryKey: ['escola'] });
       aoFechar();
     },
     onError: e => avisar(erroDe(e), true)
@@ -224,11 +225,13 @@ export function ModalRecusarReserva({
 
 export function CartaoReservaEscola({
   r,
+  escolaNome,
   aprovando,
   aoAprovar,
   aoRecusar
 }: {
   r: ReservaEscola;
+  escolaNome?: string;
   aprovando?: boolean;
   aoAprovar: (id: number) => void;
   aoRecusar: (r: ReservaEscola) => void;
@@ -241,6 +244,11 @@ export function CartaoReservaEscola({
     }`}>
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.94rem]">
+          {escolaNome && (
+            <span className="rounded-full bg-azul-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-azul">
+              {escolaNome}
+            </span>
+          )}
           <strong className="text-forte">{r.bandaTitulo}</strong>
           <span className="text-texto">· {r.titulo}</span>
           {r.contemMenores && (
@@ -313,9 +321,11 @@ export function CartaoReservaEscola({
   );
 }
 
-export function SecaoReservas({ escolaId }: { escolaId: number }) {
+export function SecaoReservas({ escolas }: { escolas: EscolaResumo[] }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const multi = escolas.length > 1;
+  const idsKey = escolas.map(e => e.id).join(',');
   const [params, setParams] = useSearchParams();
   const statusUrl = params.get('status');
   const filtroStatus: 'pendente' | 'aprovada' | 'recusada' | 'todas' =
@@ -326,32 +336,52 @@ export function SecaoReservas({ escolaId }: { escolaId: number }) {
     setParams(next);
   };
   const [filtroSala, setFiltroSala] = useState<string>('todas');
-  const [recusarAlvo, setRecusarAlvo] = useState<ReservaEscola | null>(null);
+  const [recusarAlvo, setRecusarAlvo] = useState<ComEscola<ReservaEscola> | null>(null);
 
   const reservasQuery = useQuery({
-    queryKey: qk.escolaReservas(escolaId, 'todas'),
-    queryFn: () => api.get<ReservaEscola[]>(`/api/escola/${escolaId}/reservas?status=todas`)
+    queryKey: ['escola', 'multi', idsKey, 'reservas'],
+    queryFn: async () => {
+      const listas = await Promise.all(
+        escolas.map(async e => {
+          const itens = await api.get<ReservaEscola[]>(`/api/escola/${e.id}/reservas?status=todas`);
+          return itens.map(r => ({ ...r, _escolaId: e.id, _escolaNome: e.nome }));
+        })
+      );
+      return listas.flat().sort((a, b) => a.dataInicio - b.dataInicio);
+    },
+    enabled: escolas.length > 0
   });
 
   const salasQuery = useQuery({
-    queryKey: qk.escolaSalas(escolaId),
-    queryFn: () => api.get<SalaEscola[]>(`/api/escola/${escolaId}/salas`)
+    queryKey: ['escola', 'multi', idsKey, 'salas'],
+    queryFn: async () => {
+      const listas = await Promise.all(
+        escolas.map(async e => {
+          const itens = await api.get<SalaEscola[]>(`/api/escola/${e.id}/salas`);
+          return itens.map(s => ({ ...s, _escolaId: e.id, _escolaNome: e.nome }));
+        })
+      );
+      return listas.flat();
+    },
+    enabled: escolas.length > 0
   });
 
   const aprovarMut = useMutation({
-    mutationFn: (ensaioId: number) => api.post(`/api/escola/${escolaId}/reservas/${ensaioId}/aprovar`),
+    mutationFn: ({ escolaId, ensaioId }: { escolaId: number; ensaioId: number }) =>
+      api.post(`/api/escola/${escolaId}/reservas/${ensaioId}/aprovar`),
     onSuccess: () => {
       avisar('Reserva aprovada! Aviso enviado aos integrantes da banda.');
-      qc.invalidateQueries({ queryKey: ['escola', escolaId] });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
 
   const todas = reservasQuery.data || [];
   const salas = salasQuery.data || [];
+  const filtroSalaAtivo = filtroSala !== 'todas' && salas.some(s => String(s.id) === filtroSala) ? filtroSala : 'todas';
   const filtradas = todas.filter(r =>
     (filtroStatus === 'todas' || r.status === filtroStatus) &&
-    (filtroSala === 'todas' || String(r.salaId) === filtroSala)
+    (filtroSalaAtivo === 'todas' || String(r.salaId) === filtroSalaAtivo)
   );
 
   return (
@@ -363,12 +393,16 @@ export function SecaoReservas({ escolaId }: { escolaId: number }) {
         </div>
         <select
           aria-label="Filtrar reservas por sala"
-          value={filtroSala}
+          value={filtroSalaAtivo}
           onChange={e => setFiltroSala(e.target.value)}
           className="min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.88rem] text-forte"
         >
           <option value="todas">Todas as salas</option>
-          {salas.map(s => <option key={s.id} value={String(s.id)}>{s.nome}</option>)}
+          {salas.map(s => (
+            <option key={s.id} value={String(s.id)}>
+              {multi ? `${s.nome} · ${s._escolaNome}` : s.nome}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -402,9 +436,10 @@ export function SecaoReservas({ escolaId }: { escolaId: number }) {
             <CartaoReservaEscola
               key={r.id}
               r={r}
+              escolaNome={multi ? r._escolaNome : undefined}
               aprovando={aprovarMut.isPending}
-              aoAprovar={id => aprovarMut.mutate(id)}
-              aoRecusar={res => setRecusarAlvo(res)}
+              aoAprovar={id => aprovarMut.mutate({ escolaId: r._escolaId, ensaioId: id })}
+              aoRecusar={() => setRecusarAlvo(r)}
             />
           ))}
         </div>
@@ -417,9 +452,9 @@ export function SecaoReservas({ escolaId }: { escolaId: number }) {
 
       {recusarAlvo && (
         <ModalRecusarReserva
-          escolaId={escolaId}
+          escolaId={recusarAlvo._escolaId}
           reserva={recusarAlvo}
-          salasAtivas={salas.filter(s => s.ativa)}
+          salasAtivas={salas.filter(s => s.ativa && s._escolaId === recusarAlvo._escolaId)}
           aoFechar={() => setRecusarAlvo(null)}
         />
       )}
@@ -434,25 +469,51 @@ const FAIXAS_GRADE = [
   { rotulo: 'Noite', sub: '18h–24h', iniMin: 18 * 60, fimMin: 24 * 60, iniStr: '18:00', fimStr: '22:00' }
 ];
 
-export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: number; semanaIso: string; aoMudarSemana: (iso: string) => void }) {
+export function SecaoAgenda({ escolas, semanaIso, aoMudarSemana }: { escolas: EscolaResumo[]; semanaIso: string; aoMudarSemana: (iso: string) => void }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const multi = escolas.length > 1;
+  const escolaPrincipal = escolas[0];
+  const idsKey = escolas.map(e => e.id).join(',');
   const [filtroSala, setFiltroSala] = useState<string>('todas');
   const [modalBloq, setModalBloq] = useState<PrePreenchimentoBloqueio | null>(null);
-  const [detalheRes, setDetalheRes] = useState<ReservaEscola | null>(null);
-  const [recusarAlvo, setRecusarAlvo] = useState<ReservaEscola | null>(null);
+  const [detalheRes, setDetalheRes] = useState<ComEscola<ReservaEscola> | null>(null);
+  const [recusarAlvo, setRecusarAlvo] = useState<ComEscola<ReservaEscola> | null>(null);
 
   const agendaQuery = useQuery({
-    queryKey: qk.escolaAgenda(escolaId, semanaIso),
-    queryFn: () => api.get<AgendaSemanaEscola>(`/api/escola/${escolaId}/agenda?semana=${encodeURIComponent(semanaIso)}`)
+    queryKey: ['escola', 'multi', idsKey, 'agenda', semanaIso],
+    queryFn: async () => {
+      const listas = await Promise.all(
+        escolas.map(async e => {
+          const ag = await api.get<AgendaSemanaEscola>(`/api/escola/${e.id}/agenda?semana=${encodeURIComponent(semanaIso)}`);
+          return { escola: e, ag };
+        })
+      );
+      const base = listas[0].ag;
+      return {
+        inicioSemanaIso: base.inicioSemanaIso,
+        dias: base.dias,
+        salas: listas.flatMap(({ escola, ag }) =>
+          ag.salas.map(s => ({ ...s, _escolaId: escola.id, _escolaNome: escola.nome }))
+        ),
+        bloqueios: listas.flatMap(({ escola, ag }) =>
+          ag.bloqueios.map(b => ({ ...b, _escolaId: escola.id, _escolaNome: escola.nome }))
+        ),
+        reservas: listas.flatMap(({ escola, ag }) =>
+          ag.reservas.map(r => ({ ...r, _escolaId: escola.id, _escolaNome: escola.nome }))
+        )
+      };
+    },
+    enabled: escolas.length > 0
   });
 
   const aprovarMut = useMutation({
-    mutationFn: (ensaioId: number) => api.post(`/api/escola/${escolaId}/reservas/${ensaioId}/aprovar`),
+    mutationFn: ({ escolaId, ensaioId }: { escolaId: number; ensaioId: number }) =>
+      api.post(`/api/escola/${escolaId}/reservas/${ensaioId}/aprovar`),
     onSuccess: () => {
       avisar('Reserva aprovada!');
       setDetalheRes(null);
-      qc.invalidateQueries({ queryKey: ['escola', escolaId] });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
@@ -465,7 +526,8 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
   const agenda = agendaQuery.data;
   const salas = agenda?.salas || [];
   const salasAtivas = salas.filter(s => s.ativa);
-  const salaOk = (id: number) => filtroSala === 'todas' || String(id) === filtroSala;
+  const filtroSalaAtivo = filtroSala !== 'todas' && salas.some(s => String(s.id) === filtroSala) ? filtroSala : 'todas';
+  const salaOk = (id: number) => filtroSalaAtivo === 'todas' || String(id) === filtroSalaAtivo;
 
   return (
     <div className="grid gap-4">
@@ -490,9 +552,13 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
             Próxima
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
-          <select aria-label="Filtrar grade por sala" value={filtroSala} onChange={e => setFiltroSala(e.target.value)} className="min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.86rem] text-forte">
+          <select aria-label="Filtrar grade por sala" value={filtroSalaAtivo} onChange={e => setFiltroSala(e.target.value)} className="min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.86rem] text-forte">
             <option value="todas">Todas as salas</option>
-            {salas.map(s => <option key={s.id} value={String(s.id)}>{s.nome}</option>)}
+            {salas.map(s => (
+              <option key={s.id} value={String(s.id)}>
+                {multi ? `${s.nome} · ${s._escolaNome}` : s.nome}
+              </option>
+            ))}
           </select>
           <button
             type="button"
@@ -568,7 +634,9 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
                                     : ''}
                               </span>
                               <span className="block truncate text-forte">{b.motivo}</span>
-                              <span className="block truncate text-[0.75rem] font-normal">{b.salaNome}</span>
+                              <span className="block truncate text-[0.75rem] font-normal">
+                                {multi ? `${b.salaNome} · ${b._escolaNome}` : b.salaNome}
+                              </span>
                             </div>
                           ))}
 
@@ -586,7 +654,9 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
                               <span className="block">
                                 {formatarHora(r.dataInicio, { fuso: FUSO_BRASILIA })}–{formatarHora(r.dataInicio + r.duracaoMin * MINUTO, { fuso: FUSO_BRASILIA })} · {r.bandaTitulo}
                               </span>
-                              <span className="block truncate font-normal opacity-90">{r.salaNome}</span>
+                              <span className="block truncate font-normal opacity-90">
+                                {multi ? `${r.salaNome} · ${r._escolaNome}` : r.salaNome}
+                              </span>
                             </button>
                           ))}
 
@@ -595,7 +665,7 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
                               type="button"
                               aria-label={`Bloquear horário em ${DIAS_SEMANA[d.diaSemana]} ${formatarIsoCurto(d.iso)} (${faixa.sub})`}
                               onClick={() => setModalBloq({
-                                salaId: filtroSala === 'todas' ? salas[0].id : Number(filtroSala),
+                                salaId: filtroSalaAtivo === 'todas' ? salas[0].id : Number(filtroSalaAtivo),
                                 tipo: 'pontual',
                                 diaSemana: d.diaSemana,
                                 data: d.iso,
@@ -621,7 +691,7 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
 
       {modalBloq && (
         <ModalBloqueioSala
-          escolaId={escolaId}
+          escolaId={escolaPrincipal.id}
           salas={salas}
           inicial={modalBloq}
           aoFechar={() => setModalBloq(null)}
@@ -648,7 +718,7 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
                   <button
                     type="button"
                     disabled={aprovarMut.isPending}
-                    onClick={() => aprovarMut.mutate(detalheRes.id)}
+                    onClick={() => aprovarMut.mutate({ escolaId: detalheRes._escolaId, ensaioId: detalheRes.id })}
                     className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-ok/35 bg-ok-tint px-3.5 text-[0.86rem] font-bold text-ok"
                   >
                     <Check className="h-4 w-4" aria-hidden="true" />
@@ -660,6 +730,7 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
           }
         >
           <div className="grid gap-1.5 text-[0.88rem] text-texto">
+            {multi && <p className="m-0"><strong className="text-forte">Escola:</strong> {detalheRes._escolaNome}</p>}
             <p className="m-0"><strong className="text-forte">Sala:</strong> {detalheRes.salaNome}</p>
             <p className="m-0">
               <strong className="text-forte">Quando:</strong> {formatarDataCurta(detalheRes.dataInicio, { fuso: FUSO_BRASILIA })} · {formatarHora(detalheRes.dataInicio, { fuso: FUSO_BRASILIA })}–{formatarHora(detalheRes.dataInicio + detalheRes.duracaoMin * MINUTO, { fuso: FUSO_BRASILIA })}
@@ -680,9 +751,9 @@ export function SecaoAgenda({ escolaId, semanaIso, aoMudarSemana }: { escolaId: 
 
       {recusarAlvo && (
         <ModalRecusarReserva
-          escolaId={escolaId}
+          escolaId={recusarAlvo._escolaId}
           reserva={recusarAlvo}
-          salasAtivas={salasAtivas}
+          salasAtivas={salasAtivas.filter(s => s._escolaId === recusarAlvo._escolaId)}
           aoFechar={() => setRecusarAlvo(null)}
         />
       )}

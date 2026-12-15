@@ -8,6 +8,7 @@ import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { formatarDataCurta } from '@shared/tempo';
 import { FolhaConfirmar } from '../components/Folha.tsx';
+import { MenuAcoes } from '../components/MenuAcoes.tsx';
 import { Capa } from '../components/Capa.tsx';
 import { EstadoErro, EstadoVazio } from '../components/Estados.tsx';
 import { SkeletonLista } from '../components/Skeleton.tsx';
@@ -145,31 +146,29 @@ export function MeusAnunciosPage() {
       {vinculosQuery.data && vinculosQuery.data.length > 0 && (
         <section className="grid gap-2.5 pt-2">
           <h2 className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Formações em que você aparece</h2>
-          <ul className="grid gap-2.5">
+          <ul className="grid gap-2">
             {vinculosQuery.data.map(v => (
-              <li key={v.id} className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-3.5">
-                <div>
-                  <p className="font-bold text-forte">{v.titulo} · {v.instrumento}</p>
+              <li key={v.id} className="flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie p-3.5">
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-forte">{v.titulo} · {v.instrumento}</p>
                   <p className="text-[0.82rem] text-suave">
-                    {v.estado === 'aceito' ? 'Aguardando confirmação de quem publicou' : 'Vínculo confirmado'}
+                    {v.estado === 'aceito' ? 'Aguardando confirmação' : 'Vínculo confirmado'} · {v.aparecer ? 'Perfil visível' : 'Perfil oculto'}
                   </p>
                 </div>
-                <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-borda bg-fundo px-3 py-1.5 text-[0.88rem]">
-                  <input
-                    type="checkbox"
-                    checked={v.aparecer}
-                    onChange={e => aparecerMut.mutate({ id: v.id, aparecer: e.target.checked })}
-                    className="h-5 w-5 flex-none accent-marca"
-                  />
-                  <span>Mostrar meu perfil neste anúncio</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setRetirarAlvo(v)}
-                  className="btn-tactil min-h-[44px] rounded-xl border border-erro/40 bg-erro-tint px-4 text-[0.86rem] font-bold text-erro"
-                >
-                  Retirar meu vínculo
-                </button>
+                <MenuAcoes
+                  rotulo={`Opções de ${v.titulo}`}
+                  itens={[
+                    {
+                      rotulo: v.aparecer ? 'Ocultar meu perfil neste anúncio' : 'Mostrar meu perfil neste anúncio',
+                      aoEscolher: () => aparecerMut.mutate({ id: v.id, aparecer: !v.aparecer })
+                    },
+                    {
+                      rotulo: 'Retirar meu vínculo',
+                      aoEscolher: () => setRetirarAlvo(v),
+                      perigo: true
+                    }
+                  ]}
+                />
               </li>
             ))}
           </ul>

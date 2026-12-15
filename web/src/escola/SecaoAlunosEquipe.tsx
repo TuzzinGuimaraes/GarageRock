@@ -4,11 +4,12 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Plus } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
-import type { AlunoEscola, FaixaEtaria, GestorEscola } from '@shared/tipos';
+import type { AlunoEscola, EscolaResumo, FaixaEtaria, GestorEscola } from '@shared/tipos';
 import { formatarDataCompleta, FUSO_BRASILIA } from '@shared/tempo';
-import { api, erroDe, qk } from '../lib/api.ts';
+import { api, erroDe } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { ModalConfirmacaoEscola, ModalEscola } from './ModalEscola.tsx';
+import { SeletorEscolaDestino, type ComEscola } from './FiltroMultiEscolas.tsx';
 
 export interface InfoSenhaTemporaria {
   nome: string;
@@ -70,15 +71,19 @@ export function ModalSenhaTemporaria({
 
 export function ModalCadastrarAluno({
   escolaId,
+  escolas,
   aoFechar,
   aoCriarComSenha
 }: {
   escolaId: number;
+  escolas?: EscolaResumo[];
   aoFechar: () => void;
   aoCriarComSenha: (info: InfoSenhaTemporaria) => void;
 }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const multi = Boolean(escolas && escolas.length > 1);
+  const [escolaDestino, setEscolaDestino] = useState<number | ''>(multi ? '' : escolaId);
   const [faixaEtaria, setFaixaEtaria] = useState<FaixaEtaria>('adulto');
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
@@ -86,6 +91,8 @@ export function ModalCadastrarAluno({
   const [responsavelNome, setResponsavelNome] = useState('');
   const [responsavelContato, setResponsavelContato] = useState('');
   const [consentimentoResponsavel, setConsentimentoResponsavel] = useState(false);
+
+  const destinoId = typeof escolaDestino === 'number' ? escolaDestino : escolaId;
 
   const toggleInst = (inst: string) => {
     setInstrumentos(prev => {
@@ -95,7 +102,7 @@ export function ModalCadastrarAluno({
   };
 
   const criarMut = useMutation({
-    mutationFn: () => api.post<{ aluno: AlunoEscola; senhaTemporaria: string }>(`/api/escola/${escolaId}/alunos`, {
+    mutationFn: () => api.post<{ aluno: AlunoEscola; senhaTemporaria: string }>(`/api/escola/${destinoId}/alunos`, {
       nome,
       email,
       instrumentos,
@@ -105,8 +112,7 @@ export function ModalCadastrarAluno({
       consentimentoResponsavel
     }),
     onSuccess: res => {
-      qc.invalidateQueries({ queryKey: qk.escolaAlunos(escolaId) });
-      qc.invalidateQueries({ queryKey: qk.escolaVisaoGeral(escolaId) });
+      qc.invalidateQueries({ queryKey: ['escola'] });
       aoFechar();
       aoCriarComSenha({
         nome: res.aluno.nome,
@@ -122,18 +128,21 @@ export function ModalCadastrarAluno({
     <ModalEscola
       titulo="Cadastrar novo aluno na escola"
       aoFechar={aoFechar}
-      onSubmit={e => { e.preventDefault(); criarMut.mutate(); }}
+      onSubmit={e => { e.preventDefault(); if (multi && !escolaDestino) return; criarMut.mutate(); }}
       rodape={
         <>
           <button type="button" onClick={aoFechar} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte hover:bg-alta">
             Cancelar
           </button>
-          <button type="submit" disabled={criarMut.isPending} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca hover:bg-marca-forte disabled:opacity-50">
+          <button type="submit" disabled={criarMut.isPending || (multi && !escolaDestino)} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca hover:bg-marca-forte disabled:opacity-50">
             {criarMut.isPending ? 'Cadastrando...' : 'Cadastrar e gerar senha temporária'}
           </button>
         </>
       }
     >
+      {multi && escolas && (
+        <SeletorEscolaDestino escolas={escolas} valor={escolaDestino} aoMudar={setEscolaDestino} />
+      )}
       <div role="tablist" aria-label="Faixa etária do aluno" className="grid grid-cols-2 gap-1 rounded-lg bg-alta p-1">
         <button
           type="button"
@@ -219,15 +228,12 @@ export function ModalCadastrarAluno({
   );
 }
 
-export function SecaoAlunosEquipe({
-  escolaId,
-  escolaNome
-}: {
-  escolaId: number;
-  escolaNome: string;
-}) {
+export function SecaoAlunosEquipe({ escolas }: { escolas: EscolaResumo[] }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const multi = escolas.length > 1;
+  const escolaPrincipal = escolas[0];
+  const idsKey = escolas.map(e => e.id).join(',');
   const [params, setParams] = useSearchParams();
   const aba: 'alunos' | 'gestores' = params.get('aba') === 'gestores' ? 'gestores' : 'alunos';
   const mudarAba = (nova: 'alunos' | 'gestores') => {
@@ -240,38 +246,59 @@ export function SecaoAlunosEquipe({
   const [modalCad, setModalCad] = useState(false);
   const [modalVinc, setModalVinc] = useState(false);
   const [modalAddGestor, setModalAddGestor] = useState(false);
+  const [escolaDestinoModal, setEscolaDestinoModal] = useState<number | ''>('');
   const [emailVinc, setEmailVinc] = useState('');
   const [emailGestor, setEmailGestor] = useState('');
-  const [confirmarReset, setConfirmarReset] = useState<AlunoEscola | null>(null);
-  const [confirmarDesv, setConfirmarDesv] = useState<AlunoEscola | null>(null);
-  const [confirmarRemGestor, setConfirmarRemGestor] = useState<GestorEscola | null>(null);
+  const [confirmarReset, setConfirmarReset] = useState<ComEscola<AlunoEscola> | null>(null);
+  const [confirmarDesv, setConfirmarDesv] = useState<ComEscola<AlunoEscola> | null>(null);
+  const [confirmarRemGestor, setConfirmarRemGestor] = useState<ComEscola<GestorEscola> | null>(null);
   const [senhaGerada, setSenhaGerada] = useState<InfoSenhaTemporaria | null>(null);
 
   const alunosQuery = useQuery({
-    queryKey: qk.escolaAlunos(escolaId),
-    queryFn: () => api.get<AlunoEscola[]>(`/api/escola/${escolaId}/alunos`)
+    queryKey: ['escola', 'multi', idsKey, 'alunos'],
+    queryFn: async () => {
+      const listas = await Promise.all(
+        escolas.map(async e => {
+          const itens = await api.get<AlunoEscola[]>(`/api/escola/${e.id}/alunos`);
+          return itens.map(a => ({ ...a, _escolaId: e.id, _escolaNome: e.nome }));
+        })
+      );
+      return listas.flat();
+    },
+    enabled: escolas.length > 0
   });
 
   const gestoresQuery = useQuery({
-    queryKey: qk.escolaGestores(escolaId),
-    queryFn: () => api.get<GestorEscola[]>(`/api/escola/${escolaId}/gestores`)
+    queryKey: ['escola', 'multi', idsKey, 'gestores'],
+    queryFn: async () => {
+      const listas = await Promise.all(
+        escolas.map(async e => {
+          const itens = await api.get<GestorEscola[]>(`/api/escola/${e.id}/gestores`);
+          return itens.map(g => ({ ...g, _escolaId: e.id, _escolaNome: e.nome }));
+        })
+      );
+      return listas.flat();
+    },
+    enabled: escolas.length > 0
   });
 
+  const destinoModalId = multi ? escolaDestinoModal : escolaPrincipal.id;
+
   const vincMut = useMutation({
-    mutationFn: () => api.post<AlunoEscola>(`/api/escola/${escolaId}/alunos/vincular`, { email: emailVinc }),
+    mutationFn: () => api.post<AlunoEscola>(`/api/escola/${destinoModalId}/alunos/vincular`, { email: emailVinc }),
     onSuccess: a => {
       avisar(`${a.nome} vinculado(a) à escola!`);
       setEmailVinc('');
+      setEscolaDestinoModal('');
       setModalVinc(false);
-      qc.invalidateQueries({ queryKey: qk.escolaAlunos(escolaId) });
-      qc.invalidateQueries({ queryKey: qk.escolaVisaoGeral(escolaId) });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
 
   const resetMut = useMutation({
-    mutationFn: (a: AlunoEscola) =>
-      api.post<{ senhaTemporaria: string }>(`/api/escola/${escolaId}/alunos/${a.usuarioId}/senha-temporaria`),
+    mutationFn: (a: ComEscola<AlunoEscola>) =>
+      api.post<{ senhaTemporaria: string }>(`/api/escola/${a._escolaId}/alunos/${a.usuarioId}/senha-temporaria`),
     onSuccess: (res, a) => {
       setConfirmarReset(null);
       setSenhaGerada({
@@ -285,33 +312,33 @@ export function SecaoAlunosEquipe({
   });
 
   const desvMut = useMutation({
-    mutationFn: (a: AlunoEscola) => api.del(`/api/escola/${escolaId}/alunos/${a.usuarioId}`),
+    mutationFn: (a: ComEscola<AlunoEscola>) => api.del(`/api/escola/${a._escolaId}/alunos/${a.usuarioId}`),
     onSuccess: (_d, a) => {
       avisar(`${a.nome} desvinculado(a) da escola.`);
       setConfirmarDesv(null);
-      qc.invalidateQueries({ queryKey: qk.escolaAlunos(escolaId) });
-      qc.invalidateQueries({ queryKey: qk.escolaVisaoGeral(escolaId) });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
 
   const addGestorMut = useMutation({
-    mutationFn: () => api.post<GestorEscola>(`/api/escola/${escolaId}/gestores`, { email: emailGestor }),
+    mutationFn: () => api.post<GestorEscola>(`/api/escola/${destinoModalId}/gestores`, { email: emailGestor }),
     onSuccess: g => {
       avisar(`${g.nome} adicionado(a) à equipe de gestores!`);
       setEmailGestor('');
+      setEscolaDestinoModal('');
       setModalAddGestor(false);
-      qc.invalidateQueries({ queryKey: qk.escolaGestores(escolaId) });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
 
   const remGestorMut = useMutation({
-    mutationFn: (g: GestorEscola) => api.del(`/api/escola/${escolaId}/gestores/${g.usuarioId}`),
+    mutationFn: (g: ComEscola<GestorEscola>) => api.del(`/api/escola/${g._escolaId}/gestores/${g.usuarioId}`),
     onSuccess: () => {
       avisar('Gestor removido da equipe.');
       setConfirmarRemGestor(null);
-      qc.invalidateQueries({ queryKey: qk.escolaGestores(escolaId) });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
@@ -417,8 +444,13 @@ export function SecaoAlunosEquipe({
                 ) : filtrados.length === 0 ? (
                   <tr><td colSpan={4} className="px-4 py-8 text-center text-suave">Nenhum aluno encontrado com esses filtros.</td></tr>
                 ) : filtrados.map(a => (
-                  <tr key={a.usuarioId} className="border-b border-borda last:border-0">
+                  <tr key={`${a._escolaId}-${a.usuarioId}`} className="border-b border-borda last:border-0">
                     <td className="px-4 py-3">
+                      {multi && (
+                        <span className="mb-1 inline-flex rounded-full bg-azul-tint px-2 py-0.5 text-[0.75rem] font-bold text-azul">
+                          {a._escolaNome}
+                        </span>
+                      )}
                       <strong className="block text-forte">{a.nome}</strong>
                       <span className="text-[0.8rem] text-suave">{a.email}</span>
                     </td>
@@ -486,29 +518,38 @@ export function SecaoAlunosEquipe({
               Adicionar gestor
             </button>
           </div>
-          {gestores.map(g => (
-            <div key={g.usuarioId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-borda px-3.5 py-3">
+          {gestores.map(g => {
+            const qtdNaEscola = gestores.filter(x => x._escolaId === g._escolaId).length;
+            return (
+            <div key={`${g._escolaId}-${g.usuarioId}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-borda px-3.5 py-3">
               <div>
+                {multi && (
+                  <span className="mb-1 inline-flex rounded-full bg-azul-tint px-2 py-0.5 text-[0.75rem] font-bold text-azul">
+                    {g._escolaNome}
+                  </span>
+                )}
                 <strong className="block text-forte">{g.nome}</strong>
                 <span className="text-[0.82rem] text-suave">{g.email}</span>
               </div>
               <button
                 type="button"
-                disabled={gestores.length <= 1}
-                title={gestores.length <= 1 ? 'A escola precisa manter pelo menos um gestor ativo' : undefined}
+                disabled={qtdNaEscola <= 1}
+                title={qtdNaEscola <= 1 ? 'A escola precisa manter pelo menos um gestor ativo' : undefined}
                 onClick={() => setConfirmarRemGestor(g)}
                 className="btn-tactil min-h-[44px] rounded-lg border border-erro/35 bg-erro-tint px-3 text-[0.82rem] font-bold text-erro disabled:opacity-45"
               >
                 Remover
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       {modalCad && (
         <ModalCadastrarAluno
-          escolaId={escolaId}
+          escolaId={escolaPrincipal.id}
+          escolas={escolas}
           aoFechar={() => setModalCad(false)}
           aoCriarComSenha={info => setSenhaGerada(info)}
         />
@@ -517,18 +558,19 @@ export function SecaoAlunosEquipe({
       {modalVinc && (
         <ModalEscola
           titulo="Vincular conta já existente"
-          aoFechar={() => setModalVinc(false)}
-          onSubmit={e => { e.preventDefault(); vincMut.mutate(); }}
+          aoFechar={() => { setModalVinc(false); setEscolaDestinoModal(''); }}
+          onSubmit={e => { e.preventDefault(); if (multi && !escolaDestinoModal) return; vincMut.mutate(); }}
           rodape={
             <>
-              <button type="button" onClick={() => setModalVinc(false)} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte">Cancelar</button>
-              <button type="submit" disabled={vincMut.isPending} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca disabled:opacity-50">
+              <button type="button" onClick={() => { setModalVinc(false); setEscolaDestinoModal(''); }} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte">Cancelar</button>
+              <button type="submit" disabled={vincMut.isPending || (multi && !escolaDestinoModal)} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca disabled:opacity-50">
                 {vincMut.isPending ? 'Vinculando...' : 'Vincular à escola'}
               </button>
             </>
           }
         >
           <p className="m-0 text-[0.84rem] text-suave">Use quando o músico já tem conta no Garage Rock. Ele passa a enxergar as salas desta escola imediatamente.</p>
+          {multi && <SeletorEscolaDestino escolas={escolas} valor={escolaDestinoModal} aoMudar={setEscolaDestinoModal} />}
           <label className="grid gap-1.5 text-[0.84rem] font-bold text-forte">
             <span>E-mail da conta existente</span>
             <input type="email" required value={emailVinc} onChange={e => setEmailVinc(e.target.value)} placeholder="musico@exemplo.com" className="min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte" />
@@ -539,18 +581,19 @@ export function SecaoAlunosEquipe({
       {modalAddGestor && (
         <ModalEscola
           titulo="Adicionar gestor da escola"
-          aoFechar={() => setModalAddGestor(false)}
-          onSubmit={e => { e.preventDefault(); addGestorMut.mutate(); }}
+          aoFechar={() => { setModalAddGestor(false); setEscolaDestinoModal(''); }}
+          onSubmit={e => { e.preventDefault(); if (multi && !escolaDestinoModal) return; addGestorMut.mutate(); }}
           rodape={
             <>
-              <button type="button" onClick={() => setModalAddGestor(false)} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte">Cancelar</button>
-              <button type="submit" disabled={addGestorMut.isPending} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca disabled:opacity-50">
+              <button type="button" onClick={() => { setModalAddGestor(false); setEscolaDestinoModal(''); }} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte">Cancelar</button>
+              <button type="submit" disabled={addGestorMut.isPending || (multi && !escolaDestinoModal)} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca disabled:opacity-50">
                 {addGestorMut.isPending ? 'Adicionando...' : 'Adicionar gestor'}
               </button>
             </>
           }
         >
           <p className="m-0 text-[0.84rem] text-suave">Informe o e-mail de uma conta adulta (18+) já cadastrada no Garage Rock.</p>
+          {multi && <SeletorEscolaDestino escolas={escolas} valor={escolaDestinoModal} aoMudar={setEscolaDestinoModal} />}
           <label className="grid gap-1.5 text-[0.84rem] font-bold text-forte">
             <span>E-mail da conta</span>
             <input type="email" required value={emailGestor} onChange={e => setEmailGestor(e.target.value)} placeholder="secretaria@escola.com" className="min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte" />
@@ -575,7 +618,7 @@ export function SecaoAlunosEquipe({
           titulo={`Desvincular ${confirmarDesv.nome}?`}
           mensagem={confirmarDesv.faixaEtaria === 'menor'
             ? `Ao desvincular ${confirmarDesv.nome}, caso fique sem nenhuma escola vinculada, esta conta juvenil será pausada automaticamente.`
-            : `${confirmarDesv.nome} perderá acesso às salas de ${escolaNome}. A conta e as bandas continuam ativas.`}
+            : `${confirmarDesv.nome} perderá acesso às salas de ${confirmarDesv._escolaNome}. A conta e as bandas continuam ativas.`}
           aviso={confirmarDesv.faixaEtaria === 'menor' ? 'As sessões ativas desta conta -18 serão encerradas imediatamente se esta for a última escola vinculada.' : undefined}
           textoConfirmar="Desvincular aluno"
           perigo
@@ -588,7 +631,7 @@ export function SecaoAlunosEquipe({
       {confirmarRemGestor && (
         <ModalConfirmacaoEscola
           titulo={`Remover ${confirmarRemGestor.nome} da equipe?`}
-          mensagem={`${confirmarRemGestor.nome} (${confirmarRemGestor.email}) perderá acesso ao painel administrativo de ${escolaNome}.`}
+          mensagem={`${confirmarRemGestor.nome} (${confirmarRemGestor.email}) perderá acesso ao painel administrativo de ${confirmarRemGestor._escolaNome}.`}
           textoConfirmar="Remover gestor"
           perigo
           carregando={remGestorMut.isPending}

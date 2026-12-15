@@ -266,7 +266,7 @@ export function registrarJornadas(desktop: boolean) {
     await lia.getByText('Denúncia enviada').waitFor();
 
     await cadastrar(admin, { email: 'resp@exemplo.com', nome: 'Responsável', instrumentos: ['Outro'] });
-    await admin.goto(base + '/admin');
+    await admin.goto(base + '/admin?aba=moderacao');
     await admin.getByText('Área restrita.').waitFor();
     await db.orm.update(usuarios).set({ papel: 'admin' }).where(eq(usuarios.email, 'resp@exemplo.com'));
     await admin.reload();
@@ -303,12 +303,15 @@ export function registrarJornadas(desktop: boolean) {
     await rui.getByRole('button', { name: 'Confirmar presença' }).click();
     await rui.getByText('Vou', { exact: true }).first().waitFor();
 
-    // No Início de Lia, o Tryout é o próximo passo; abaixo fica só a Pauta dele, sem repetir o cartão do Ensaio
+    // No Início de Lia, o Tryout é o próximo passo enxuto; a pauta interativa abre ao clicar em Abrir ensaio
     await lia.goto(base + '/');
     await lia.getByRole('heading', { name: 'Início' }).waitFor();
-    await lia.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Tryout de sábado' }).waitFor();
+    const passoTryout = lia.getByRole('region', { name: 'Próximo passo' });
+    await passoTryout.getByRole('heading', { name: 'Tryout de sábado' }).waitFor();
     assert.equal(await lia.getByRole('heading', { name: 'Tryout de sábado' }).count(), 1);
-    await lia.getByText('Checklist / Pauta · Tryout de sábado').waitFor();
+    await passoTryout.getByRole('link', { name: 'Abrir ensaio' }).click();
+    await lia.waitForURL(/\/ensaios\?ensaio=\d+/);
+    await lia.getByText('Pauta do ensaio').waitFor();
     await lia.getByText('Levar baquetas reserva').click();
 
     // Ticket 03 (A7): com Tryout agendado, faixa compacta mostra Ver em Ensaios, + Novo tryout vai ao menu ⋯ e 1ª mensagem segue visível
@@ -512,8 +515,10 @@ export function registrarJornadas(desktop: boolean) {
       assert.ok(caixa.height >= 43.5, `${nome} com ${caixa.height}px de altura`);
     }
 
-    // Região e Nível ficam no perfil, onde podem mudar
+    // Região, Nível e Intenção ficam em Busca de banda e preferências (a partir do perfil)
     await duda.goto(base + '/perfil');
+    await duda.getByRole('link', { name: /Busca de banda e preferências/ }).click();
+    await duda.waitForURL(/\/perfil\/preferencias$/);
     assert.equal(await duda.getByLabel('Região', { exact: true }).inputValue(), 'Taguatinga');
     assert.equal(await duda.getByRole('radio', { name: 'Iniciante', exact: true }).isChecked(), true);
     await duda.getByLabel('Região', { exact: true }).selectOption('Gama');
@@ -582,17 +587,19 @@ export function registrarJornadas(desktop: boolean) {
     assert.deepEqual(erros, []);
   });
 
-  test('Líder e Integrante: o próximo ensaio e a resposta vêm antes do calendário, na primeira tela', async () => {
+  test('Líder e Integrante: o próximo ensaio e a resposta cabem na primeira tela; calendário fica em Ensaios', async () => {
     await lia.goto(base + '/');
     const passo = lia.getByRole('region', { name: 'Próximo passo' });
     await passo.waitFor();
     const caixa = (await passo.boundingBox())!;
     assert.ok(caixa.y + caixa.height <= lia.viewportSize()!.height, 'o próximo passo cabe na primeira tela');
+    assert.equal(await lia.getByRole('region', { name: 'Calendário de ensaios' }).count(), 0, 'calendário mensal não polui o Início');
+
+    await lia.goto(base + '/ensaios');
     if (desktop) {
-      const calendario = (await lia.getByRole('region', { name: 'Calendário de ensaios' }).boundingBox())!;
-      assert.ok(calendario.y > caixa.y, 'o calendário fica abaixo do próximo passo');
+      await lia.getByRole('region', { name: 'Calendário de ensaios' }).waitFor();
     } else {
-      // no celular o calendário mensal sai da primeira dobra: fica recolhido atrás de um botão
+      // no celular o calendário mensal fica recolhido atrás de um botão em Ensaios
       assert.equal(await lia.getByRole('region', { name: 'Calendário de ensaios' }).count(), 0);
       const botao = lia.getByRole('button', { name: 'Calendário do mês' });
       assert.equal(await botao.getAttribute('aria-expanded'), 'false');
@@ -655,22 +662,18 @@ export function registrarJornadas(desktop: boolean) {
     await velha.reload();
     await velha.getByRole('heading', { name: 'Início' }).waitFor();
 
-    // sem Região nem Nível: um convite discreto leva ao perfil, e some quando os dois estão preenchidos
-    await velha.getByRole('link', { name: /Informe sua Região e seu Nível/ }).click();
-    // o link rola até a seção de Região e Nível, que não fica escondida abaixo da dobra
+    // sem Região nem Nível: Início fica enxuto (sem banner redundante) e o ajuste fica em Perfil -> Busca de banda e preferências
+    assert.equal(await velha.getByRole('link', { name: /Informe sua/ }).count(), 0);
+    await velha.goto(base + '/perfil');
+    await velha.getByRole('link', { name: /Busca de banda e preferências/ }).click();
+    await velha.waitForURL(/\/perfil\/preferencias$/);
     const secao = velha.getByRole('region', { name: 'Região e Nível' });
     await secao.waitFor();
-    await velha.waitForFunction(() => {
-      const r = document.getElementById('regiao-e-nivel')!.getBoundingClientRect();
-      // tolera o arredondamento de subpixel quando a seção encosta no topo
-      return r.top > -1 && r.top < window.innerHeight / 2;
-    });
     await velha.getByLabel('Região', { exact: true }).selectOption('Gama');
     await velha.locator('label', { has: velha.getByRole('radio', { name: 'Experiente', exact: true }) }).click();
     await velha.getByText('Pronto, anotei.').first().waitFor();
     await velha.goto(base + '/');
     await velha.getByRole('heading', { name: 'Início' }).waitFor();
-    assert.equal(await velha.getByRole('link', { name: /Informe sua/ }).count(), 0);
     assert.deepEqual(erros, []);
   });
 
@@ -759,6 +762,8 @@ export function registrarJornadas(desktop: boolean) {
     await otto.getByRole('button', { name: 'Continuar' }).click();
     await otto.waitForURL(/\/mural$/);
     await otto.goto(base + '/perfil');
+    await otto.getByRole('link', { name: /Busca de banda e preferências/ }).click();
+    await otto.waitForURL(/\/perfil\/preferencias$/);
     assert.equal(await otto.getByRole('switch', { name: 'Avise-me de vagas' }).getAttribute('aria-checked'), 'true');
 
     // A Líder abre uma Vaga de Teclado para Intermediário na Banda de Taguatinga
@@ -938,9 +943,10 @@ export function registrarJornadas(desktop: boolean) {
     await beto.getByRole('list', { name: 'Próximas semanas de Ensaio de sexta' }).waitFor();
     assert.equal(await ocorrencias.count(), 8);
 
-    // Cancela só a segunda sexta (um feriado, por exemplo).
+    // Cancela só a segunda sexta (um feriado, por exemplo) pelo menu ⋯ do ensaio.
     await abrir(ocorrencias.nth(1));
-    await beto.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await beto.getByRole('button', { name: 'Mais ações de Ensaio de sexta' }).first().click();
+    await beto.getByRole('menuitem', { name: 'Cancelar ensaio' }).click();
     const cancelar = beto.locator('dialog[open]');
     await cancelar.getByText(/se repete toda sexta às 19:00/).waitFor();
     await cancelar.getByRole('button', { name: 'Só este' }).click();
@@ -955,21 +961,20 @@ export function registrarJornadas(desktop: boolean) {
     await beto.getByRole('button', { name: 'Histórico (1)' }).waitFor();
     await beto.getByRole('button', { name: 'Próximos (6)' }).waitFor();
 
-    // A sexta seguinte à cancelada é o próximo Ensaio: mostra o que ficou da última e traz para a Pauta.
+    // A sexta seguinte à cancelada é o próximo Ensaio: abre detalhe, vê pendência da última e traz para a Pauta.
     await abrir(ocorrencias.first());
     const pendencias = beto.getByRole('region', { name: 'Pendências do último ensaio' });
     await pendencias.waitFor();
     await pendencias.getByRole('button', { name: 'Trazer para esta Pauta: Fechar o arranjo de "Rua 7"' }).click();
     await beto.getByText('Item trazido para esta Pauta.').waitFor();
     await pendencias.waitFor({ state: 'detached' });
-    await beto.getByText('Pauta (1)').waitFor();
+    await beto.getByText('Pauta do ensaio').waitFor();
     assert.equal(await beto.getByText('Fechar o arranjo de "Rua 7"').count(), 1);
 
-    // No Início, o próximo passo é este Ensaio, com o selo; abaixo fica só a Pauta, com o item trazido.
+    // No Início, o próximo passo é este Ensaio enxuto, com selo de série e sem duplicar a pauta inline.
     await beto.goto(base + '/');
     await beto.getByRole('region', { name: 'Próximo passo' }).getByRole('heading', { name: 'Ensaio de sexta toda semana' }).waitFor();
     assert.equal(await beto.getByRole('heading', { name: 'Ensaio de sexta toda semana' }).count(), 1);
-    await beto.getByRole('button', { name: /Fechar o arranjo de "Rua 7"/ }).waitFor();
     assert.deepEqual(erros, []);
   });
 
@@ -1081,11 +1086,11 @@ export function registrarJornadas(desktop: boolean) {
   test('Disponibilidade: definir turno no Perfil, ver sugestão no Estou disponível e destaque no Mural', async () => {
     const fabi = await pessoa();
     try {
-      // Lia define turnos habituais na banda "Trio de garagem"
+      // Lia define turnos habituais na banda "Trio de garagem" pelo menu ⋯ no cartaz
       await lia.goto(base + '/meus-anuncios');
       await lia.getByRole('link', { name: /Trio de garagem/ }).click();
-      await lia.getByRole('tab', { name: 'Banda' }).click();
-      await lia.getByRole('link', { name: 'Editar textos' }).click();
+      await lia.getByRole('button', { name: 'Ações da banda' }).click();
+      await lia.getByRole('menuitem', { name: 'Editar textos' }).click();
       await lia.getByRole('heading', { name: 'Editar anúncio' }).waitFor();
       await lia.locator('.marcador', { hasText: /^Semana à noite$/ }).click();
       await lia.locator('.marcador', { hasText: /^Sábado$/ }).click();
@@ -1188,8 +1193,9 @@ export function registrarJornadas(desktop: boolean) {
       const linkEnsaio = lia.getByRole('link', { name: /Ensaio de repertório/ }).first();
       await linkEnsaio.waitFor();
       await linkEnsaio.click();
+      await lia.waitForURL(/\/ensaios\?ensaio=\d+/);
       const cartaoDet = lia.locator('article', { hasText: 'Ensaio de repertório' });
-      await cartaoDet.waitFor();
+      await cartaoDet.getByText('Pauta do ensaio').waitFor();
       const textoDet = (await cartaoDet.textContent())!;
       assert.match(textoDet, /Lia.*Vou/s);
       assert.match(textoDet, /Vera.*Vou/s);
@@ -1244,21 +1250,20 @@ export function registrarJornadas(desktop: boolean) {
 
       await beto.goto(base + '/ensaios');
       if (!desktop) {
-        const linkEnsaio = beto.getByRole('link', { name: 'Ensaio de sexta' }).first();
-        await linkEnsaio.click();
+        await beto.getByRole('link', { name: /Pauta e detalhes/ }).first().click();
         await beto.waitForURL(/\/ensaios\?ensaio=\d+/);
         await beto.getByRole('button', { name: 'Ensaios', exact: true }).waitFor();
       }
 
-      const btnCompartilhar = beto.getByRole('button', { name: 'Compartilhar' }).first();
-      const btnAgenda = beto.getByRole('button', { name: 'Agenda' }).first();
-      await btnCompartilhar.waitFor();
-      await btnAgenda.waitFor();
-      assert.ok((await btnCompartilhar.boundingBox())!.height >= 43.5);
-      assert.ok((await btnAgenda.boundingBox())!.height >= 43.5);
+      const menuEnsaio = beto.getByRole('button', { name: 'Mais ações de Ensaio de sexta' }).first();
+      await menuEnsaio.waitFor();
+      assert.ok((await menuEnsaio.boundingBox())!.height >= 43.5);
 
-      // Compartilhar (em Chromium headless sem navigator.share abre a folha com WhatsApp e copiar).
-      await btnCompartilhar.click();
+      // Compartilhar (pelo menu ⋯ -> folha com WhatsApp e copiar).
+      await menuEnsaio.click();
+      const itemCompartilhar = beto.getByRole('menuitem', { name: 'Compartilhar' });
+      assert.ok((await itemCompartilhar.boundingBox())!.height >= 43.5);
+      await itemCompartilhar.click();
       const folhaShare = beto.locator('dialog[open]');
       await folhaShare.getByRole('heading', { name: 'Compartilhar ensaio' }).waitFor();
       const linkWa = folhaShare.getByRole('link', { name: 'Abrir no WhatsApp' });
@@ -1272,7 +1277,10 @@ export function registrarJornadas(desktop: boolean) {
       await folhaShare.waitFor({ state: 'detached' });
 
       // Agenda: link Google Agenda com RRULE semanal + download do .ics válido.
-      await btnAgenda.click();
+      await menuEnsaio.click();
+      const itemAgenda = beto.getByRole('menuitem', { name: 'Agenda' });
+      assert.ok((await itemAgenda.boundingBox())!.height >= 43.5);
+      await itemAgenda.click();
       const folhaAgenda = beto.locator('dialog[open]');
       await folhaAgenda.getByRole('heading', { name: 'Adicionar à agenda' }).waitFor();
       const linkGoogle = folhaAgenda.getByRole('link', { name: 'Google Agenda' });
