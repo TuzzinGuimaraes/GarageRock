@@ -1,6 +1,7 @@
 // Tipos de resposta da API compartilhados entre servidor e cliente React.
 import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade } from './catalogo.js';
 import type { ExpedienteDia } from './escola-agenda.js';
+import type { FILTROS_CONTAS_ADMIN, ORIGENS_ERRO } from './schemas.js';
 export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade, ExpedienteDia };
 
 export interface Referencia {
@@ -591,4 +592,78 @@ export interface AgendaSemanaEscola {
   salas: { id: number; nome: string; ativa: boolean }[];
   bloqueios: (BloqueioSala & { salaNome: string })[];
   reservas: ReservaEscola[];
+}
+
+// ---------------- Painel operacional do Admin (/admin) ----------------
+
+export type OrigemErro = (typeof ORIGENS_ERRO)[number];
+export type FiltroContasAdmin = (typeof FILTROS_CONTAS_ADMIN)[number];
+
+export interface SemanaMetricasAdmin {
+  inicio: number;
+  segunda: string;
+  parcial: boolean;
+  bandasAtivas: number;
+  cadastros: number;
+  bandasCriadas: number;
+  anunciosComConversaDosDoisLados: number;
+  ensaiosRealizados: number;
+}
+
+export interface VisaoGeralAdmin {
+  usuarios: {
+    total: number;
+    adultos: number;
+    menores: number;
+    suspensos: number;
+  };
+  escolas: {
+    ativas: number;
+    total: number;
+    alunosVinculados: number;
+  };
+  denunciasAbertas: number;
+  erros24h: {
+    ocorrencias: number;
+    assinaturas: number;
+  };
+  semanas: SemanaMetricasAdmin[];
+}
+
+export interface ContaAdmin {
+  id: number;
+  nome: string;
+  email: string;
+  papel: 'usuario' | 'admin';
+  faixaEtaria: FaixaEtaria;
+  suspensa: boolean;
+  suspensoEm: number | null;
+  criadoEm: number;
+  escolas: { id: number; nome: string; papel: 'aluno' | 'gestor' }[];
+}
+
+export interface RespostaContasAdmin {
+  contas: ContaAdmin[];
+  total: number;
+  temMais: boolean;
+}
+
+export interface RespostaSenhaTemporariaAdmin {
+  senhaTemporaria: string;
+  expiraEm: number;
+}
+
+export interface ErroAppAdmin {
+  id: number;
+  assinatura: string;
+  origem: OrigemErro;
+  requestId: string | null;
+  rota: string;
+  metodo: string;
+  status: number | null;
+  mensagem: string;
+  pilha: string;
+  ocorrencias: number;
+  primeiroEm: number;
+  ultimoEm: number;
 }

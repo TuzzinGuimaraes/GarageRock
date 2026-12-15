@@ -7,6 +7,7 @@ import type { ServicoAnuncios } from './anuncios.js';
 import type { ServicoContatos } from './contatos.js';
 import type { ServicoPerfis } from './perfis.js';
 import { recusar, proibido, naoEncontrado, conflito, exigir, validar, validarId } from '../erros.js';
+import { exigirAdmin as exigirAdminComum } from './comum.js';
 import { MOTIVOS_DENUNCIA } from '../../shared/catalogo.js';
 import { campoTexto, denunciaSchema } from '../../shared/schemas.js';
 import type { DenunciaAdmin } from '../../shared/tipos.js';
@@ -32,9 +33,7 @@ export function criarDenuncias({
     suspensoEm: usuarios.suspensoEm
   }).from(usuarios).where(eq(usuarios.id, id)).limit(1))[0];
 
-  function exigirAdmin(ctx: ContextoSessao | null) {
-    if (ctx?.usuario?.papel !== 'admin') throw proibido('Área restrita à moderação.');
-  }
+  const exigirAdmin = (ctx: ContextoSessao | null) => exigirAdminComum(ctx, 'Área restrita à moderação.');
 
   async function registroDe(ctx: ContextoSessao, tipo: 'perfil' | 'anuncio' | 'mensagem', alvoId: number, contextoIds: number[]) {
     if (tipo === 'perfil') {
@@ -181,11 +180,14 @@ export function criarDenuncias({
       const id = validarId(usuarioId);
       exigir(id !== ctx.usuario.id, 'Você não pode suspender a própria conta.');
       await db.transacao(async tx => {
-        const r = await tx.update(usuarios)
+        const [alvo] = await tx.select({ id: usuarios.id, papel: usuarios.papel, suspensoEm: usuarios.suspensoEm })
+          .from(usuarios).where(eq(usuarios.id, id)).limit(1);
+        if (!alvo) throw naoEncontrado('Conta não encontrada.');
+        if (alvo.papel === 'admin') throw proibido('Contas de administração não podem ser suspensas pelo painel.');
+        if (alvo.suspensoEm) throw naoEncontrado('Conta não encontrada ou já suspensa.');
+        await tx.update(usuarios)
           .set({ suspensoEm: agora() })
-          .where(and(eq(usuarios.id, id), isNull(usuarios.suspensoEm)))
-          .returning({ id: usuarios.id });
-        if (!r.length) throw naoEncontrado('Conta não encontrada ou já suspensa.');
+          .where(eq(usuarios.id, id));
         await contas.revogarSessoes(id);
       });
     },

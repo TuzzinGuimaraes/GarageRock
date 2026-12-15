@@ -2,16 +2,17 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Building2, CalendarDays, ChevronDown, Compass, Home, LayoutDashboard, LogIn, MessageSquare, Music2, Shield, UserPlus } from 'lucide-react';
+import { Activity, BarChart3, Bell, Building2, CalendarDays, ChevronDown, Compass, Home, LayoutDashboard, LogIn, MessageSquare, Music2, Shield, UserPlus, Users } from 'lucide-react';
 import { api, qk } from '../lib/api.ts';
+import { lerSecaoAdmin, SUBMENU_ADMIN, type AbaGestaoId } from '../lib/admin-nav.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { Avatar } from './Avatar.tsx';
 import { Folha } from './Folha.tsx';
 import { SkeletonPagina } from './Skeleton.tsx';
 import type { Contagens } from '@shared/tipos';
 
-// Páginas com lista e detalhe lado a lado usam a largura toda no desktop (ADR 0004); as demais ficam em coluna de leitura.
-const ROTAS_LARGAS = /^\/(ensaios|meus-anuncios\/[^/]+)\/?$/;
+// Páginas com lista e detalhe lado a lado ou painéis operacionais usam a largura toda no desktop (ADR 0004); as demais ficam em coluna de leitura.
+const ROTAS_LARGAS = /^\/(ensaios|meus-anuncios\/[^/]+|admin)\/?$/;
 
 // Formulários com rodapé de ação próprio: a barra de abas sai para não cobrir os botões (ADR 0004).
 const ROTAS_SEM_ABAS = /^\/(cadastro|entrar|publicar|bem-vindo|estou-disponivel)\/?$/;
@@ -54,8 +55,7 @@ export function Layout() {
     if (p.startsWith('/meus-anuncios') || p === '/publicar' || p.endsWith('/editar')) return 'bandas';
     if (p.startsWith('/avisos')) return 'avisos';
     if (p.startsWith('/admin')) {
-      const aba = new URLSearchParams(location.search).get('aba');
-      return aba === 'moderacao' ? 'admin-moderacao' : 'admin-escolas';
+      return `admin-${lerSecaoAdmin(new URLSearchParams(location.search).get('aba'))}`;
     }
     if (p.startsWith('/escola')) return 'escola';
     if (p === '/entrar') return 'entrar';
@@ -71,7 +71,7 @@ export function Layout() {
   const ensaiosBadge = contagens?.ensaiosPendentes || 0;
   const ehAdmin = usuario?.papel === 'admin';
   const temGestao = Boolean(ehAdmin || usuario?.ehGestorEscola);
-  const emRotaGestao = abaAtiva === 'admin-escolas' || abaAtiva === 'admin-moderacao' || abaAtiva === 'escola';
+  const emRotaGestao = Boolean(abaAtiva?.startsWith('admin-') || abaAtiva === 'escola');
 
   return (
     <>
@@ -157,39 +157,23 @@ export function Layout() {
           <nav aria-label="Navegação administrativa" className="grid gap-2">
             {ehAdmin ? (
               <>
-                <Link
-                  to="/admin"
-                  onClick={() => setFolhaGestaoAberta(false)}
-                  aria-current={abaAtiva === 'admin-escolas' ? 'page' : undefined}
-                  className={`btn-tactil flex min-h-[46px] items-center justify-between rounded-xl border px-3.5 text-[0.9rem] font-bold no-underline ${
-                    abaAtiva === 'admin-escolas' ? 'border-marca bg-marca-tint text-marca-texto' : 'border-borda bg-superficie text-forte'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5"><Building2 className="h-5 w-5" aria-hidden="true" />Escolas</span>
-                  <span className="text-[0.8rem] font-medium text-suave">Cadastro</span>
-                </Link>
-                <Link
-                  to="/escola"
-                  onClick={() => setFolhaGestaoAberta(false)}
-                  aria-current={abaAtiva === 'escola' ? 'page' : undefined}
-                  className={`btn-tactil flex min-h-[46px] items-center justify-between rounded-xl border px-3.5 text-[0.9rem] font-bold no-underline ${
-                    abaAtiva === 'escola' ? 'border-marca bg-marca-tint text-marca-texto' : 'border-borda bg-superficie text-forte'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5"><LayoutDashboard className="h-5 w-5" aria-hidden="true" />Painel das escolas</span>
-                  <span className="text-[0.8rem] font-medium text-suave">Multi-escola</span>
-                </Link>
-                <Link
-                  to="/admin?aba=moderacao"
-                  onClick={() => setFolhaGestaoAberta(false)}
-                  aria-current={abaAtiva === 'admin-moderacao' ? 'page' : undefined}
-                  className={`btn-tactil flex min-h-[46px] items-center justify-between rounded-xl border px-3.5 text-[0.9rem] font-bold no-underline ${
-                    abaAtiva === 'admin-moderacao' ? 'border-marca bg-marca-tint text-marca-texto' : 'border-borda bg-superficie text-forte'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5"><Shield className="h-5 w-5" aria-hidden="true" />Moderação</span>
-                  <span className="text-[0.8rem] font-medium text-suave">Denúncias</span>
-                </Link>
+                {SUBMENU_ADMIN.map(item => (
+                  <Link
+                    key={item.id}
+                    to={item.to}
+                    onClick={() => setFolhaGestaoAberta(false)}
+                    aria-current={abaAtiva === item.id ? 'page' : undefined}
+                    className={`btn-tactil flex min-h-[46px] items-center justify-between rounded-xl border px-3.5 text-[0.9rem] font-bold no-underline ${
+                      abaAtiva === item.id ? 'border-marca bg-marca-tint text-marca-texto' : 'border-borda bg-superficie text-forte'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <IconeSubmenuAdmin id={item.id} />
+                      {item.rotulo}
+                    </span>
+                    <span className="text-[0.8rem] font-medium text-suave">{item.detalhe}</span>
+                  </Link>
+                ))}
               </>
             ) : (
               <Link
@@ -266,7 +250,7 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
   const ehMenor = usuario?.faixaEtaria === 'menor';
   const ehAdmin = usuario?.papel === 'admin';
   const temGestao = Boolean(ehAdmin || usuario?.ehGestorEscola);
-  const emRotaAdmin = abaAtiva === 'admin-escolas' || abaAtiva === 'admin-moderacao' || abaAtiva === 'escola';
+  const emRotaAdmin = Boolean(abaAtiva?.startsWith('admin-') || abaAtiva === 'escola');
   const [adminAberto, setAdminAberto] = useState(emRotaAdmin);
   const submenuAdminId = useId();
 
@@ -332,33 +316,18 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
                 </button>
                 {adminAberto && (
                   <div id={submenuAdminId} className="ml-3.5 grid gap-0.5 border-l-2 border-borda pl-2.5">
-                    <Link
-                      to="/admin"
-                      aria-current={abaAtiva === 'admin-escolas' ? 'page' : undefined}
-                      className={`flex min-h-[44px] items-center rounded-xl px-2.5 text-[0.86rem] no-underline transition-colors ${
-                        abaAtiva === 'admin-escolas' ? 'bg-marca-tint font-bold text-marca-texto' : 'font-medium text-suave hover:bg-alta hover:text-forte'
-                      }`}
-                    >
-                      Escolas
-                    </Link>
-                    <Link
-                      to="/escola"
-                      aria-current={abaAtiva === 'escola' ? 'page' : undefined}
-                      className={`flex min-h-[44px] items-center rounded-xl px-2.5 text-[0.86rem] no-underline transition-colors ${
-                        abaAtiva === 'escola' ? 'bg-marca-tint font-bold text-marca-texto' : 'font-medium text-suave hover:bg-alta hover:text-forte'
-                      }`}
-                    >
-                      Painel das escolas
-                    </Link>
-                    <Link
-                      to="/admin?aba=moderacao"
-                      aria-current={abaAtiva === 'admin-moderacao' ? 'page' : undefined}
-                      className={`flex min-h-[44px] items-center rounded-xl px-2.5 text-[0.86rem] no-underline transition-colors ${
-                        abaAtiva === 'admin-moderacao' ? 'bg-marca-tint font-bold text-marca-texto' : 'font-medium text-suave hover:bg-alta hover:text-forte'
-                      }`}
-                    >
-                      Moderação
-                    </Link>
+                    {SUBMENU_ADMIN.map(item => (
+                      <Link
+                        key={item.id}
+                        to={item.to}
+                        aria-current={abaAtiva === item.id ? 'page' : undefined}
+                        className={`flex min-h-[44px] items-center rounded-xl px-2.5 text-[0.86rem] no-underline transition-colors ${
+                          abaAtiva === item.id ? 'bg-marca-tint font-bold text-marca-texto' : 'font-medium text-suave hover:bg-alta hover:text-forte'
+                        }`}
+                      >
+                        {item.rotulo}
+                      </Link>
+                    ))}
                   </div>
                 )}
               </>
@@ -400,6 +369,14 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
       </div>
     </aside>
   );
+}
+
+function IconeSubmenuAdmin({ id }: { id: AbaGestaoId }) {
+  if (id === 'admin-visao') return <BarChart3 className="h-5 w-5" aria-hidden="true" />;
+  if (id === 'admin-escolas') return <Building2 className="h-5 w-5" aria-hidden="true" />;
+  if (id === 'escola') return <LayoutDashboard className="h-5 w-5" aria-hidden="true" />;
+  if (id === 'admin-contas') return <Users className="h-5 w-5" aria-hidden="true" />;
+  return <Activity className="h-5 w-5" aria-hidden="true" />;
 }
 
 function Aba({ to, ativa, icone, rotulo, badge = 0 }: { to: string; ativa: boolean; icone: ReactNode; rotulo: string; badge?: number }) {
