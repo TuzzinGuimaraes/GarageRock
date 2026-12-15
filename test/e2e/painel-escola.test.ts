@@ -95,20 +95,33 @@ test('jornada completa: /admin cria escola -> /escola configura sala e alunos ->
   const liaPage = await abrirContexto(false);
   const enzoPage = await abrirContexto(false);
 
-  // 1. Admin cria Escola parceira pela aba Escolas em /admin
+  // 1. Admin acessa /admin pela seção separada na NavBar (e não vê mais Moderação em /perfil)
   await entrarPelaTela(adminPage, 'admin.e2e@gr.com', 'senha-segura');
   await adminPage.waitForURL(u => !u.pathname.endsWith('/entrar'));
-  await adminPage.goto(base + '/admin?aba=escolas');
+  const navAdmin = adminPage.getByRole('navigation', { name: 'Navegação administrativa' });
+  await navAdmin.getByRole('link', { name: 'Administração' }).waitFor();
+  assert.equal(await navAdmin.getByRole('link', { name: 'Painel da escola' }).count(), 0);
+  await adminPage.goto(base + '/perfil');
+  await adminPage.getByRole('link', { name: 'Editar perfil e instrumentos' }).waitFor();
+  assert.equal(await adminPage.getByRole('link', { name: 'Moderação' }).count(), 0);
+
+  await navAdmin.getByRole('link', { name: 'Administração' }).click();
+  await adminPage.waitForURL(u => u.pathname === '/admin');
+  await adminPage.getByRole('link', { name: 'Escolas' }).click();
   await adminPage.getByLabel('Nome da escola').fill('Escola Acorde Brasília');
   await adminPage.getByLabel('Endereço (opcional)').fill('SCLN 206, Bloco B');
   await adminPage.getByLabel(/E-mail do primeiro Gestor/).fill('marina.e2e@escola.com');
   await adminPage.getByRole('button', { name: 'Criar escola' }).click();
   await adminPage.getByText('Escola Acorde Brasília').first().waitFor();
 
-  // 2. Gestora entra e abre /escola (1366×800), vê onboarding vazio e cria Sala 1
+  // 2. Gestora entra, vê apenas Painel da escola na seção administrativa da NavBar e abre /escola
   await entrarPelaTela(gestPage, 'marina.e2e@escola.com', 'senha-segura');
   await gestPage.waitForURL(u => !u.pathname.endsWith('/entrar'));
-  await gestPage.goto(base + '/escola');
+  const navGestora = gestPage.getByRole('navigation', { name: 'Navegação administrativa' });
+  await navGestora.getByRole('link', { name: 'Painel da escola' }).waitFor();
+  assert.equal(await navGestora.getByRole('link', { name: 'Administração' }).count(), 0);
+  await navGestora.getByRole('link', { name: 'Painel da escola' }).click();
+  await gestPage.waitForURL(u => u.pathname === '/escola');
   await gestPage.getByRole('heading', { name: 'Bem-vinda ao Painel da Escola' }).waitFor();
 
   await gestPage.getByRole('button', { name: 'Cadastrar primeira sala' }).click();
@@ -156,6 +169,10 @@ test('jornada completa: /admin cria escola -> /escola configura sala e alunos ->
   await liaPage.locator('input[name=senha2]').fill('nova-senha-lia');
   await liaPage.getByRole('button', { name: 'Salvar senha' }).click();
   await liaPage.waitForURL(u => !u.pathname.endsWith('/nova-senha'));
+  // Usuária comum não vê seção administrativa na NavBar
+  assert.equal(await liaPage.getByRole('navigation', { name: 'Navegação administrativa' }).count(), 0);
+  assert.equal(await liaPage.getByRole('link', { name: 'Administração' }).count(), 0);
+  assert.equal(await liaPage.getByRole('link', { name: 'Painel da escola' }).count(), 0);
 
   // Cria banda fechada e agenda ensaio escolhendo Sala 1
   await liaPage.goto(base + '/publicar?modo=fechada');
@@ -208,6 +225,7 @@ test('jornada completa: /admin cria escola -> /escola configura sala e alunos ->
   await enzoPage.getByRole('link', { name: 'Ensaios' }).waitFor();
   assert.equal(await enzoPage.getByRole('link', { name: 'Mural' }).count(), 0);
   assert.equal(await enzoPage.getByRole('link', { name: 'Conversas' }).count(), 0);
+  assert.equal(await enzoPage.getByRole('navigation', { name: 'Navegação administrativa' }).count(), 0);
 
   const statusMuralEnzo = await enzoPage.evaluate(async () => {
     const r = await fetch('/api/anuncios');
