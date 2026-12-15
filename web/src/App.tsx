@@ -25,8 +25,9 @@ import { ConvitePage } from './pages/ConvitePage.tsx';
 import { InstalarPage } from './pages/InstalarPage.tsx';
 import { SkeletonPagina } from './components/Skeleton.tsx';
 
-// O painel de Admin é carregado à parte e não pesa no carregamento inicial do app (ADR 0004).
+// O painel de Admin e o Painel da Escola são carregados à parte e não pesam no carregamento inicial do app (ADR 0004).
 const AdminPage = lazy(() => import('./pages/AdminPage.tsx').then(m => ({ default: m.AdminPage })));
+const EscolaPage = lazy(() => import('./escola/EscolaPage.tsx').then(m => ({ default: m.EscolaPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -56,7 +57,11 @@ export function App() {
           <AppUiProvider>
             <BrowserRouter>
               <Routes>
-              <Route element={<Layout />}>
+                <Route
+                  path="/escola"
+                  element={<RequireAuth><Suspense fallback={<SkeletonPagina />}><EscolaPage /></Suspense></RequireAuth>}
+                />
+                <Route element={<Layout />}>
                 <Route path="/" element={<InicioPage />} />
                 <Route path="/mural" element={<MuralPage />} />
                 <Route path="/ensaios" element={<RequireAuth><EnsaiosPage /></RequireAuth>} />

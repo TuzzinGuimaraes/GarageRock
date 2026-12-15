@@ -349,5 +349,75 @@ export const MIGRACOES: readonly (readonly string[])[] = [
     )`,
     `CREATE INDEX IF NOT EXISTS ensaio_enquetes_abertas ON ensaio_enquetes(anuncio_id) WHERE estado = 'aberta'`,
     `CREATE INDEX IF NOT EXISTS ensaio_enquete_opcoes_enquete ON ensaio_enquete_opcoes(enquete_id)`
+  ],
+  // v15: Escolas parceiras, vínculos (gestor/aluno) e colunas de Contas juvenis (-18, ADR 0011).
+  [
+    `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS faixa_etaria TEXT NOT NULL DEFAULT 'adulto' CHECK (faixa_etaria IN ('adulto', 'menor'))`,
+    `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS responsavel_nome TEXT`,
+    `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS responsavel_contato TEXT`,
+    `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS consentimento_responsavel_em BIGINT`,
+    `CREATE TABLE IF NOT EXISTS escolas (
+      id BIGSERIAL PRIMARY KEY,
+      nome TEXT NOT NULL,
+      regiao TEXT NOT NULL,
+      endereco TEXT NOT NULL DEFAULT '',
+      contato TEXT NOT NULL DEFAULT '',
+      ativa SMALLINT NOT NULL DEFAULT 1,
+      criada_em BIGINT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS escola_vinculos (
+      id BIGSERIAL PRIMARY KEY,
+      escola_id BIGINT NOT NULL REFERENCES escolas(id) ON DELETE CASCADE,
+      usuario_id BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+      papel TEXT NOT NULL CHECK (papel IN ('gestor', 'aluno')),
+      criado_por BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
+      criado_em BIGINT NOT NULL,
+      removido_em BIGINT
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS escola_vinculos_ativo ON escola_vinculos(escola_id, usuario_id) WHERE removido_em IS NULL`,
+    `CREATE INDEX IF NOT EXISTS escola_vinculos_usuario ON escola_vinculos(usuario_id) WHERE removido_em IS NULL`
+  ],
+  // v16: Salas de ensaio, Bloqueios de sala, Reservas de sala em ensaios e sugestões de horários alternativos.
+  [
+    `CREATE TABLE IF NOT EXISTS escola_salas (
+      id BIGSERIAL PRIMARY KEY,
+      escola_id BIGINT NOT NULL REFERENCES escolas(id) ON DELETE CASCADE,
+      nome TEXT NOT NULL,
+      capacidade INTEGER,
+      equipamentos TEXT NOT NULL DEFAULT '',
+      expediente TEXT NOT NULL DEFAULT '[]',
+      ativa SMALLINT NOT NULL DEFAULT 1,
+      criada_em BIGINT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS escola_sala_bloqueios (
+      id BIGSERIAL PRIMARY KEY,
+      sala_id BIGINT NOT NULL REFERENCES escola_salas(id) ON DELETE CASCADE,
+      tipo TEXT NOT NULL CHECK (tipo IN ('semanal', 'pontual')),
+      motivo TEXT NOT NULL,
+      dia_semana INTEGER CHECK (dia_semana IS NULL OR (dia_semana >= 0 AND dia_semana <= 6)),
+      hora_inicio_min INTEGER,
+      hora_fim_min INTEGER,
+      inicio_em BIGINT,
+      fim_em BIGINT,
+      criado_por BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
+      criado_em BIGINT NOT NULL
+    )`,
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS sala_id BIGINT REFERENCES escola_salas(id) ON DELETE SET NULL`,
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS reserva_status TEXT CHECK (reserva_status IS NULL OR reserva_status IN ('pendente', 'aprovada', 'recusada'))`,
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS reserva_justificativa TEXT`,
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS reserva_decidida_por BIGINT REFERENCES usuarios(id) ON DELETE SET NULL`,
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS reserva_decidida_em BIGINT`,
+    `CREATE TABLE IF NOT EXISTS ensaio_sugestoes_horario (
+      id BIGSERIAL PRIMARY KEY,
+      ensaio_id BIGINT NOT NULL REFERENCES ensaios(id) ON DELETE CASCADE,
+      sala_id BIGINT NOT NULL REFERENCES escola_salas(id) ON DELETE CASCADE,
+      data_inicio BIGINT NOT NULL,
+      duracao_min INTEGER NOT NULL,
+      aceita_em BIGINT,
+      criada_por BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
+      criada_em BIGINT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS ensaios_sala_ativos ON ensaios(sala_id, data_inicio) WHERE sala_id IS NOT NULL AND cancelado_em IS NULL`,
+    `CREATE INDEX IF NOT EXISTS ensaio_sugestoes_ensaio ON ensaio_sugestoes_horario(ensaio_id)`
   ]
 ];

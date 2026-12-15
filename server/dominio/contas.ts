@@ -8,7 +8,7 @@ import type { Banco } from '../db/index.js';
 import { recusar, proibido, naoEncontrado, ErroHttp, validar } from '../erros.js';
 import { INTENCOES, NIVEIS, REGIOES } from '../../shared/catalogo.js';
 import { cadastroSchema, entrarSchema, novaSenhaSchema } from '../../shared/schemas.js';
-import type { UsuarioPublico } from '../../shared/tipos.js';
+import type { FaixaEtaria, UsuarioPublico } from '../../shared/tipos.js';
 
 const scrypt = promisify(crypto.scrypt);
 const DIA = 86_400_000;
@@ -26,6 +26,8 @@ export interface UsuarioSessao {
   nome: string;
   instrumentos: string;
   papel: string;
+  faixaEtaria: string;
+  ehGestorEscola: boolean;
   intencao: string | null;
   regiao: string | null;
   nivel: string | null;
@@ -34,6 +36,24 @@ export interface UsuarioSessao {
   suspensoEm: number | null;
   temFoto: boolean;
   fotoAtualizadaEm: number;
+}
+
+export function exigirAdulto(ctx: ContextoSessao | null): void {
+  if (ctx?.usuario.faixaEtaria === 'menor') {
+    throw new ErroHttp(
+      403,
+      'Esta área é exclusiva para contas de adultos (18+). Use suas Bandas e Salas da escola.',
+      'conta-juvenil-restrita'
+    );
+  }
+}
+
+export async function gerarCredencialTemporaria(): Promise<{ senha: string; hash: string }> {
+  const grupos = Array.from({ length: 3 }, () =>
+    Array.from({ length: 4 }, () => ALFABETO_TEMPORARIA[crypto.randomInt(ALFABETO_TEMPORARIA.length)]).join(''));
+  const senha = grupos.join('-');
+  const hash = await hashSenha(normalizarTemporaria(senha));
+  return { senha, hash };
 }
 
 export interface ContextoSessao {
@@ -57,10 +77,13 @@ export async function conferirSenha(senha: string, guardado: string | null): Pro
 }
 
 export function usuarioPublico(u: UsuarioSessao): UsuarioPublico {
+  const faixaEtaria: FaixaEtaria = u.faixaEtaria === 'menor' ? 'menor' : 'adulto';
   return {
     id: u.id,
     nome: u.nome,
     papel: u.papel === 'admin' ? 'admin' : 'usuario',
+    faixaEtaria,
+    ehGestorEscola: Boolean(u.ehGestorEscola),
     intencao: INTENCOES.find(i => i === u.intencao) ?? null,
     regiao: REGIOES.find(r => r === u.regiao) ?? null,
     nivel: NIVEIS.find(n => n === u.nivel) ?? null,
@@ -80,13 +103,22 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
     nome: usuarios.nome,
     instrumentos: usuarios.instrumentos,
     papel: usuarios.papel,
+    faixaEtaria: usuarios.faixaEtaria,
+    ehGestorEscola: sql<boolean>`EXISTS (
+      SELECT 1 FROM escola_vinculos ev
+      INNER JOIN escolas e ON e.id = ev.escola_id
+      WHERE ev.usuario_id = usuarios.id
+        AND ev.papel = 'gestor'
+        AND ev.removido_em IS NULL
+        AND e.ativa = 1
+    )`.as('eh_gestor_escola'),
     intencao: usuarios.intencao,
     regiao: usuarios.regiao,
     nivel: usuarios.nivel,
     alertaVagas: usuarios.alertaVagas,
     disponibilidade: usuarios.disponibilidade,
     suspensoEm: usuarios.suspensoEm,
-    temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
+    temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`.as('tem_foto'),
     fotoAtualizadaEm: usuarios.fotoAtualizadaEm
   };
 
@@ -163,15 +195,11 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
       return { usuario: usuarioPublico(u), token: await abrirSessao(u.id), trocaDeSenhaObrigatoria: false };
     },
 
-    // Chamada pelo comando do Admin. Devolve a senha uma única vez; o banco guarda só o hash.
-    async gerarSenhaTemporaria(email: string): Promise<string> {
-      const u = await porEmail(email.trim().toLowerCase());
+    async gerarSenhaTemporariaPorId(usuarioId: number): Promise<string> {
+      const u = await porId(usuarioId);
       if (!u) throw naoEncontrado('Conta não encontrada.');
       if (u.suspensoEm) throw proibido('Esta conta está suspensa.');
-      const grupos = Array.from({ length: 3 }, () =>
-        Array.from({ length: 4 }, () => ALFABETO_TEMPORARIA[crypto.randomInt(ALFABETO_TEMPORARIA.length)]).join(''));
-      const senha = grupos.join('-');
-      const hash = await hashSenha(normalizarTemporaria(senha));
+      const { senha, hash } = await gerarCredencialTemporaria();
       await db.transacao(async tx => {
         await tx.update(usuarios)
           .set({ senhaTempHash: hash, senhaTempExpira: agora() + VALIDADE_SENHA_TEMPORARIA })
@@ -179,6 +207,13 @@ export function criarContas({ db, agora }: { db: Banco; agora: () => number }) {
         await tx.delete(sessoes).where(eq(sessoes.usuarioId, u.id)); // assinaturas de push saem em cascata
       });
       return senha;
+    },
+
+    // Chamada pelo comando do Admin. Devolve a senha uma única vez; o banco guarda só o hash.
+    async gerarSenhaTemporaria(email: string): Promise<string> {
+      const u = await porEmail(email.trim().toLowerCase());
+      if (!u) throw naoEncontrado('Conta não encontrada.');
+      return this.gerarSenhaTemporariaPorId(u.id);
     },
 
     async definirSenhaNova(ctx: ContextoSessao, dados: unknown): Promise<UsuarioPublico> {

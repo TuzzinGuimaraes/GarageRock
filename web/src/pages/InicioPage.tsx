@@ -32,12 +32,12 @@ export function InicioPage() {
   const { usuario, carregando } = useSessao();
   if (carregando) return <SkeletonPagina />;
   if (!usuario) return <MuralPage />;
-  // Conta antiga, sem intenção: a pergunta aparece uma vez por conta neste aparelho (ticket 10).
-  if (!usuario.intencao && !intencaoAdiada(usuario.id)) return <Navigate to="/bem-vindo" replace />;
-  return <InicioAutenticado intencao={usuario.intencao} />;
+  // Conta antiga, sem intenção: a pergunta aparece uma vez por conta neste aparelho (ticket 10). Contas -18 vão direto para Início.
+  if (usuario.faixaEtaria !== 'menor' && !usuario.intencao && !intencaoAdiada(usuario.id)) return <Navigate to="/bem-vindo" replace />;
+  return <InicioAutenticado intencao={usuario.intencao} ehMenor={usuario.faixaEtaria === 'menor'} />;
 }
 
-function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
+function InicioAutenticado({ intencao, ehMenor }: { intencao: Intencao | null; ehMenor: boolean }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
   const hoje = useMemo(() => Date.now(), []);
@@ -64,6 +64,7 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
   const conversasQuery = useQuery({
     queryKey: qk.conversas,
     queryFn: () => api.get<ConversaResumo[]>('/api/conversas'),
+    enabled: !ehMenor,
     staleTime: 15_000
   });
 
@@ -85,14 +86,14 @@ function InicioAutenticado({ intencao }: { intencao: Intencao | null }) {
   // 2. Próximo ensaio futuro (prioriza ensaio das minhas bandas; senão qualquer futuro confirmado)
   const proximoEnsaio = useMemo(() => proximoEnsaioDe(lista, agoraMs), [lista, agoraMs]);
 
-  const dadosConversas = conversasQuery.data;
-  const ofertaQuery = useEstouDisponivel();
+  const dadosConversas = useMemo(() => (ehMenor ? [] : conversasQuery.data || []), [ehMenor, conversasQuery.data]);
+  const ofertaQuery = useEstouDisponivel(!ehMenor);
   // "Achar banda" sem Banda: o cartão convida a dizer que está disponível; quem já publicou gere a oferta aqui.
-  const mostrarDisponivel = !bandasQuery.isLoading && !ofertaQuery.isLoading
+  const mostrarDisponivel = !ehMenor && !bandasQuery.isLoading && !ofertaQuery.isLoading
     && (Boolean(ofertaQuery.data) || (intencao === 'achar' && bandas.length === 0));
   const passos = useMemo(() => escolherProximoPasso({
     ensaios: lista,
-    conversas: dadosConversas || [],
+    conversas: dadosConversas,
     bandas: bandasQuery.data || [],
     agora: agoraMs
   }), [lista, dadosConversas, bandasQuery.data, agoraMs]);

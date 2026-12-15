@@ -144,11 +144,29 @@ Relato de um perfil, Anúncio ou mensagem para o Admin analisar. Sozinha, não p
 Impede que outra conta entre em contato com quem bloqueou, em qualquer Anúncio.
 
 **Senha temporária**:
-Senha que o Admin gera para quem perdeu o acesso. Vale uma vez e obriga a definir uma senha nova.
+Senha que o Admin ou um Gestor da escola (apenas para Alunos vinculados à sua escola) gera para primeiro acesso ou recuperação. Vale uma vez e por pouco tempo, encerra as outras sessões e obriga a definir uma senha nova.
 
 **Escola parceira**:
-Escola de música que divulga o app e pode ceder salas para Ensaios. No piloto, a parceria é combinada fora do app.
+Escola de música parceira do Garage Rock, cadastrada pelo Admin, com equipe própria de Gestores, Alunos vinculados, Salas de ensaio e painel web dedicado (`/escola`).
 _Avoid_: cliente, organização
+
+**Gestor da escola**:
+Pessoa da secretaria ou coordenação pedagógica vinculada a uma Escola parceira com permissão de gestão no painel `/escola`: cadastra e desvincula Alunos vinculados, gera Senha temporária para alunos da própria escola, configura Salas de ensaio e Bloqueios de sala, aprova ou recusa Reservas de sala e acompanha métricas.
+
+**Aluno vinculado**:
+Músico adulto (18+) ou Conta juvenil (-18) vinculado a uma Escola parceira. Enxerga e pode solicitar Reserva de sala nas Salas de ensaio ativas da escola.
+
+**Conta juvenil (-18)**:
+Conta de músico menor de 18 anos criada exclusivamente por um Gestor da escola com nome, contato e registro de autorização do responsável legal (LGPD Art. 14). Fica isolada no servidor: não acessa o Mural público adulto, `Estou disponível`, Candidaturas nem Conversas externas — usa o app apenas em Bandas fechadas e Salas de ensaio da escola. Ao perder o último vínculo escolar, tem o acesso pausado automaticamente.
+
+**Sala de ensaio**:
+Espaço físico cadastrado por uma Escola parceira (com nome, capacidade opcional, equipamentos/regras e expediente semanal no horário de Brasília), visível e reservável apenas para Alunos vinculados àquela escola.
+
+**Bloqueio de sala**:
+Intervalo reservado pela secretaria numa Sala de ensaio — recorrente semanal (ex.: aula fixa) ou pontual (ex.: manutenção) — que impede novas Reservas de sala no mesmo horário.
+
+**Reserva de sala**:
+Pedido de uso de uma Sala de ensaio associado a um Ensaio avulso da Banda. Nasce `Aguardando aprovação` (`pendente`) e é decidida pelo Gestor da escola como `Aprovada` ou `Recusada` (com justificativa obrigatória e 0 a 3 sugestões de horários alternativos aceitáveis em 1 toque pela Banda).
 
 **Banda ativa na semana**:
 Banda com dois ou mais Integrantes que teve pelo menos um Ensaio ou uma anotação na semana. É o número que mede se o produto funciona.

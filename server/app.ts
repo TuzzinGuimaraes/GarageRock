@@ -21,6 +21,7 @@ import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEnquetes } from './dominio/enquetes.js';
+import { criarEscola } from './dominio/escola.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
 import { criarLimites, type LimitesPersonalizados } from './dominio/limites.js';
 import { criarObservabilidade, type EnviadorAlerta, type ServicoObservabilidade } from './dominio/observabilidade.js';
@@ -99,7 +100,8 @@ export function criarApp({
   const avisos = criarAvisos({ db, agora, notificar });
   const alerta = criarAlertaDeVagas({ db, agora, banda, avisos, enviarPush: (id, carga) => push.notificar(id, carga), aoFundo });
   const anuncios = criarAnuncios({ db, agora, banda, alerta, avisos });
-  const ensaios = criarEnsaios({ db, agora, banda, avisos });
+  const escola = criarEscola({ db, agora, contas, banda, avisos });
+  const ensaios = criarEnsaios({ db, agora, banda, avisos, escola });
   const enquetes = criarEnquetes({ db, agora, banda, avisos });
   const estouDisponivel = criarEstouDisponivel({ db, agora, banda });
   const contatos = criarContatos({ db, agora, anuncios, banda, estouDisponivel, avisos, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
@@ -327,12 +329,16 @@ export function criarApp({
   });
 
   // ---------------- anúncios, vagas e formação ----------------
-  app.get('/api/anuncios', async c => c.json(await anuncios.buscar({
-    instrumento: c.req.query('instrumento'),
-    estilo: c.req.query('estilo'),
-    regiao: c.req.query('regiao'),
-    regiaoDeQuemVe: sessaoOuNula(c)?.usuario.regiao
-  })));
+  app.get('/api/anuncios', async c => {
+    const s = sessaoOuNula(c);
+    return c.json(await anuncios.buscar({
+      instrumento: c.req.query('instrumento'),
+      estilo: c.req.query('estilo'),
+      regiao: c.req.query('regiao'),
+      regiaoDeQuemVe: s?.usuario.regiao,
+      sessao: s
+    }));
+  });
   app.post('/api/anuncios', async c => {
     const s = exigirSessao(c);
     await limites.exigir('publicarAnuncio', s.usuario.id);
@@ -555,6 +561,68 @@ export function criarApp({
     return c.json({ ok: true });
   });
 
+  // ---------------- escolas parceiras (Admin e Painel /escola) ----------------
+  app.get('/api/admin/escolas', async c => c.json(await escola.listarEscolasAdmin(exigirSessao(c))));
+  app.post('/api/admin/escolas', async c => c.json(await escola.criarEscolaAdmin(exigirSessao(c), c.get('corpo')), 201));
+  app.post('/api/admin/escolas/:id/gestores', async c =>
+    c.json(await escola.adicionarGestorAdmin(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+
+  app.get('/api/escola/minhas', async c => c.json(await escola.minhasEscolas(exigirSessao(c))));
+  app.get('/api/escola/:id/gestores', async c => c.json(await escola.listarGestores(exigirSessao(c), c.req.param('id'))));
+  app.post('/api/escola/:id/gestores', async c =>
+    c.json(await escola.adicionarGestor(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+  app.delete('/api/escola/:id/gestores/:usuarioId', async c => {
+    await escola.removerGestor(exigirSessao(c), c.req.param('id'), c.req.param('usuarioId'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/escola/:id/alunos', async c => c.json(await escola.listarAlunos(exigirSessao(c), c.req.param('id'))));
+  app.post('/api/escola/:id/alunos', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('criarAlunoEscola', s.usuario.id);
+    return c.json(await escola.cadastrarAluno(s, c.req.param('id'), c.get('corpo')), 201);
+  });
+  app.post('/api/escola/:id/alunos/vincular', async c =>
+    c.json(await escola.vincularAluno(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+  app.delete('/api/escola/:id/alunos/:usuarioId', async c => {
+    await escola.desvincularAluno(exigirSessao(c), c.req.param('id'), c.req.param('usuarioId'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/escola/:id/alunos/:usuarioId/senha-temporaria', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('senhaTemporariaEscola', s.usuario.id);
+    return c.json(await escola.gerarSenhaTemporariaAluno(s, c.req.param('id'), c.req.param('usuarioId')));
+  });
+  app.get('/api/escola/:id/salas', async c => c.json(await escola.listarSalas(exigirSessao(c), c.req.param('id'))));
+  app.post('/api/escola/:id/salas', async c =>
+    c.json(await escola.criarSala(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
+  app.patch('/api/escola/:id/salas/:salaId', async c =>
+    c.json(await escola.editarSala(exigirSessao(c), c.req.param('id'), c.req.param('salaId'), c.get('corpo'))));
+  app.post('/api/escola/:id/salas/:salaId/bloqueios', async c =>
+    c.json(await escola.criarBloqueio(exigirSessao(c), c.req.param('id'), c.req.param('salaId'), c.get('corpo')), 201));
+  app.delete('/api/escola/:id/bloqueios/:bloqueioId', async c => {
+    await escola.removerBloqueio(exigirSessao(c), c.req.param('id'), c.req.param('bloqueioId'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/escola/:id/reservas', async c =>
+    c.json(await escola.listarReservas(exigirSessao(c), c.req.param('id'), c.req.query('status'))));
+  app.post('/api/escola/:id/reservas/:ensaioId/aprovar', async c => {
+    await escola.aprovarReserva(exigirSessao(c), c.req.param('id'), c.req.param('ensaioId'));
+    return c.json({ ok: true });
+  });
+  app.post('/api/escola/:id/reservas/:ensaioId/recusar', async c => {
+    await escola.recusarReserva(exigirSessao(c), c.req.param('id'), c.req.param('ensaioId'), c.get('corpo'));
+    return c.json({ ok: true });
+  });
+  app.get('/api/escola/:id/agenda', async c =>
+    c.json(await escola.agendaSemana(exigirSessao(c), c.req.param('id'), c.req.query('semana'))));
+  app.get('/api/escola/:id/visao-geral', async c =>
+    c.json(await escola.visaoGeral(exigirSessao(c), c.req.param('id'))));
+
+  // Salas das escolas vinculadas e aceite de sugestão de horário no app do músico
+  app.get('/api/minhas-escolas/salas', async c => c.json(await escola.salasDasMinhasEscolas(exigirSessao(c))));
+  app.post('/api/ensaios/:id/sugestoes/:sugestaoId/aceitar', async c =>
+    c.json(await escola.aceitarSugestaoHorario(exigirSessao(c), c.req.param('id'), c.req.param('sugestaoId'))));
+
   // ---------------- prévia no WhatsApp (ticket 14) ----------------
   // Imagem 1200 × 630 da Banda. Com a versão certa na URL, o cache é longo: a versão muda com nome, estilos ou Região.
   // Banda no Mural com outra versão (ou sem) vai para a URL da versão certa, sem gerar o PNG: uma `v` qualquer não
@@ -713,5 +781,5 @@ export function criarApp({
   };
 
   const servidor = http.createServer(atender);
-  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, push, limites, observabilidade } };
+  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, escola, push, limites, observabilidade } };
 }

@@ -57,7 +57,16 @@ export const qk = {
   ensaios: ['ensaios'] as const,
   enquetes: ['ensaios-enquetes'] as const,
   estouDisponivel: ['estou-disponivel'] as const,
-  disponiveis: (bandaId: string | number, vagaId: string | number) => ['disponiveis', String(bandaId), String(vagaId)] as const
+  disponiveis: (bandaId: string | number, vagaId: string | number) => ['disponiveis', String(bandaId), String(vagaId)] as const,
+  minhasEscolasSalas: ['minhas-escolas-salas'] as const,
+  adminEscolas: ['admin-escolas'] as const,
+  escolaMinhas: ['escola-minhas'] as const,
+  escolaVisaoGeral: (id: number) => ['escola', id, 'visao-geral'] as const,
+  escolaReservas: (id: number, status: string) => ['escola', id, 'reservas', status] as const,
+  escolaAgenda: (id: number, semana: string) => ['escola', id, 'agenda', semana] as const,
+  escolaSalas: (id: number) => ['escola', id, 'salas'] as const,
+  escolaAlunos: (id: number) => ['escola', id, 'alunos'] as const,
+  escolaGestores: (id: number) => ['escola', id, 'gestores'] as const
 };
 
 export function erroDe(e: unknown): string {

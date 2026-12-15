@@ -1,13 +1,13 @@
 // Folhas de editar e de cancelar um Ensaio. Na ocorrência de um Ensaio que se repete, as duas perguntam se a mudança
 // vale "Só este" ou "Este e os próximos" (ticket 16); a ocorrência que já começou só muda sozinha.
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { AlcanceEnsaio, Ensaio } from '@shared/tipos';
+import type { AlcanceEnsaio, Ensaio, SalaParaMusico } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Folha, FolhaConfirmar } from './Folha.tsx';
-import { chaveDoDia, formatarDuracao, formatarHora, formatarRepeticao, instanteDe } from '@shared/tempo';
+import { chaveDoDia, formatarDuracao, formatarHora, formatarRepeticao, FUSO_BRASILIA, instanteDe } from '@shared/tempo';
 
 const DURACOES = [60, 90, 120, 180];
 
@@ -43,13 +43,27 @@ export function FolhaEditarEnsaio({ ensaio, aoFechar }: { ensaio: Ensaio; aoFech
   const [data, setData] = useState(() => chaveDoDia(ensaio.dataInicio));
   const [hora, setHora] = useState(() => formatarHora(ensaio.dataInicio));
   const [duracaoMin, setDuracaoMin] = useState(ensaio.duracaoMin);
+  const [salaId, setSalaId] = useState<number | null>(ensaio.salaId ?? null);
   const [localTexto, setLocalTexto] = useState(ensaio.localTexto);
   const [alcance, setAlcance] = useState<AlcanceEnsaio>('so-este');
   const duracoes = DURACOES.includes(ensaio.duracaoMin) ? DURACOES : [...DURACOES, ensaio.duracaoMin].sort((a, b) => a - b);
 
+  const salasQuery = useQuery({
+    queryKey: qk.minhasEscolasSalas,
+    queryFn: () => api.get<SalaParaMusico[]>('/api/minhas-escolas/salas'),
+    enabled: !ensaio.repete,
+    staleTime: 30_000
+  });
+  const salasDisponiveis = salasQuery.data || [];
+
   const salvarMut = useMutation({
     mutationFn: () => api.patch<{ ok: boolean; id: number }>(`/api/ensaios/${ensaio.id}`, {
-      titulo, dataInicio: instanteDe(data, hora), duracaoMin, localTexto, alcance
+      titulo,
+      dataInicio: instanteDe(data, hora, salaId ? { fuso: FUSO_BRASILIA } : {}),
+      duracaoMin,
+      localTexto: salaId ? '' : localTexto,
+      salaId: ensaio.repete ? undefined : salaId,
+      alcance
     }),
     onSuccess: r => {
       avisar(alcance === 'este-e-proximos' ? `Pronto: ${formatarRepeticao(instanteDe(data, hora))} a partir deste.` : 'Ensaio atualizado.');
@@ -96,10 +110,38 @@ export function FolhaEditarEnsaio({ ensaio, aoFechar }: { ensaio: Ensaio; aoFech
             ))}
           </div>
         </div>
-        <label className="grid gap-1">
-          <span className={ROTULO}>Local (opcional)</span>
-          <input type="text" maxLength={160} value={localTexto} onChange={e => setLocalTexto(e.target.value)} className={CAMPO} />
-        </label>
+        {!ensaio.repete && (salasDisponiveis.length > 0 || ensaio.salaId) && (
+          <label className="grid gap-1">
+            <span className={ROTULO}>Sala da escola / local</span>
+            <select
+              aria-label="Escolher sala da escola ou outro local"
+              value={salaId ?? ''}
+              onChange={e => setSalaId(e.target.value ? Number(e.target.value) : null)}
+              className={CAMPO}
+            >
+              <option value="">Outro local (texto livre)</option>
+              {salasDisponiveis.map(s => (
+                <option key={s.id} value={s.id}>{s.nome} · {s.escolaNome}</option>
+              ))}
+              {ensaio.salaId && !salasDisponiveis.some(s => s.id === ensaio.salaId) && (
+                <option value={ensaio.salaId}>{ensaio.salaNome || 'Sala atual'}</option>
+              )}
+            </select>
+          </label>
+        )}
+
+        {!salaId && (
+          <label className="grid gap-1">
+            <span className={ROTULO}>Local (opcional)</span>
+            <input type="text" maxLength={160} value={localTexto} onChange={e => setLocalTexto(e.target.value)} className={CAMPO} />
+          </label>
+        )}
+
+        {salaId && ensaio.reservaStatus === 'aprovada' && (
+          <p role="note" className="rounded-xl border border-aviso/40 bg-aviso-tint px-3 py-2 text-[0.82rem] text-texto">
+            Alterar data, duração ou sala de um ensaio aprovado devolve a reserva para <strong>Aguardando aprovação</strong> da secretaria.
+          </p>
+        )}
 
         {valeParaOsProximos(ensaio) && (
           <>

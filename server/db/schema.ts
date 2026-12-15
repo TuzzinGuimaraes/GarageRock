@@ -32,6 +32,11 @@ export const usuarios = pgTable('usuarios', {
   /** Último push de vagas: no máximo um a cada 24 horas. */
   ultimoPushVagasEm: bigint('ultimo_push_vagas_em', { mode: 'number' }),
   disponibilidade: text('disponibilidade').notNull().default('[]'),
+  /** 'adulto' (18+) ou 'menor' (Conta juvenil sob guarda da Escola parceira, ADR 0011). */
+  faixaEtaria: text('faixa_etaria').notNull().default('adulto'),
+  responsavelNome: text('responsavel_nome'),
+  responsavelContato: text('responsavel_contato'),
+  consentimentoResponsavelEm: bigint('consentimento_responsavel_em', { mode: 'number' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -236,6 +241,11 @@ export const ensaios = pgTable('ensaios', {
   /** Ocorrência de um Ensaio que se repete (ticket 16): a série e a semana dela (0 = primeira). Vazio no avulso. */
   serieId: bigint('serie_id', { mode: 'number' }).references(() => ensaioSeries.id, { onDelete: 'set null' }),
   serieOrdem: integer('serie_ordem'),
+  salaId: bigint('sala_id', { mode: 'number' }).references(() => escolaSalas.id, { onDelete: 'set null' }),
+  reservaStatus: text('reserva_status'),
+  reservaJustificativa: text('reserva_justificativa'),
+  reservaDecididaPor: bigint('reserva_decidida_por', { mode: 'number' }).references(() => usuarios.id, { onDelete: 'set null' }),
+  reservaDecididaEm: bigint('reserva_decidida_em', { mode: 'number' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -312,9 +322,66 @@ export const ensaioEnqueteCandidatos = pgTable('ensaio_enquete_candidatos', {
   instrumentos: text('instrumentos').notNull().default('[]')
 }, t => [primaryKey({ columns: [t.enqueteId, t.usuarioId] })]);
 
+export const escolas = pgTable('escolas', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  nome: text('nome').notNull(),
+  regiao: text('regiao').notNull(),
+  endereco: text('endereco').notNull().default(''),
+  contato: text('contato').notNull().default(''),
+  ativa: smallint('ativa').notNull().default(1),
+  criadaEm: bigint('criada_em', { mode: 'number' }).notNull()
+});
+
+export const escolaVinculos = pgTable('escola_vinculos', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  escolaId: bigint('escola_id', { mode: 'number' }).notNull().references(() => escolas.id, { onDelete: 'cascade' }),
+  usuarioId: bigint('usuario_id', { mode: 'number' }).notNull().references(() => usuarios.id, { onDelete: 'cascade' }),
+  papel: text('papel').notNull(),
+  criadoPor: bigint('criado_por', { mode: 'number' }).references(() => usuarios.id, { onDelete: 'set null' }),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull(),
+  removidoEm: bigint('removido_em', { mode: 'number' })
+});
+
+export const escolaSalas = pgTable('escola_salas', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  escolaId: bigint('escola_id', { mode: 'number' }).notNull().references(() => escolas.id, { onDelete: 'cascade' }),
+  nome: text('nome').notNull(),
+  capacidade: integer('capacidade'),
+  equipamentos: text('equipamentos').notNull().default(''),
+  expediente: text('expediente').notNull().default('[]'),
+  ativa: smallint('ativa').notNull().default(1),
+  criadaEm: bigint('criada_em', { mode: 'number' }).notNull()
+});
+
+export const escolaSalaBloqueios = pgTable('escola_sala_bloqueios', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  salaId: bigint('sala_id', { mode: 'number' }).notNull().references(() => escolaSalas.id, { onDelete: 'cascade' }),
+  tipo: text('tipo').notNull(),
+  motivo: text('motivo').notNull(),
+  diaSemana: integer('dia_semana'),
+  horaInicioMin: integer('hora_inicio_min'),
+  horaFimMin: integer('hora_fim_min'),
+  inicioEm: bigint('inicio_em', { mode: 'number' }),
+  fimEm: bigint('fim_em', { mode: 'number' }),
+  criadoPor: bigint('criado_por', { mode: 'number' }).references(() => usuarios.id, { onDelete: 'set null' }),
+  criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
+});
+
+export const ensaioSugestoesHorario = pgTable('ensaio_sugestoes_horario', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  ensaioId: bigint('ensaio_id', { mode: 'number' }).notNull().references(() => ensaios.id, { onDelete: 'cascade' }),
+  salaId: bigint('sala_id', { mode: 'number' }).notNull().references(() => escolaSalas.id, { onDelete: 'cascade' }),
+  dataInicio: bigint('data_inicio', { mode: 'number' }).notNull(),
+  duracaoMin: integer('duracao_min').notNull(),
+  aceitaEm: bigint('aceita_em', { mode: 'number' }),
+  criadaPor: bigint('criada_por', { mode: 'number' }).references(() => usuarios.id, { onDelete: 'set null' }),
+  criadaEm: bigint('criada_em', { mode: 'number' }).notNull()
+});
+
 export const schema = {
   usuarios, sessoes, anuncios, vagas, integrantes, contatos, interesses,
   mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, errosApp, migracoes,
   ensaios, ensaioSeries, ensaioParticipantes, ensaioNotas, estouDisponivel,
-  ensaioEnquetes, ensaioEnqueteOpcoes, ensaioEnqueteVotos, ensaioEnqueteCandidatos
+  ensaioEnquetes, ensaioEnqueteOpcoes, ensaioEnqueteVotos, ensaioEnqueteCandidatos,
+  escolas, escolaVinculos, escolaSalas, escolaSalaBloqueios, ensaioSugestoesHorario
 };

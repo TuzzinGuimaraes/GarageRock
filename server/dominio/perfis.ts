@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { usuarios } from '../db/schema.js';
 import { parsearDisponibilidade } from './comum.js';
 import type { Banco } from '../db/index.js';
-import type { ContextoSessao } from './contas.js';
+import { exigirAdulto, type ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
 import type { ServicoContatos } from './contatos.js';
 import type { ServicoEstouDisponivel } from './estou-disponivel.js';
@@ -88,6 +88,7 @@ export function criarPerfis({
 
     async ver(ctx: ContextoSessao, id: unknown): Promise<PerfilPublico> {
       const alvoId = validarId(id, 'Perfil');
+      if (alvoId !== ctx.usuario.id) exigirAdulto(ctx);
       if (!await podeVer(ctx, alvoId)) throw naoEncontrado('Perfil indisponível.');
       const b = await contatos.bloqueio(ctx.usuario.id, alvoId);
       const u = (await porId(alvoId));
@@ -129,6 +130,7 @@ export function criarPerfis({
     async definirAlertaVagas(ctx: ContextoSessao, entrada: unknown) {
       const { ligado } = validar(alertaVagasSchema, entrada);
       if (ligado) {
+        exigirAdulto(ctx);
         const u = await porId(ctx.usuario.id);
         const completo = REGIOES.some(r => r === u.regiao) && NIVEIS.some(n => n === u.nivel) && JSON.parse(u.instrumentos).length > 0;
         if (!completo) throw recusar('Para receber alertas de vaga, informe sua Região, seu Nível e pelo menos um instrumento no perfil.', 'perfil_incompleto');
@@ -156,6 +158,7 @@ export function criarPerfis({
 
     async foto(ctx: ContextoSessao, id: unknown) {
       const alvoId = validarId(id, 'Perfil');
+      if (alvoId !== ctx.usuario.id) exigirAdulto(ctx);
       if (!await podeVer(ctx, alvoId)) throw naoEncontrado('Foto indisponível.');
       const [u] = await db.orm.select({ foto: usuarios.foto, fotoTipo: usuarios.fotoTipo })
         .from(usuarios).where(eq(usuarios.id, alvoId)).limit(1);

@@ -13,6 +13,7 @@ Integrante é o Líder mais quem tem vínculo confirmado (`vinculado`). Quem ace
 | Abrir Enquete de ensaio | Qualquer Integrante |
 | Confirmar ou cancelar Enquete de ensaio | Quem abriu ou o Líder |
 | Votar em Enquete de ensaio | Integrantes da Banda (inclusive quem entrou depois de aberta) e Candidatos chamados |
+| Aceitar sugestão de horário de Reserva de sala | Qualquer Integrante |
 
 Não há segundo Líder nem transferência de liderança no piloto. Isso volta junto com a revisão do ADR 0001.
 
@@ -22,3 +23,4 @@ Não há segundo Líder nem transferência de liderança no piloto. Isso volta j
 - Quem sai da Banda deixa de ver os Ensaios dela e não responde mais Presença.
 - Ensaio que se repete (ticket 16): cancelar "Este e os próximos" segue a linha de cancelar, com quem marcou a série ou o Líder. Editar, com "Só este" ou "Este e os próximos", e trazer uma Pendência para a Pauta seguem a linha de marcar e editar. Os casos ficam em `test/api/ensaio-que-se-repete.test.ts`.
 - Enquete de ensaio: abrir exige ser Integrante; confirmar ou cancelar segue a regra de `criadorId` ou Líder em `server/dominio/banda.ts` (o servidor devolve `podeEncerrar` e a tela oculta os botões para os demais); votar exige ser Integrante atual da Banda ou Candidato chamado. Os casos ficam em `test/api/enquetes.test.ts`.
+- Reserva de sala (Painel da Escola): aceitar uma sugestão de horário enviada pela escola usa a permissão `ensaiar` em `server/dominio/banda.ts` (qualquer Integrante pode aceitar em 1 toque). Os casos positivo e negativo ficam em `test/api/escola-reservas.test.ts`.

@@ -24,7 +24,9 @@ export type AcaoLimite =
   | 'previaImagem'
   | 'verConvite'
   | 'rotinaInvalida'
-  | 'encerrarSessoes';
+  | 'encerrarSessoes'
+  | 'senhaTemporariaEscola'
+  | 'criarAlunoEscola';
 
 export type LimitesPersonalizados = Partial<Record<AcaoLimite, number>>;
 
@@ -49,7 +51,9 @@ export const REGRAS_LIMITE: Record<AcaoLimite, RegraLimite> = {
   previaImagem: { max: 30, janelaMs: 15 * MIN },
   verConvite: { max: 30, janelaMs: 15 * MIN },
   rotinaInvalida: { max: 10, janelaMs: 15 * MIN },
-  encerrarSessoes: { max: 10, janelaMs: 15 * MIN }
+  encerrarSessoes: { max: 10, janelaMs: 15 * MIN },
+  senhaTemporariaEscola: { max: 20, janelaMs: 1 * HORA },
+  criarAlunoEscola: { max: 30, janelaMs: 1 * HORA }
 };
 
 /** Calcula quantos segundos faltam até a janela expirar (mínimo 1 s) para o cabeçalho Retry-After. */
@@ -70,7 +74,9 @@ const PREFIXO_ACAO: Partial<Record<AcaoLimite, string>> = {
   denuncia: 'Você enviou muitas denúncias em pouco tempo.',
   publicarAnuncio: 'Você publicou muitas bandas em pouco tempo.',
   ensaio: 'Muitas alterações de ensaio em pouco tempo.',
-  encerrarSessoes: 'Muitas solicitações para encerrar sessões em pouco tempo.'
+  encerrarSessoes: 'Muitas solicitações para encerrar sessões em pouco tempo.',
+  senhaTemporariaEscola: 'Muitas senhas temporárias geradas pela escola em pouco tempo.',
+  criarAlunoEscola: 'Muitos cadastros de alunos em pouco tempo.'
 };
 
 /** Mensagem amigável de 429 indicando espera aproximada sem revelar a cota exata. */

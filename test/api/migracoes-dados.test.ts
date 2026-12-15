@@ -58,9 +58,13 @@ test('migrações novas preservam os dados da versão 2 e criam as tabelas novas
     assert.deepEqual(tent, { chave: 'cadastro:127.0.0.1', n: 3, expira_em: null });
 
     // Tabelas das migrações novas existem e aceitam dados ligados aos antigos.
-    for (const tabela of ['ensaios', 'ensaio_participantes', 'ensaio_notas', 'erros_app', 'ensaio_enquetes', 'ensaio_enquete_opcoes', 'ensaio_enquete_votos', 'ensaio_enquete_candidatos']) {
+    for (const tabela of ['ensaios', 'ensaio_participantes', 'ensaio_notas', 'erros_app', 'ensaio_enquetes', 'ensaio_enquete_opcoes', 'ensaio_enquete_votos', 'ensaio_enquete_candidatos', 'escolas', 'escola_vinculos', 'escola_salas', 'escola_sala_bloqueios', 'ensaio_sugestoes_horario']) {
       assert.equal((await linhas(db, `SELECT count(*)::int AS n FROM ${tabela}`))[0].n, 0, tabela);
     }
+    assert.deepEqual(
+      (await linhas(db, 'SELECT email, faixa_etaria FROM usuarios ORDER BY id')).map(u => `${u.email}:${u.faixa_etaria}`),
+      ['lia@exemplo.com:adulto', 'caio@exemplo.com:adulto']
+    );
     await db.executarSqlBruto(`INSERT INTO ensaios (anuncio_id, criador_id, titulo, data_inicio, criado_em) VALUES (1, 1, 'Ensaio', 5000, 4000)`);
     assert.equal((await linhas(db, 'SELECT titulo FROM ensaios'))[0].titulo, 'Ensaio');
 

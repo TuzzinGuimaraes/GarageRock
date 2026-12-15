@@ -4,7 +4,7 @@ import { and, eq, gt, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm
 import { anuncios, bloqueios, contatos, estouDisponivel, usuarios, vagas } from '../db/schema.js';
 import { json, parsearDisponibilidade } from './comum.js';
 import type { Banco } from '../db/index.js';
-import type { ContextoSessao } from './contas.js';
+import { exigirAdulto, type ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
 import { naoEncontrado, recusar, validar, validarId } from '../erros.js';
 import { estouDisponivelSchema } from '../../shared/schemas.js';
@@ -82,12 +82,14 @@ export function criarEstouDisponivel({ db, agora, banda: servicoBanda }: { db: B
 
   return {
     async minha(ctx: ContextoSessao): Promise<EstouDisponivel | null> {
+      exigirAdulto(ctx);
       const o = await daPessoa(ctx.usuario.id);
       return o ? paraQuemPublicou(o) : null;
     },
 
     /** Publica ou edita a oferta. Editar conta como confirmação. */
     async publicar(ctx: ContextoSessao, entrada: unknown): Promise<EstouDisponivel> {
+      exigirAdulto(ctx);
       const d = validar(estouDisponivelSchema, entrada);
       const t = agora();
       const campos = {
@@ -107,13 +109,18 @@ export function criarEstouDisponivel({ db, agora, banda: servicoBanda }: { db: B
 
     /** Retomar também confirma: quem volta a oferecer ainda está procurando. */
     async pausar(ctx: ContextoSessao, pausado: unknown): Promise<EstouDisponivel> {
+      exigirAdulto(ctx);
       if (typeof pausado !== 'boolean') throw recusar('Indique se o Estou disponível fica pausado.');
       return atualizar(ctx, pausado ? { pausado: 1 } : { pausado: 0, confirmadoEm: agora() });
     },
 
-    confirmar: (ctx: ContextoSessao) => atualizar(ctx, { confirmadoEm: agora() }),
+    confirmar: (ctx: ContextoSessao) => {
+      exigirAdulto(ctx);
+      return atualizar(ctx, { confirmadoEm: agora() });
+    },
 
     async retirar(ctx: ContextoSessao) {
+      exigirAdulto(ctx);
       await exigirMinha(ctx);
       await db.orm.delete(estouDisponivel).where(eq(estouDisponivel.usuarioId, ctx.usuario.id));
     },
@@ -123,6 +130,7 @@ export function criarEstouDisponivel({ db, agora, banda: servicoBanda }: { db: B
      * confirmou por último. Ficam de fora quem tem Bloqueio com o Líder, os Integrantes da Banda e o próprio Líder.
      */
     async paraVaga(ctx: ContextoSessao, bandaId: unknown, vagaId: unknown): Promise<MusicoDisponivel[]> {
+      exigirAdulto(ctx);
       const { banda } = await servicoBanda.exigir(ctx, validarId(bandaId, 'Anúncio'), 'gerir');
       const [vaga] = await db.orm.select().from(vagas)
         .where(and(eq(vagas.id, validarId(vagaId, 'Vaga')), eq(vagas.anuncioId, banda.id))).limit(1);

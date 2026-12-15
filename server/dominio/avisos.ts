@@ -33,6 +33,10 @@ interface DadosDoEvento {
   'enquete-aberta': { tituloEnquete: string; opcoes: number[] };
   'enquete-confirmada': object;
   'enquete-cancelada': { tituloEnquete: string };
+  'reserva-solicitada': { salaNome: string };
+  'reserva-aprovada': { salaNome: string };
+  'reserva-recusada': { salaNome: string; justificativa: string; qtdSugestoes: number };
+  'reserva-sugestao-aceita': { salaNome: string };
 }
 
 interface Referencias {
@@ -68,7 +72,11 @@ const TIPO: Record<EventoAviso, TipoAviso> = {
   'serie-cancelada': 'ensaio',
   'enquete-aberta': 'ensaio',
   'enquete-confirmada': 'ensaio',
-  'enquete-cancelada': 'ensaio'
+  'enquete-cancelada': 'ensaio',
+  'reserva-solicitada': 'ensaio',
+  'reserva-aprovada': 'ensaio',
+  'reserva-recusada': 'ensaio',
+  'reserva-sugestao-aceita': 'ensaio'
 };
 
 /** O que a leitura de um Aviso traz do banco para montar o texto. */
@@ -232,7 +240,35 @@ const TEXTOS: { [E in EventoAviso]: (c: Contexto, d: DadosDoEvento[E]) => Texto 
       corpo: `${c.de} cancelou a enquete "${d.tituloEnquete}".`,
       url: '/ensaios'
     }
-  })
+  }),
+  'reserva-solicitada': ({ ensaio: e, ...c }, d) => (e ? {
+    resumo: `pediu reserva da ${d.salaNome} em ${quando(e.dataInicio)}`,
+    url: '/escola?secao=reservas',
+    push: { titulo: `Nova reserva · ${d.salaNome}`, corpo: `${c.banda} pediu ${d.salaNome} para ${quando(e.dataInicio)}.`, url: '/escola?secao=reservas' }
+  } : null),
+  'reserva-aprovada': ({ ensaio: e, ...c }, d) => (e ? {
+    resumo: `aprovou a sala ${d.salaNome} para "${e.titulo}" em ${quando(e.dataInicio)}`,
+    url: `/ensaios?ensaio=${e.id}`,
+    push: { titulo: `Sala aprovada · ${c.banda}`, corpo: `${d.salaNome} confirmada para "${e.titulo}" em ${quando(e.dataInicio)}.`, url: `/ensaios?ensaio=${e.id}` }
+  } : null),
+  'reserva-recusada': ({ ensaio: e, ...c }, d) => (e ? {
+    resumo: `recusou a sala ${d.salaNome} (${d.justificativa})${d.qtdSugestoes ? ` e sugeriu ${d.qtdSugestoes} horário(s)` : ''}`,
+    url: `/ensaios?ensaio=${e.id}`,
+    push: {
+      titulo: `Sala recusada · ${c.banda}`,
+      corpo: `${d.salaNome}: ${d.justificativa}${d.qtdSugestoes ? ` Veja ${d.qtdSugestoes} sugestão(ões) no app.` : ''}`,
+      url: `/ensaios?ensaio=${e.id}`
+    }
+  } : null),
+  'reserva-sugestao-aceita': ({ ensaio: e, ...c }, d) => (e ? {
+    resumo: `aceitou o horário sugerido para ${d.salaNome} em ${quando(e.dataInicio)}`,
+    url: '/escola?secao=agenda',
+    push: {
+      titulo: `Sugestão aceita · ${d.salaNome}`,
+      corpo: `${c.banda} confirmou ${d.salaNome} para ${quando(e.dataInicio)}.`,
+      url: '/escola?secao=agenda'
+    }
+  } : null)
 };
 
 const EVENTOS = new Set(Object.keys(TIPO));
