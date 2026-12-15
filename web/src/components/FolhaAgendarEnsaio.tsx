@@ -2,13 +2,15 @@
 // com duração, seleção opcional de candidatos/instrumentos e "Repetir toda semana" (oculto em Tryout e Enquete).
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Plus, Trash2 } from 'lucide-react';
-import type { CandidatoResumo, MeuAnuncio } from '@shared/tipos';
+import { AlertTriangle, Building2, Check, Plus, Trash2 } from 'lucide-react';
+import type { CandidatoResumo, MeuAnuncio, SalaParaMusico } from '@shared/tipos';
 import { criarEnqueteEnsaioSchema } from '@shared/schemas';
+import { conflitaComBloqueio, intervalosSobrepoem, resumirExpediente, validarExpediente } from '@shared/escola-agenda';
 import { api, erroDe, qk } from '../lib/api.ts';
+import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { Folha } from './Folha.tsx';
-import { chaveDoDia, formatarRepeticao, instanteDe } from '@shared/tempo';
+import { chaveDoDia, formatarRepeticao, FUSO_BRASILIA, instanteDe } from '@shared/tempo';
 
 const DURACOES = [
   { min: 60, rotulo: '1h' },
@@ -44,13 +46,23 @@ export function FolhaAgendarEnsaio({
   aoCriarEnquete?: () => void;
 }) {
   const qc = useQueryClient();
+  const { usuario } = useSessao();
   const { avisar } = useAppUi();
+  const ehMenor = usuario?.faixaEtaria === 'menor';
 
   const bandasQuery = useQuery({
     queryKey: qk.meusAnuncios,
     queryFn: () => api.get<MeuAnuncio[]>('/api/meus-anuncios'),
     enabled: aberto
   });
+
+  const salasQuery = useQuery({
+    queryKey: qk.minhasEscolasSalas,
+    queryFn: () => api.get<SalaParaMusico[]>('/api/minhas-escolas/salas'),
+    enabled: aberto,
+    staleTime: 30_000
+  });
+  const salasDisponiveis = salasQuery.data || [];
 
   const bandas = (bandasQuery.data || []).filter(b => !b.removido);
   const [modo, setModo] = useState<ModoAgendamento>('definida');
@@ -60,6 +72,7 @@ export function FolhaAgendarEnsaio({
   const [hora, setHora] = useState('20:00');
   const [opcoes, setOpcoes] = useState<OpcaoHorario[]>(opcoesIniciais);
   const [duracaoMin, setDuracaoMin] = useState(120);
+  const [salaId, setSalaId] = useState<number | null>(null);
   const [localTexto, setLocalTexto] = useState('');
   const [observacoes, setObservacoes] = useState('');
   const [pautaInicial, setPautaInicial] = useState('');
@@ -76,6 +89,7 @@ export function FolhaAgendarEnsaio({
     setHora('20:00');
     setOpcoes(opcoesIniciais());
     setDuracaoMin(120);
+    setSalaId(null);
     setLocalTexto('');
     setObservacoes('');
     setPautaInicial('');
@@ -95,12 +109,26 @@ export function FolhaAgendarEnsaio({
   const candsQuery = useQuery({
     queryKey: qk.interessados(bandaId),
     queryFn: () => api.get<CandidatoResumo[]>(`/api/anuncios/${bandaId}/interessados`),
-    enabled: aberto && bandaId > 0 && souLider
+    enabled: aberto && bandaId > 0 && souLider && !ehMenor
   });
 
-  const aprovados = (candsQuery.data || []).filter(c => c.decisao === 'aprovado');
+  const aprovados = ehMenor ? [] : (candsQuery.data || []).filter(c => c.decisao === 'aprovado');
   const comCandidato = Object.keys(tryouts).length > 0;
-  const seRepete = modo === 'definida' && repetir && !comCandidato;
+  const salaSelecionada = modo === 'definida' && salaId ? (salasDisponiveis.find(s => s.id === salaId) ?? null) : null;
+  const seRepete = modo === 'definida' && repetir && !comCandidato && !salaSelecionada;
+
+  const avisoSala: string | null = (() => {
+    if (!salaSelecionada || !data || !hora) return null;
+    const inicioMs = instanteDe(data, hora, { fuso: FUSO_BRASILIA });
+    const fimMs = inicioMs + duracaoMin * 60_000;
+    const exp = validarExpediente(inicioMs, duracaoMin, salaSelecionada.expediente, FUSO_BRASILIA);
+    if (!exp.ok) return exp.motivo || 'Horário fora do expediente desta sala.';
+    const bloqueio = salaSelecionada.bloqueios.find(b => conflitaComBloqueio(inicioMs, duracaoMin, b, FUSO_BRASILIA));
+    if (bloqueio) return `Horário bloqueado pela escola: ${bloqueio.motivo}.`;
+    const ocupado = salaSelecionada.ocupados.some(o => intervalosSobrepoem(inicioMs, fimMs, o.dataInicio, o.dataInicio + o.duracaoMin * 60_000));
+    if (ocupado) return 'Esta sala já tem outra reserva aprovada nesse horário.';
+    return null;
+  })();
 
   const toggleCand = (c: CandidatoResumo) => {
     setTryouts(prev => {
@@ -170,13 +198,14 @@ export function FolhaAgendarEnsaio({
         return api.post('/api/ensaios/enquetes', corpo);
       }
 
-      const dataInicio = instanteDe(data, hora || '20:00');
+      const dataInicio = instanteDe(data, hora || '20:00', salaSelecionada ? { fuso: FUSO_BRASILIA } : {});
       return api.post('/api/ensaios', {
         anuncioId: bandaId,
         titulo,
         dataInicio,
         duracaoMin,
-        localTexto,
+        localTexto: salaSelecionada ? '' : localTexto,
+        salaId: salaSelecionada ? salaSelecionada.id : null,
         pautaInicial,
         candidatos,
         repetir: seRepete
@@ -193,9 +222,11 @@ export function FolhaAgendarEnsaio({
         return;
       }
 
-      avisar(seRepete
-        ? `Ensaio marcado ${formatarRepeticao(instanteDe(data, hora || '20:00'))}! A banda foi avisada.`
-        : 'Ensaio agendado! Os participantes foram avisados.');
+      avisar(salaSelecionada
+        ? `Pedido de reserva enviado para ${salaSelecionada.escolaNome}! Aguardando aprovação.`
+        : seRepete
+          ? `Ensaio marcado ${formatarRepeticao(instanteDe(data, hora || '20:00'))}! A banda foi avisada.`
+          : 'Ensaio agendado! Os participantes foram avisados.');
       qc.invalidateQueries({ queryKey: qk.ensaios });
       qc.invalidateQueries({ queryKey: qk.contagens });
       qc.invalidateQueries({ queryKey: qk.avisos });
@@ -387,7 +418,7 @@ export function FolhaAgendarEnsaio({
             </div>
           </div>
 
-          {modo === 'definida' && !comCandidato && (
+          {modo === 'definida' && !comCandidato && !salaSelecionada && (
             <label className="btn-tactil flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-borda bg-fundo px-3 py-2.5">
               <input
                 type="checkbox"
@@ -404,17 +435,69 @@ export function FolhaAgendarEnsaio({
             </label>
           )}
 
-          <label className="grid gap-1">
-            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Local (opcional)</span>
-            <input
-              type="text"
-              maxLength={160}
-              value={localTexto}
-              onChange={e => setLocalTexto(e.target.value)}
-              placeholder="Ex.: Estúdio 44 · Sala B"
-              className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
-            />
-          </label>
+          {modo === 'definida' && salasDisponiveis.length > 0 && (
+            <div className="grid gap-2">
+              <label className="grid gap-1">
+                <span className="inline-flex items-center gap-1.5 text-[0.75rem] font-bold uppercase tracking-wider text-suave">
+                  <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Local / Sala da escola
+                </span>
+                <select
+                  aria-label="Escolher sala da escola ou outro local"
+                  value={salaId ?? ''}
+                  onChange={e => {
+                    const next = e.target.value ? Number(e.target.value) : null;
+                    setSalaId(next);
+                    if (next) setRepetir(false);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
+                >
+                  <option value="">Outro local (digitar texto livre)</option>
+                  {salasDisponiveis.map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.nome} · {s.escolaNome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {salaSelecionada && (
+                <div className="grid gap-1.5 rounded-xl border border-borda bg-alta px-3 py-2.5 text-[0.8rem] text-texto">
+                  <div className="font-bold text-forte">
+                    {salaSelecionada.nome} · {salaSelecionada.escolaNome}
+                  </div>
+                  {salaSelecionada.equipamentos && <p className="m-0 text-suave">{salaSelecionada.equipamentos}</p>}
+                  <p className="m-0 text-suave">
+                    <strong>Expediente:</strong> {resumirExpediente(salaSelecionada.expediente)}
+                  </p>
+                  <p className="m-0 text-suave">
+                    Reservas em sala da escola valem para ensaios avulsos e ficam aguardando aprovação da secretaria.
+                  </p>
+                </div>
+              )}
+
+              {avisoSala && (
+                <div role="alert" className="flex items-start gap-2 rounded-xl border border-erro/40 bg-erro-tint px-3 py-2.5 text-[0.82rem] font-semibold text-erro">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
+                  <span>{avisoSala}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!salaSelecionada && (
+            <label className="grid gap-1">
+              <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Local (opcional)</span>
+              <input
+                type="text"
+                maxLength={160}
+                value={localTexto}
+                onChange={e => setLocalTexto(e.target.value)}
+                placeholder="Ex.: Estúdio 44 · Sala B"
+                className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] text-forte"
+              />
+            </label>
+          )}
 
           {aprovados.length > 0 && (
             <div className="grid gap-2">

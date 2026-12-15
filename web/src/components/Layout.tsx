@@ -2,7 +2,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, CalendarDays, Compass, Home, LogIn, MessageSquare, Music2, UserPlus } from 'lucide-react';
+import { Bell, Building2, CalendarDays, Compass, Home, LogIn, MessageSquare, Music2, UserPlus } from 'lucide-react';
 import { api, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { Avatar } from './Avatar.tsx';
@@ -135,13 +135,21 @@ export function Layout() {
           className="fixed bottom-0 left-0 right-0 z-20 border-t border-borda bg-nav pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
           {usuario ? (
-            <div className="mx-auto grid max-w-[520px] grid-cols-5">
-              <Aba to="/" ativa={abaAtiva === 'inicio'} icone={<Home className="h-[19px] w-[19px]" />} rotulo="Início" />
-              <Aba to="/ensaios" ativa={abaAtiva === 'ensaios'} icone={<CalendarDays className="h-[19px] w-[19px]" />} rotulo="Ensaios" badge={ensaiosBadge} />
-              <Aba to="/mural" ativa={abaAtiva === 'mural'} icone={<Compass className="h-[19px] w-[19px]" />} rotulo="Mural" />
-              <Aba to="/conversas" ativa={abaAtiva === 'conversas'} icone={<MessageSquare className="h-[19px] w-[19px]" />} rotulo="Conversas" badge={contagens?.conversasNaoLidas || 0} />
-              <Aba to="/meus-anuncios" ativa={abaAtiva === 'bandas'} icone={<Music2 className="h-[19px] w-[19px]" />} rotulo="Bandas" />
-            </div>
+            usuario.faixaEtaria === 'menor' ? (
+              <div className="mx-auto grid max-w-[520px] grid-cols-3">
+                <Aba to="/" ativa={abaAtiva === 'inicio'} icone={<Home className="h-[19px] w-[19px]" />} rotulo="Início" />
+                <Aba to="/ensaios" ativa={abaAtiva === 'ensaios'} icone={<CalendarDays className="h-[19px] w-[19px]" />} rotulo="Ensaios" badge={ensaiosBadge} />
+                <Aba to="/meus-anuncios" ativa={abaAtiva === 'bandas'} icone={<Music2 className="h-[19px] w-[19px]" />} rotulo="Bandas" />
+              </div>
+            ) : (
+              <div className="mx-auto grid max-w-[520px] grid-cols-5">
+                <Aba to="/" ativa={abaAtiva === 'inicio'} icone={<Home className="h-[19px] w-[19px]" />} rotulo="Início" />
+                <Aba to="/ensaios" ativa={abaAtiva === 'ensaios'} icone={<CalendarDays className="h-[19px] w-[19px]" />} rotulo="Ensaios" badge={ensaiosBadge} />
+                <Aba to="/mural" ativa={abaAtiva === 'mural'} icone={<Compass className="h-[19px] w-[19px]" />} rotulo="Mural" />
+                <Aba to="/conversas" ativa={abaAtiva === 'conversas'} icone={<MessageSquare className="h-[19px] w-[19px]" />} rotulo="Conversas" badge={contagens?.conversasNaoLidas || 0} />
+                <Aba to="/meus-anuncios" ativa={abaAtiva === 'bandas'} icone={<Music2 className="h-[19px] w-[19px]" />} rotulo="Bandas" />
+              </div>
+            )
           ) : (
             // Visitante: só o que funciona sem conta (Mural) e os dois caminhos para ter uma.
             <div className="mx-auto grid max-w-[520px] grid-cols-3">
@@ -161,11 +169,12 @@ type ContagensBarra = { avisos: number; ensaios: number; conversas: number };
 // Barra lateral do desktop (a partir de 1024 px); abaixo disso a navegação é a de abas no rodapé.
 function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contagens: ContagensBarra }) {
   const { usuario } = useSessao();
-  const itens: { to: string; id: string; rotulo: string; icone: ReactNode; badge?: number; logado?: boolean }[] = [
+  const ehMenor = usuario?.faixaEtaria === 'menor';
+  const itens: { to: string; id: string; rotulo: string; icone: ReactNode; badge?: number; logado?: boolean; soAdulto?: boolean }[] = [
     { to: '/', id: 'inicio', rotulo: 'Início', icone: <Home className="h-5 w-5" />, logado: true },
     { to: '/ensaios', id: 'ensaios', rotulo: 'Ensaios', icone: <CalendarDays className="h-5 w-5" />, badge: contagens.ensaios, logado: true },
-    { to: '/mural', id: 'mural', rotulo: 'Mural', icone: <Compass className="h-5 w-5" /> },
-    { to: '/conversas', id: 'conversas', rotulo: 'Conversas', icone: <MessageSquare className="h-5 w-5" />, badge: contagens.conversas, logado: true },
+    { to: '/mural', id: 'mural', rotulo: 'Mural', icone: <Compass className="h-5 w-5" />, soAdulto: true },
+    { to: '/conversas', id: 'conversas', rotulo: 'Conversas', icone: <MessageSquare className="h-5 w-5" />, badge: contagens.conversas, logado: true, soAdulto: true },
     { to: '/meus-anuncios', id: 'bandas', rotulo: 'Minha banda', icone: <Music2 className="h-5 w-5" />, logado: true },
     { to: '/avisos', id: 'avisos', rotulo: 'Avisos', icone: <Bell className="h-5 w-5" />, badge: contagens.avisos, logado: true }
   ];
@@ -176,7 +185,7 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
         <span className="text-[1.1rem] font-bold tracking-tight">Garage Rock</span>
       </Link>
       <nav aria-label="Navegação lateral" className="grid gap-1">
-        {itens.filter(i => !i.logado || usuario).map(i => (
+        {itens.filter(i => (!i.logado || usuario) && (!i.soAdulto || !ehMenor)).map(i => (
           <Link
             key={i.id}
             to={i.to}
@@ -196,7 +205,16 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
           </Link>
         ))}
       </nav>
-      <div className="mt-auto">
+      <div className="mt-auto grid gap-2">
+        {usuario?.ehGestorEscola && (
+          <Link
+            to="/escola"
+            className="btn-tactil flex min-h-[44px] items-center gap-2.5 rounded-xl border border-borda bg-alta px-3 text-[0.86rem] font-bold text-forte no-underline hover:bg-superficie"
+          >
+            <Building2 className="h-4 w-4 text-marca-texto" aria-hidden="true" />
+            <span>Painel da escola</span>
+          </Link>
+        )}
         {usuario ? (
           <Link
             to="/perfil"

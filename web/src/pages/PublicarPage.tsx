@@ -22,8 +22,9 @@ const OBJETIVOS_RAPIDOS = ['Tocar por diversão', 'Shows em bares', 'Projeto aut
 // `?modo=fechada` é o caminho de quem veio "organizar a minha" (ticket 10) e de quem escolhe "Só gerenciar ensaios" no
 // wizard; sem ele, o wizard completo com Vagas.
 export function PublicarPage() {
+  const { usuario } = useSessao();
   const [params] = useSearchParams();
-  return params.get('modo') === 'fechada' ? <CriarBandaFechada /> : <PublicarVagas />;
+  return (params.get('modo') === 'fechada' || usuario?.faixaEtaria === 'menor') ? <CriarBandaFechada /> : <PublicarVagas />;
 }
 
 function PublicarVagas() {

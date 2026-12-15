@@ -10,6 +10,9 @@ import {
   ensaioParticipantes,
   ensaioSeries,
   ensaios,
+  ensaioSugestoesHorario,
+  escolaSalas,
+  escolas,
   usuarios
 } from '../db/schema.js';
 import type { z } from 'zod';
@@ -17,6 +20,7 @@ import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { Emissao, ServicoAvisos } from './avisos.js';
 import type { Integrantes, LinhaBanda, ServicoBanda } from './banda.js';
+import type { ServicoEscola } from './escola.js';
 import { exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
 import { agruparPor, json } from './comum.js';
 import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
@@ -28,7 +32,7 @@ import {
   presencaEnsaioSchema,
   trazerPendenciaSchema
 } from '../../shared/schemas.js';
-import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, PendenciasDaPauta, StatusPresenca } from '../../shared/tipos.js';
+import type { Ensaio, EnsaioNota, EnsaioParticipante, MomentoNota, PendenciasDaPauta, StatusPresenca, StatusReservaSala, SugestaoHorarioReserva } from '../../shared/tipos.js';
 
 const DIA_MS = 86_400_000;
 /** O lembrete vale para Ensaios que começam nas próximas 24 horas. */
@@ -97,12 +101,14 @@ export function criarEnsaios({
   agora,
   banda: servicoBanda,
   avisos: servicoAvisos,
+  escola: servicoEscola,
   tempoDasSeriesMs = TEMPO_DAS_SERIES_MS
 }: {
   db: Banco;
   agora: () => number;
   banda: ServicoBanda;
   avisos: ServicoAvisos;
+  escola?: ServicoEscola;
   /** Tempo das séries em cada chamada da rotina (os testes usam 0: uma série por chamada). */
   tempoDasSeriesMs?: number;
 }) {
@@ -317,7 +323,7 @@ export function criarEnsaios({
       const membrosPor = await servicoBanda.integrantes(bandasDaLista);
       const todosMembros = [...new Set([...membrosPor.values()].flatMap(m => [...m.keys()]))];
 
-      const [todosPart, todasNotas, pessoas] = await Promise.all([
+      const [todosPart, todasNotas, pessoas, todasSugestoes, salasEnvolvidas] = await Promise.all([
         db.orm.select({
           ensaioId: ensaioParticipantes.ensaioId,
           usuarioId: ensaioParticipantes.usuarioId,
@@ -354,11 +360,35 @@ export function criarEnsaios({
           nome: usuarios.nome,
           temFoto: sql<boolean>`${usuarios.foto} IS NOT NULL`,
           fotoVersao: usuarios.fotoAtualizadaEm
-        }).from(usuarios).where(inArray(usuarios.id, todosMembros))
+        }).from(usuarios).where(inArray(usuarios.id, todosMembros)),
+        db.orm.select({
+          id: ensaioSugestoesHorario.id,
+          ensaioId: ensaioSugestoesHorario.ensaioId,
+          salaId: ensaioSugestoesHorario.salaId,
+          salaNome: escolaSalas.nome,
+          dataInicio: ensaioSugestoesHorario.dataInicio,
+          duracaoMin: ensaioSugestoesHorario.duracaoMin,
+          aceitaEm: ensaioSugestoesHorario.aceitaEm
+        })
+          .from(ensaioSugestoesHorario)
+          .innerJoin(escolaSalas, eq(escolaSalas.id, ensaioSugestoesHorario.salaId))
+          .where(inArray(ensaioSugestoesHorario.ensaioId, ids))
+          .orderBy(asc(ensaioSugestoesHorario.dataInicio)),
+        (() => {
+          const salaIds = [...new Set(linhas.map(l => l.ensaio.salaId).filter((x): x is number => x !== null))];
+          return salaIds.length
+            ? db.orm.select({ id: escolaSalas.id, nome: escolaSalas.nome, escolaNome: escolas.nome })
+              .from(escolaSalas)
+              .innerJoin(escolas, eq(escolas.id, escolaSalas.escolaId))
+              .where(inArray(escolaSalas.id, salaIds))
+            : Promise.resolve([]);
+        })()
       ]);
 
       const partPor = agruparPor(todosPart, 'ensaioId');
       const notasPor = agruparPor(todasNotas, 'ensaioId');
+      const sugPor = agruparPor(todasSugestoes, 'ensaioId');
+      const salaPor = new Map(salasEnvolvidas.map(s => [s.id, s]));
       const pessoaPor = new Map(pessoas.map(p => [p.id, p]));
       const t = agora();
       const desde = inicioDaJanelaDeResposta(t);
@@ -442,6 +472,19 @@ export function criarEnsaios({
           podeCancelar: servicoBanda.pode(papel, 'cancelar-ensaio', { usuarioId: eu, criadorId: e.criadorId }),
           repete: serieAtiva === 1,
           serieId: serieAtiva === 1 ? e.serieId : null,
+          salaId: e.salaId ?? null,
+          salaNome: e.salaId ? (salaPor.get(e.salaId)?.nome ?? null) : null,
+          escolaNome: e.salaId ? (salaPor.get(e.salaId)?.escolaNome ?? null) : null,
+          reservaStatus: (e.reservaStatus as StatusReservaSala | null) ?? null,
+          reservaJustificativa: e.reservaJustificativa ?? null,
+          sugestoesHorario: (sugPor.get(e.id) || []).map<SugestaoHorarioReserva>(s => ({
+            id: s.id,
+            salaId: s.salaId,
+            salaNome: s.salaNome,
+            dataInicio: s.dataInicio,
+            duracaoMin: s.duracaoMin,
+            aceitaEm: s.aceitaEm ?? null
+          })),
           participantes: ps,
           notas: ns,
           pendencias: pendenciasPor.get(e.id) ?? null
@@ -499,14 +542,26 @@ export function criarEnsaios({
           return { id: primeira.id };
         }
 
+        let salaInfo: { sala: { id: number; nome: string }; escola: { nome: string }; gestoresIds: number[] } | null = null;
+        if (d.salaId) {
+          exigir(Boolean(servicoEscola), 'Reserva de sala indisponível.');
+          salaInfo = await servicoEscola!.prepararReservaSala(ctx, {
+            salaId: d.salaId,
+            dataInicio: d.dataInicio,
+            duracaoMin: d.duracaoMin
+          });
+        }
+
         const [{ id }] = await tx.insert(ensaios).values({
           anuncioId: banda.id,
           criadorId: ctx.usuario.id,
           titulo: d.titulo,
           dataInicio: d.dataInicio,
           duracaoMin: d.duracaoMin,
-          localTexto: d.localTexto,
+          localTexto: salaInfo ? `${salaInfo.sala.nome} (${salaInfo.escola.nome})` : d.localTexto,
           observacoes: d.observacoes,
+          salaId: salaInfo ? salaInfo.sala.id : null,
+          reservaStatus: salaInfo ? 'pendente' : null,
           criadoEm: t
         }).returning({ id: ensaios.id });
 
@@ -537,12 +592,26 @@ export function criarEnsaios({
           });
         }
 
-        await servicoAvisos.emitir(rowsPart.filter(p => p.usuarioId !== ctx.usuario.id).map(p => {
-          const refs = { para: p.usuarioId, de: ctx.usuario.id, anuncioId: banda.id, ensaioId: id };
-          return p.tipo === 'candidato'
-            ? { evento: 'tryout' as const, ...refs, contatoId: p.contatoId ?? null, instrumentos: json<string[]>(p.instrumentos || '[]', []) }
-            : { evento: 'ensaio-marcado' as const, ...refs };
-        }));
+        await servicoAvisos.emitir([
+          ...rowsPart.filter(p => p.usuarioId !== ctx.usuario.id).map(p => {
+            const refs = { para: p.usuarioId, de: ctx.usuario.id, anuncioId: banda.id, ensaioId: id };
+            return p.tipo === 'candidato'
+              ? { evento: 'tryout' as const, ...refs, contatoId: p.contatoId ?? null, instrumentos: json<string[]>(p.instrumentos || '[]', []) }
+              : { evento: 'ensaio-marcado' as const, ...refs };
+          }),
+          ...(salaInfo
+            ? salaInfo.gestoresIds
+              .filter(gid => gid !== ctx.usuario.id)
+              .map(gid => ({
+                evento: 'reserva-solicitada' as const,
+                para: gid,
+                de: ctx.usuario.id,
+                anuncioId: banda.id,
+                ensaioId: id,
+                salaNome: salaInfo.sala.nome
+              }))
+            : [])
+        ]);
 
         return { id };
       });
@@ -553,17 +622,72 @@ export function criarEnsaios({
       await servicoBanda.exigir(ctx, e.anuncioId, 'ensaiar');
       const d = validar(editarEnsaioSchema, entrada);
       if (d.dataInicio !== undefined) exigirDataValida(d.dataInicio);
-      if (d.alcance === 'este-e-proximos') return refazerSerie(e, d);
+      if (d.alcance === 'este-e-proximos') {
+        exigir(!d.salaId && !e.salaId, 'Reservas em sala da escola valem apenas para ensaios avulsos.');
+        return refazerSerie(e, d);
+      }
       const novaData = d.dataInicio !== undefined && d.dataInicio !== e.dataInicio;
-      await db.orm.update(ensaios).set({
-        titulo: d.titulo ?? e.titulo,
-        dataInicio: d.dataInicio ?? e.dataInicio,
-        // Data nova, lembrete novo: a rotina volta a avisar na véspera da data nova.
-        lembreteEnviadoEm: novaData ? null : e.lembreteEnviadoEm,
-        duracaoMin: d.duracaoMin ?? e.duracaoMin,
-        localTexto: d.localTexto ?? e.localTexto,
-        observacoes: d.observacoes ?? e.observacoes
-      }).where(eq(ensaios.id, e.id));
+      const novaDuracao = d.duracaoMin !== undefined && d.duracaoMin !== e.duracaoMin;
+      const proxSalaId = d.salaId !== undefined ? d.salaId : e.salaId;
+      const mudouSala = proxSalaId !== e.salaId;
+      const proxData = d.dataInicio ?? e.dataInicio;
+      const proxDur = d.duracaoMin ?? e.duracaoMin;
+
+      await db.transacao(async tx => {
+        if (proxSalaId && (mudouSala || novaData || novaDuracao)) {
+          exigir(Boolean(servicoEscola), 'Reserva de sala indisponível.');
+          const salaInfo = await servicoEscola!.prepararReservaSala(ctx, {
+            salaId: proxSalaId,
+            dataInicio: proxData,
+            duracaoMin: proxDur,
+            ignorarEnsaioId: e.id
+          });
+          await tx.update(ensaios).set({
+            titulo: d.titulo ?? e.titulo,
+            dataInicio: proxData,
+            lembreteEnviadoEm: novaData ? null : e.lembreteEnviadoEm,
+            duracaoMin: proxDur,
+            localTexto: `${salaInfo.sala.nome} (${salaInfo.escola.nome})`,
+            observacoes: d.observacoes ?? e.observacoes,
+            salaId: salaInfo.sala.id,
+            reservaStatus: 'pendente',
+            reservaJustificativa: null,
+            reservaDecididaPor: null,
+            reservaDecididaEm: null
+          }).where(eq(ensaios.id, e.id));
+          await tx.delete(ensaioSugestoesHorario).where(eq(ensaioSugestoesHorario.ensaioId, e.id));
+          await servicoAvisos.emitir(
+            salaInfo.gestoresIds
+              .filter(gid => gid !== ctx.usuario.id)
+              .map(gid => ({
+                evento: 'reserva-solicitada' as const,
+                para: gid,
+                de: ctx.usuario.id,
+                anuncioId: e.anuncioId,
+                ensaioId: e.id,
+                salaNome: salaInfo.sala.nome
+              }))
+          );
+          return;
+        }
+
+        if (mudouSala && !proxSalaId) {
+          await tx.delete(ensaioSugestoesHorario).where(eq(ensaioSugestoesHorario.ensaioId, e.id));
+        }
+
+        await tx.update(ensaios).set({
+          titulo: d.titulo ?? e.titulo,
+          dataInicio: proxData,
+          // Data nova, lembrete novo: a rotina volta a avisar na véspera da data nova.
+          lembreteEnviadoEm: novaData ? null : e.lembreteEnviadoEm,
+          duracaoMin: proxDur,
+          localTexto: d.localTexto ?? e.localTexto,
+          observacoes: d.observacoes ?? e.observacoes,
+          ...(mudouSala && !proxSalaId
+            ? { salaId: null, reservaStatus: null, reservaJustificativa: null, reservaDecididaPor: null, reservaDecididaEm: null }
+            : {})
+        }).where(eq(ensaios.id, e.id));
+      });
       return { id: e.id };
     },
 

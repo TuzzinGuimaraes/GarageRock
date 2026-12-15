@@ -1,0 +1,1318 @@
+// Escolas parceiras, vínculos multi-escola, contas juvenis (-18, ADR 0011), salas, bloqueios, reservas e métricas.
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import {
+  anuncios,
+  ensaioParticipantes,
+  ensaios,
+  ensaioSugestoesHorario,
+  escolaSalaBloqueios,
+  escolaSalas,
+  escolas,
+  escolaVinculos,
+  estouDisponivel,
+  integrantes,
+  sessoes,
+  usuarios
+} from '../db/schema.js';
+import { agruparPor, json, parsearDisponibilidade } from './comum.js';
+import {
+  gerarCredencialTemporaria,
+  VALIDADE_SENHA_TEMPORARIA,
+  type ContextoSessao,
+  type ServicoContas
+} from './contas.js';
+import type { ServicoAvisos } from './avisos.js';
+import type { ServicoBanda } from './banda.js';
+import { DIAS_PARA_EXPIRAR } from './estou-disponivel.js';
+import type { Banco } from '../db/index.js';
+import { conflito, naoEncontrado, proibido, recusar, validar, validarId } from '../erros.js';
+import {
+  adicionarGestorEscolaSchema,
+  criarAlunoEscolaSchema,
+  criarBloqueioSalaSchema,
+  criarEscolaSchema,
+  criarSalaEscolaSchema,
+  editarSalaEscolaSchema,
+  recusarReservaSchema,
+  vincularAlunoEscolaSchema
+} from '../../shared/schemas.js';
+import { NIVEIS, REGIOES } from '../../shared/catalogo.js';
+import {
+  conflitaComBloqueio,
+  expedientePadraoSemana,
+  intervaloSemanaBrasilia,
+  intervalosSobrepoem,
+  validarExpediente,
+  type ExpedienteDia
+} from '../../shared/escola-agenda.js';
+import {
+  chaveDeData,
+  deslocarMes,
+  formatarHora,
+  FUSO_BRASILIA,
+  instanteDe,
+  nomeDoMes,
+  partesDoInstante
+} from '../../shared/tempo.js';
+import type {
+  AgendaSemanaEscola,
+  AlunoDisponivelEscola,
+  AlunoEscola,
+  BloqueioSala,
+  EscolaAdmin,
+  EscolaResumo,
+  GestorEscola,
+  Nivel,
+  Regiao,
+  ReservaEscola,
+  SalaEscola,
+  SalaParaMusico,
+  StatusReservaSala,
+  SugestaoHorarioReserva,
+  VisaoGeralEscola
+} from '../../shared/tipos.js';
+
+const DIA = 86_400_000;
+const MINUTO = 60_000;
+
+type LinhaEscola = typeof escolas.$inferSelect;
+type LinhaSala = typeof escolaSalas.$inferSelect;
+type LinhaBloqueio = typeof escolaSalaBloqueios.$inferSelect;
+
+function escolaResumo(e: LinhaEscola): EscolaResumo {
+  return {
+    id: e.id,
+    nome: e.nome,
+    regiao: (REGIOES.find(r => r === e.regiao) ?? e.regiao) as Regiao,
+    endereco: e.endereco,
+    contato: e.contato,
+    ativa: Boolean(e.ativa),
+    criadaEm: e.criadaEm
+  };
+}
+
+function parsearExpediente(raw: string): ExpedienteDia[] {
+  const arr = json<ExpedienteDia[]>(raw, []);
+  return Array.isArray(arr) && arr.length === 7 ? arr : expedientePadraoSemana();
+}
+
+function mapearBloqueio(b: LinhaBloqueio): BloqueioSala {
+  return {
+    id: b.id,
+    salaId: b.salaId,
+    tipo: b.tipo === 'pontual' ? 'pontual' : 'semanal',
+    motivo: b.motivo,
+    diaSemana: b.diaSemana ?? null,
+    horaInicioMin: b.horaInicioMin ?? null,
+    horaFimMin: b.horaFimMin ?? null,
+    inicioEm: b.inicioEm ?? null,
+    fimEm: b.fimEm ?? null,
+    criadoEm: b.criadoEm
+  };
+}
+
+function exigirAdmin(ctx: ContextoSessao): void {
+  if (ctx.usuario.papel !== 'admin') throw proibido('Acesso restrito à equipe do Garage Rock.');
+}
+
+function limitesMesAtualBrasilia(agoraMs: number): { inicioMesMs: number; fimMesMs: number; rotulo: string } {
+  const p = partesDoInstante(agoraMs, { fuso: FUSO_BRASILIA });
+  const inicioMesMs = instanteDe(chaveDeData(p.ano, p.mes, 1), '00:00', { fuso: FUSO_BRASILIA });
+  const prox = deslocarMes(p.ano, p.mes, 1);
+  const fimMesMs = instanteDe(chaveDeData(prox.ano, prox.mes, 1), '00:00', { fuso: FUSO_BRASILIA });
+  return { inicioMesMs, fimMesMs, rotulo: `${nomeDoMes(p.mes)} ${p.ano}` };
+}
+
+/** Cria uma Escola parceira (e opcionalmente vincula o primeiro Gestor) — usado pelo Admin API e CLI. */
+export async function criarEscolaNoBanco(
+  db: Banco,
+  agora: () => number,
+  criadoPorId: number | null,
+  entrada: unknown
+): Promise<EscolaResumo> {
+  const d = validar(criarEscolaSchema, entrada);
+  const t = agora();
+  return db.transacao(async tx => {
+    let gestorUsuario: { id: number; faixaEtaria: string; suspensoEm: number | null } | undefined;
+    if (d.gestorEmail) {
+      const [u] = await tx.select({
+        id: usuarios.id,
+        faixaEtaria: usuarios.faixaEtaria,
+        suspensoEm: usuarios.suspensoEm
+      }).from(usuarios).where(eq(usuarios.email, d.gestorEmail)).limit(1);
+      if (!u) throw naoEncontrado('Conta do gestor não encontrada. Peça para criar a conta no app antes.');
+      if (u.suspensoEm) throw proibido('A conta informada para gestor está suspensa.');
+      if (u.faixaEtaria === 'menor') throw recusar('Uma Conta juvenil (-18) não pode ser Gestor da escola.');
+      gestorUsuario = u;
+    }
+
+    const [criada] = await tx.insert(escolas).values({
+      nome: d.nome,
+      regiao: d.regiao,
+      endereco: d.endereco,
+      contato: d.contato,
+      ativa: 1,
+      criadaEm: t
+    }).returning();
+
+    if (gestorUsuario) {
+      await tx.insert(escolaVinculos).values({
+        escolaId: criada.id,
+        usuarioId: gestorUsuario.id,
+        papel: 'gestor',
+        criadoPor: criadoPorId,
+        criadoEm: t
+      });
+    }
+    return escolaResumo(criada);
+  });
+}
+
+export function criarEscola({
+  db,
+  agora,
+  contas,
+  banda: servicoBanda,
+  avisos: servicoAvisos
+}: {
+  db: Banco;
+  agora: () => number;
+  contas: ServicoContas;
+  banda: ServicoBanda;
+  avisos: ServicoAvisos;
+}) {
+  async function carregarEscola(id: unknown): Promise<LinhaEscola> {
+    const escolaId = validarId(id, 'Escola');
+    const [e] = await db.orm.select().from(escolas).where(eq(escolas.id, escolaId)).limit(1);
+    if (!e) throw naoEncontrado('Escola não encontrada.');
+    return e;
+  }
+
+  /** Garante que a sessão é Gestor ativo da escola informada (isolamento multi-escola). */
+  async function exigirGestor(ctx: ContextoSessao, id: unknown): Promise<LinhaEscola> {
+    const escolaId = validarId(id, 'Escola');
+    const [vinculo] = await db.orm.select({ escola: escolas })
+      .from(escolaVinculos)
+      .innerJoin(escolas, eq(escolas.id, escolaVinculos.escolaId))
+      .where(and(
+        eq(escolaVinculos.escolaId, escolaId),
+        eq(escolaVinculos.usuarioId, ctx.usuario.id),
+        eq(escolaVinculos.papel, 'gestor'),
+        isNull(escolaVinculos.removidoEm),
+        eq(escolas.ativa, 1)
+      ))
+      .limit(1);
+    if (!vinculo) throw proibido('Você não tem permissão de gestão nesta Escola parceira.');
+    return vinculo.escola;
+  }
+
+  async function gestoresIdsDaEscola(escolaId: number): Promise<number[]> {
+    const linhas = await db.orm.select({ usuarioId: escolaVinculos.usuarioId })
+      .from(escolaVinculos)
+      .where(and(
+        eq(escolaVinculos.escolaId, escolaId),
+        eq(escolaVinculos.papel, 'gestor'),
+        isNull(escolaVinculos.removidoEm)
+      ));
+    return linhas.map(l => l.usuarioId);
+  }
+
+  /**
+   * Valida disponibilidade de uma sala para o intervalo [dataInicio, dataInicio + duracaoMin).
+   * Deve ser chamada dentro de uma transação após travar `escola_salas` com `FOR UPDATE` quando gravar.
+   */
+  async function validarHorarioSalaLivre(
+    sala: LinhaSala,
+    dataInicio: number,
+    duracaoMin: number,
+    ignorarEnsaioId?: number
+  ): Promise<void> {
+    const exp = validarExpediente(dataInicio, duracaoMin, parsearExpediente(sala.expediente), FUSO_BRASILIA);
+    if (!exp.ok) throw recusar(exp.motivo || 'Horário fora do expediente da sala.');
+
+    const bloqs = await db.orm.select().from(escolaSalaBloqueios).where(eq(escolaSalaBloqueios.salaId, sala.id));
+    for (const b of bloqs) {
+      if (conflitaComBloqueio(dataInicio, duracaoMin, mapearBloqueio(b), FUSO_BRASILIA)) {
+        throw conflito(`Horário bloqueado na sala: ${b.motivo}.`, 'sala-bloqueada');
+      }
+    }
+
+    const fimNovo = dataInicio + duracaoMin * MINUTO;
+    const aprovadas = await db.orm.select({
+      id: ensaios.id,
+      dataInicio: ensaios.dataInicio,
+      duracaoMin: ensaios.duracaoMin
+    })
+      .from(ensaios)
+      .where(and(
+        eq(ensaios.salaId, sala.id),
+        eq(ensaios.reservaStatus, 'aprovada'),
+        isNull(ensaios.canceladoEm),
+        lt(ensaios.dataInicio, fimNovo),
+        gt(ensaios.dataInicio, dataInicio - 9 * 60 * MINUTO)
+      ));
+
+    for (const outra of aprovadas) {
+      if (ignorarEnsaioId && outra.id === ignorarEnsaioId) continue;
+      if (intervalosSobrepoem(dataInicio, fimNovo, outra.dataInicio, outra.dataInicio + outra.duracaoMin * MINUTO)) {
+        throw conflito('Esta sala já tem outra reserva aprovada nesse horário.', 'sala-ocupada');
+      }
+    }
+  }
+
+  /** Vincula ou promove uma conta adulta existente a Gestor da escola. */
+  async function adicionarGestorNaEscola(escolaId: number, criadoPorId: number, entrada: unknown): Promise<GestorEscola> {
+    const d = validar(adicionarGestorEscolaSchema, entrada);
+    const [u] = await db.orm.select({
+      id: usuarios.id,
+      nome: usuarios.nome,
+      email: usuarios.email,
+      faixaEtaria: usuarios.faixaEtaria,
+      suspensoEm: usuarios.suspensoEm
+    }).from(usuarios).where(eq(usuarios.email, d.email)).limit(1);
+    if (!u) throw naoEncontrado('Conta não encontrada com este e-mail.');
+    if (u.suspensoEm) throw proibido('Esta conta está suspensa.');
+    if (u.faixaEtaria === 'menor') throw recusar('Uma Conta juvenil (-18) não pode ser Gestor da escola.');
+
+    const t = agora();
+    await db.transacao(async tx => {
+      const [existente] = await tx.select().from(escolaVinculos).where(and(
+        eq(escolaVinculos.escolaId, escolaId),
+        eq(escolaVinculos.usuarioId, u.id),
+        isNull(escolaVinculos.removidoEm)
+      )).limit(1);
+
+      if (existente) {
+        if (existente.papel === 'gestor') throw conflito('Esta pessoa já é Gestora desta escola.');
+        await tx.update(escolaVinculos)
+          .set({ papel: 'gestor', criadoPor: criadoPorId, criadoEm: t })
+          .where(eq(escolaVinculos.id, existente.id));
+        return;
+      }
+
+      await tx.insert(escolaVinculos).values({
+        escolaId,
+        usuarioId: u.id,
+        papel: 'gestor',
+        criadoPor: criadoPorId,
+        criadoEm: t
+      });
+    });
+
+    return { usuarioId: u.id, nome: u.nome, email: u.email, criadoEm: t };
+  }
+
+  async function listarGestoresDaEscola(escolaId: number): Promise<GestorEscola[]> {
+    return db.orm.select({
+      usuarioId: usuarios.id,
+      nome: usuarios.nome,
+      email: usuarios.email,
+      criadoEm: escolaVinculos.criadoEm
+    })
+      .from(escolaVinculos)
+      .innerJoin(usuarios, eq(usuarios.id, escolaVinculos.usuarioId))
+      .where(and(
+        eq(escolaVinculos.escolaId, escolaId),
+        eq(escolaVinculos.papel, 'gestor'),
+        isNull(escolaVinculos.removidoEm)
+      ))
+      .orderBy(asc(escolaVinculos.criadoEm), asc(usuarios.nome));
+  }
+
+  async function montarAlunosDaEscola(escolaId: number): Promise<AlunoEscola[]> {
+    const linhas = await db.orm.select({
+      usuarioId: usuarios.id,
+      nome: usuarios.nome,
+      email: usuarios.email,
+      faixaEtaria: usuarios.faixaEtaria,
+      responsavelNome: usuarios.responsavelNome,
+      responsavelContato: usuarios.responsavelContato,
+      consentimentoResponsavelEm: usuarios.consentimentoResponsavelEm,
+      instrumentos: usuarios.instrumentos,
+      nivel: usuarios.nivel,
+      disponibilidade: usuarios.disponibilidade,
+      vinculadoEm: escolaVinculos.criadoEm
+    })
+      .from(escolaVinculos)
+      .innerJoin(usuarios, eq(usuarios.id, escolaVinculos.usuarioId))
+      .where(and(
+        eq(escolaVinculos.escolaId, escolaId),
+        eq(escolaVinculos.papel, 'aluno'),
+        isNull(escolaVinculos.removidoEm),
+        isNull(usuarios.suspensoEm)
+      ))
+      .orderBy(desc(escolaVinculos.criadoEm), asc(usuarios.nome));
+
+    if (!linhas.length) return [];
+    const ids = linhas.map(l => l.usuarioId);
+    const limiteDisponivel = agora() - DIAS_PARA_EXPIRAR * DIA;
+
+    const [ofertasAtivas, bandasAutor, bandasIntegrante] = await Promise.all([
+      db.orm.select({ usuarioId: estouDisponivel.usuarioId })
+        .from(estouDisponivel)
+        .where(and(
+          inArray(estouDisponivel.usuarioId, ids),
+          eq(estouDisponivel.pausado, 0),
+          gt(estouDisponivel.confirmadoEm, limiteDisponivel)
+        )),
+      db.orm.select({ usuarioId: anuncios.autorId, id: anuncios.id, titulo: anuncios.titulo })
+        .from(anuncios)
+        .where(and(inArray(anuncios.autorId, ids), isNull(anuncios.removidoEm))),
+      db.orm.select({ usuarioId: integrantes.usuarioId, id: anuncios.id, titulo: anuncios.titulo })
+        .from(integrantes)
+        .innerJoin(anuncios, eq(anuncios.id, integrantes.anuncioId))
+        .where(and(
+          inArray(integrantes.usuarioId, ids),
+          eq(integrantes.estado, 'vinculado'),
+          isNull(anuncios.removidoEm)
+        ))
+    ]);
+
+    const disponiveisSet = new Set(ofertasAtivas.map(o => o.usuarioId));
+    const bandasPorUsuario = new Map<number, Map<number, string>>();
+    const registrarBanda = (uid: number | null, id: number, titulo: string) => {
+      if (!uid) return;
+      let mapa = bandasPorUsuario.get(uid);
+      if (!mapa) { mapa = new Map(); bandasPorUsuario.set(uid, mapa); }
+      mapa.set(id, titulo);
+    };
+    for (const b of bandasAutor) registrarBanda(b.usuarioId, b.id, b.titulo);
+    for (const b of bandasIntegrante) registrarBanda(b.usuarioId, b.id, b.titulo);
+
+    return linhas.map(l => {
+      const mapaBandas = bandasPorUsuario.get(l.usuarioId);
+      const bandas = mapaBandas ? [...mapaBandas.entries()].map(([id, titulo]) => ({ id, titulo })) : [];
+      return {
+        usuarioId: l.usuarioId,
+        nome: l.nome,
+        email: l.email,
+        faixaEtaria: l.faixaEtaria === 'menor' ? 'menor' : 'adulto',
+        responsavelNome: l.responsavelNome ?? null,
+        responsavelContato: l.responsavelContato ?? null,
+        consentimentoResponsavelEm: l.consentimentoResponsavelEm ?? null,
+        instrumentos: json<string[]>(l.instrumentos, []),
+        nivel: NIVEIS.find(n => n === l.nivel) ?? null,
+        disponibilidade: parsearDisponibilidade(l.disponibilidade),
+        estouDisponivelAtivo: l.faixaEtaria !== 'menor' && disponiveisSet.has(l.usuarioId),
+        bandas,
+        vinculadoEm: l.vinculadoEm
+      };
+    });
+  }
+
+  async function montarSalasDaEscola(escolaId: number): Promise<SalaEscola[]> {
+    const listaSalas = await db.orm.select().from(escolaSalas)
+      .where(eq(escolaSalas.escolaId, escolaId))
+      .orderBy(asc(escolaSalas.nome), asc(escolaSalas.id));
+    if (!listaSalas.length) return [];
+    const salaIds = listaSalas.map(s => s.id);
+    const { inicioMesMs, fimMesMs } = limitesMesAtualBrasilia(agora());
+
+    const [bloqs, usoMes] = await Promise.all([
+      db.orm.select().from(escolaSalaBloqueios)
+        .where(inArray(escolaSalaBloqueios.salaId, salaIds))
+        .orderBy(asc(escolaSalaBloqueios.tipo), asc(escolaSalaBloqueios.diaSemana), asc(escolaSalaBloqueios.inicioEm)),
+      db.orm.select({
+        salaId: ensaios.salaId,
+        duracaoMin: ensaios.duracaoMin
+      })
+        .from(ensaios)
+        .where(and(
+          inArray(ensaios.salaId, salaIds),
+          eq(ensaios.reservaStatus, 'aprovada'),
+          isNull(ensaios.canceladoEm),
+          gte(ensaios.dataInicio, inicioMesMs),
+          lt(ensaios.dataInicio, fimMesMs)
+        ))
+    ]);
+
+    const bloqPor = agruparPor(bloqs, 'salaId');
+    const minutosPor = new Map<number, { min: number; n: number }>();
+    for (const u of usoMes) {
+      if (!u.salaId) continue;
+      const cur = minutosPor.get(u.salaId) ?? { min: 0, n: 0 };
+      cur.min += u.duracaoMin;
+      cur.n += 1;
+      minutosPor.set(u.salaId, cur);
+    }
+
+    return listaSalas.map(s => {
+      const uso = minutosPor.get(s.id) ?? { min: 0, n: 0 };
+      return {
+        id: s.id,
+        escolaId: s.escolaId,
+        nome: s.nome,
+        capacidade: s.capacidade ?? null,
+        equipamentos: s.equipamentos,
+        expediente: parsearExpediente(s.expediente),
+        ativa: Boolean(s.ativa),
+        horasMes: Math.round((uso.min / 60) * 10) / 10,
+        ensaiosMes: uso.n,
+        bloqueios: (bloqPor.get(s.id) || []).map(mapearBloqueio),
+        criadaEm: s.criadaEm
+      };
+    });
+  }
+
+  async function montarReservasDaEscola(
+    escolaId: number,
+    opcoes: { status?: string; intervalo?: { inicioMs: number; fimMs: number } } = {}
+  ): Promise<ReservaEscola[]> {
+    const listaSalas = await db.orm.select().from(escolaSalas).where(eq(escolaSalas.escolaId, escolaId));
+    if (!listaSalas.length) return [];
+    const salaIds = listaSalas.map(s => s.id);
+    const salaPor = new Map(listaSalas.map(s => [s.id, s]));
+
+    const conds = [
+      inArray(ensaios.salaId, salaIds),
+      isNull(ensaios.canceladoEm),
+      isNull(anuncios.removidoEm)
+    ];
+    if (opcoes.intervalo) {
+      conds.push(gte(ensaios.dataInicio, opcoes.intervalo.inicioMs));
+      conds.push(lt(ensaios.dataInicio, opcoes.intervalo.fimMs));
+    }
+
+    const linhas = await db.orm.select({
+      ensaio: ensaios,
+      bandaTitulo: anuncios.titulo,
+      solicitanteNome: usuarios.nome
+    })
+      .from(ensaios)
+      .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
+      .innerJoin(usuarios, eq(usuarios.id, ensaios.criadorId))
+      .where(and(...conds))
+      .orderBy(asc(ensaios.dataInicio), asc(ensaios.id));
+
+    if (!linhas.length) return [];
+    const ensaioIds = linhas.map(l => l.ensaio.id);
+
+    const [parts, sugs, vinculosEscola, bloqs] = await Promise.all([
+      db.orm.select({
+        ensaioId: ensaioParticipantes.ensaioId,
+        usuarioId: ensaioParticipantes.usuarioId,
+        faixaEtaria: usuarios.faixaEtaria
+      })
+        .from(ensaioParticipantes)
+        .innerJoin(usuarios, eq(usuarios.id, ensaioParticipantes.usuarioId))
+        .where(inArray(ensaioParticipantes.ensaioId, ensaioIds)),
+      db.orm.select().from(ensaioSugestoesHorario)
+        .where(inArray(ensaioSugestoesHorario.ensaioId, ensaioIds))
+        .orderBy(asc(ensaioSugestoesHorario.dataInicio)),
+      db.orm.select({ usuarioId: escolaVinculos.usuarioId })
+        .from(escolaVinculos)
+        .where(and(eq(escolaVinculos.escolaId, escolaId), isNull(escolaVinculos.removidoEm))),
+      db.orm.select().from(escolaSalaBloqueios).where(inArray(escolaSalaBloqueios.salaId, salaIds))
+    ]);
+
+    const vinculadosSet = new Set(vinculosEscola.map(v => v.usuarioId));
+    const partPor = agruparPor(parts, 'ensaioId');
+    const sugPor = agruparPor(sugs, 'ensaioId');
+    const bloqPorSala = agruparPor(bloqs, 'salaId');
+
+    const todas = linhas.map(({ ensaio: e, bandaTitulo, solicitanteNome }) => {
+      const ps = partPor.get(e.id) || [];
+      let alunosEscola = 0;
+      let externos = 0;
+      let contemMenores = false;
+      for (const p of ps) {
+        if (vinculadosSet.has(p.usuarioId)) alunosEscola += 1;
+        else externos += 1;
+        if (p.faixaEtaria === 'menor') contemMenores = true;
+      }
+      const status = (e.reservaStatus ?? 'pendente') as StatusReservaSala;
+      const conflitos: string[] = [];
+      if (status === 'pendente' && e.salaId) {
+        const fimE = e.dataInicio + e.duracaoMin * MINUTO;
+        for (const outraLinha of linhas) {
+          const o = outraLinha.ensaio;
+          if (o.id === e.id || o.salaId !== e.salaId || o.reservaStatus === 'recusada') continue;
+          const fimO = o.dataInicio + o.duracaoMin * MINUTO;
+          if (intervalosSobrepoem(e.dataInicio, fimE, o.dataInicio, fimO)) {
+            const hIni = formatarHora(o.dataInicio, { fuso: FUSO_BRASILIA });
+            const hFim = formatarHora(fimO, { fuso: FUSO_BRASILIA });
+            conflitos.push(`Conflito com "${outraLinha.bandaTitulo}" (${hIni}–${hFim}, ${o.reservaStatus === 'aprovada' ? 'já aprovada' : 'também pendente'})`);
+          }
+        }
+        for (const b of bloqPorSala.get(e.salaId) || []) {
+          if (conflitaComBloqueio(e.dataInicio, e.duracaoMin, mapearBloqueio(b), FUSO_BRASILIA)) {
+            conflitos.push(`Sobrepõe bloqueio "${b.motivo}"`);
+          }
+        }
+      }
+      return {
+        id: e.id,
+        bandaId: e.anuncioId,
+        bandaTitulo,
+        titulo: e.titulo,
+        salaId: e.salaId!,
+        salaNome: salaPor.get(e.salaId!)?.nome ?? 'Sala',
+        dataInicio: e.dataInicio,
+        duracaoMin: e.duracaoMin,
+        solicitanteId: e.criadorId,
+        solicitanteNome,
+        alunosEscola,
+        externos,
+        contemMenores,
+        status,
+        justificativa: e.reservaJustificativa ?? null,
+        sugestoes: (sugPor.get(e.id) || []).map<SugestaoHorarioReserva>(s => ({
+          id: s.id,
+          salaId: s.salaId,
+          salaNome: salaPor.get(s.salaId)?.nome ?? 'Sala',
+          dataInicio: s.dataInicio,
+          duracaoMin: s.duracaoMin,
+          aceitaEm: s.aceitaEm ?? null
+        })),
+        conflitos,
+        criadoEm: e.criadoEm
+      };
+    });
+
+    if (opcoes.status && opcoes.status !== 'todas') {
+      return todas.filter(r => r.status === opcoes.status);
+    }
+    return todas;
+  }
+
+  return {
+    exigirGestor,
+
+    /**
+     * Valida e trava a sala da escola para agendamento/edição de Ensaio (chamado dentro de transação por `ensaios.ts`).
+     */
+    async prepararReservaSala(
+      ctx: ContextoSessao,
+      { salaId, dataInicio, duracaoMin, ignorarEnsaioId }: { salaId: number; dataInicio: number; duracaoMin: number; ignorarEnsaioId?: number }
+    ): Promise<{ sala: LinhaSala; escola: LinhaEscola; gestoresIds: number[] }> {
+      // Trava a linha da sala para serializar conflitos em concorrência.
+      const [sala] = await db.orm.select().from(escolaSalas).where(eq(escolaSalas.id, salaId)).for('update');
+      if (!sala) throw naoEncontrado('Sala de ensaio não encontrada.');
+      const [esc] = await db.orm.select().from(escolas).where(eq(escolas.id, sala.escolaId)).limit(1);
+      if (!esc || !esc.ativa || !sala.ativa) throw recusar('Esta sala não está disponível para novas reservas no momento.');
+
+      const [vinculo] = await db.orm.select({ id: escolaVinculos.id })
+        .from(escolaVinculos)
+        .where(and(
+          eq(escolaVinculos.escolaId, esc.id),
+          eq(escolaVinculos.usuarioId, ctx.usuario.id),
+          isNull(escolaVinculos.removidoEm)
+        ))
+        .limit(1);
+      if (!vinculo) throw proibido('Apenas alunos ou gestores vinculados a esta escola podem reservar esta sala.');
+
+      await validarHorarioSalaLivre(sala, dataInicio, duracaoMin, ignorarEnsaioId);
+      const gestoresIds = await gestoresIdsDaEscola(esc.id);
+      return { sala, escola: esc, gestoresIds };
+    },
+
+    /** Salas ativas das escolas às quais o músico está vinculado (para o seletor ao marcar Ensaio). */
+    async salasDasMinhasEscolas(ctx: ContextoSessao): Promise<SalaParaMusico[]> {
+      const minhas = await db.orm.select({ escolaId: escolaVinculos.escolaId, escolaNome: escolas.nome })
+        .from(escolaVinculos)
+        .innerJoin(escolas, eq(escolas.id, escolaVinculos.escolaId))
+        .where(and(
+          eq(escolaVinculos.usuarioId, ctx.usuario.id),
+          isNull(escolaVinculos.removidoEm),
+          eq(escolas.ativa, 1)
+        ));
+      if (!minhas.length) return [];
+      const escolaIds = [...new Set(minhas.map(m => m.escolaId))];
+      const escolaNomePor = new Map(minhas.map(m => [m.escolaId, m.escolaNome]));
+
+      const salas = await db.orm.select().from(escolaSalas)
+        .where(and(inArray(escolaSalas.escolaId, escolaIds), eq(escolaSalas.ativa, 1)))
+        .orderBy(asc(escolaSalas.nome));
+      if (!salas.length) return [];
+
+      const salaIds = salas.map(s => s.id);
+      const t = agora();
+      const [bloqs, aprovadasFuturas] = await Promise.all([
+        db.orm.select().from(escolaSalaBloqueios).where(inArray(escolaSalaBloqueios.salaId, salaIds)),
+        db.orm.select({
+          salaId: ensaios.salaId,
+          dataInicio: ensaios.dataInicio,
+          duracaoMin: ensaios.duracaoMin
+        })
+          .from(ensaios)
+          .where(and(
+            inArray(ensaios.salaId, salaIds),
+            eq(ensaios.reservaStatus, 'aprovada'),
+            isNull(ensaios.canceladoEm),
+            gt(ensaios.dataInicio, t - 8 * 60 * MINUTO)
+          ))
+      ]);
+      const bloqPor = agruparPor(bloqs, 'salaId');
+      const ocupadosPor = agruparPor(aprovadasFuturas, 'salaId');
+
+      return salas.map(s => ({
+        id: s.id,
+        escolaId: s.escolaId,
+        escolaNome: escolaNomePor.get(s.escolaId) ?? 'Escola',
+        nome: s.nome,
+        capacidade: s.capacidade ?? null,
+        equipamentos: s.equipamentos,
+        expediente: parsearExpediente(s.expediente),
+        bloqueios: (bloqPor.get(s.id) || []).map(mapearBloqueio),
+        ocupados: (ocupadosPor.get(s.id) || []).map(o => ({ dataInicio: o.dataInicio, duracaoMin: o.duracaoMin }))
+      }));
+    },
+
+    // ---------------- Admin ----------------
+    async listarEscolasAdmin(ctx: ContextoSessao): Promise<EscolaAdmin[]> {
+      exigirAdmin(ctx);
+      const lista = await db.orm.select().from(escolas).orderBy(desc(escolas.criadaEm), asc(escolas.nome));
+      if (!lista.length) return [];
+      const ids = lista.map(e => e.id);
+      const [todosGestores, contagensAlunos] = await Promise.all([
+        db.orm.select({
+          escolaId: escolaVinculos.escolaId,
+          usuarioId: usuarios.id,
+          nome: usuarios.nome,
+          email: usuarios.email,
+          criadoEm: escolaVinculos.criadoEm
+        })
+          .from(escolaVinculos)
+          .innerJoin(usuarios, eq(usuarios.id, escolaVinculos.usuarioId))
+          .where(and(
+            inArray(escolaVinculos.escolaId, ids),
+            eq(escolaVinculos.papel, 'gestor'),
+            isNull(escolaVinculos.removidoEm)
+          ))
+          .orderBy(asc(escolaVinculos.criadoEm)),
+        db.orm.select({
+          escolaId: escolaVinculos.escolaId,
+          total: sql<number>`count(*)::int`
+        })
+          .from(escolaVinculos)
+          .where(and(
+            inArray(escolaVinculos.escolaId, ids),
+            eq(escolaVinculos.papel, 'aluno'),
+            isNull(escolaVinculos.removidoEm)
+          ))
+          .groupBy(escolaVinculos.escolaId)
+      ]);
+      const gestoresPor = agruparPor(todosGestores, 'escolaId');
+      const alunosPor = new Map(contagensAlunos.map(c => [c.escolaId, c.total]));
+      return lista.map(e => ({
+        ...escolaResumo(e),
+        gestores: (gestoresPor.get(e.id) || []).map(g => ({
+          usuarioId: g.usuarioId,
+          nome: g.nome,
+          email: g.email,
+          criadoEm: g.criadoEm
+        })),
+        totalAlunos: alunosPor.get(e.id) ?? 0
+      }));
+    },
+
+    async criarEscolaAdmin(ctx: ContextoSessao, entrada: unknown): Promise<EscolaResumo> {
+      exigirAdmin(ctx);
+      return criarEscolaNoBanco(db, agora, ctx.usuario.id, entrada);
+    },
+
+    async adicionarGestorAdmin(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<GestorEscola> {
+      exigirAdmin(ctx);
+      const e = await carregarEscola(escolaId);
+      return adicionarGestorNaEscola(e.id, ctx.usuario.id, entrada);
+    },
+
+    // ---------------- Painel do Gestor: Escolas, Equipe e Alunos ----------------
+    async minhasEscolas(ctx: ContextoSessao): Promise<EscolaResumo[]> {
+      const linhas = await db.orm.select({ escola: escolas })
+        .from(escolaVinculos)
+        .innerJoin(escolas, eq(escolas.id, escolaVinculos.escolaId))
+        .where(and(
+          eq(escolaVinculos.usuarioId, ctx.usuario.id),
+          eq(escolaVinculos.papel, 'gestor'),
+          isNull(escolaVinculos.removidoEm),
+          eq(escolas.ativa, 1)
+        ))
+        .orderBy(asc(escolas.nome));
+      return linhas.map(l => escolaResumo(l.escola));
+    },
+
+    async listarGestores(ctx: ContextoSessao, escolaId: unknown): Promise<GestorEscola[]> {
+      const e = await exigirGestor(ctx, escolaId);
+      return listarGestoresDaEscola(e.id);
+    },
+
+    async adicionarGestor(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<GestorEscola> {
+      const e = await exigirGestor(ctx, escolaId);
+      return adicionarGestorNaEscola(e.id, ctx.usuario.id, entrada);
+    },
+
+    async removerGestor(ctx: ContextoSessao, escolaId: unknown, usuarioId: unknown): Promise<void> {
+      const e = await exigirGestor(ctx, escolaId);
+      const alvoId = validarId(usuarioId, 'Gestor');
+      await db.transacao(async tx => {
+        const ativos = await tx.select({ id: escolaVinculos.id, usuarioId: escolaVinculos.usuarioId })
+          .from(escolaVinculos)
+          .where(and(
+            eq(escolaVinculos.escolaId, e.id),
+            eq(escolaVinculos.papel, 'gestor'),
+            isNull(escolaVinculos.removidoEm)
+          ));
+        const alvo = ativos.find(v => v.usuarioId === alvoId);
+        if (!alvo) throw naoEncontrado('Gestor não encontrado nesta escola.');
+        if (ativos.length <= 1) throw recusar('A escola precisa manter pelo menos um gestor ativo.');
+        await tx.update(escolaVinculos).set({ removidoEm: agora() }).where(eq(escolaVinculos.id, alvo.id));
+      });
+    },
+
+    async listarAlunos(ctx: ContextoSessao, escolaId: unknown): Promise<AlunoEscola[]> {
+      const e = await exigirGestor(ctx, escolaId);
+      return montarAlunosDaEscola(e.id);
+    },
+
+    async cadastrarAluno(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<{ aluno: AlunoEscola; senhaTemporaria: string }> {
+      const e = await exigirGestor(ctx, escolaId);
+      const d = validar(criarAlunoEscolaSchema, entrada);
+      const emUso = conflito('Já existe uma conta com este e-mail. Use "Vincular existente".', 'email-em-uso');
+      const [ja] = await db.orm.select({ id: usuarios.id }).from(usuarios).where(eq(usuarios.email, d.email)).limit(1);
+      if (ja) throw emUso;
+
+      const { senha, hash } = await gerarCredencialTemporaria();
+      const t = agora();
+      const ehMenor = d.faixaEtaria === 'menor';
+
+      const novoId = await db.transacao(async tx => {
+        const inseridos = await tx.insert(usuarios).values({
+          email: d.email,
+          senhaHash: null,
+          senhaTempHash: hash,
+          senhaTempExpira: t + VALIDADE_SENHA_TEMPORARIA,
+          nome: d.nome,
+          instrumentos: JSON.stringify(d.instrumentos),
+          regiao: e.regiao,
+          maiorIdadeEm: ehMenor ? 0 : t,
+          faixaEtaria: d.faixaEtaria,
+          responsavelNome: ehMenor ? d.responsavelNome : null,
+          responsavelContato: ehMenor ? d.responsavelContato : null,
+          consentimentoResponsavelEm: ehMenor ? t : null,
+          criadoEm: t
+        }).onConflictDoNothing({ target: usuarios.email }).returning({ id: usuarios.id });
+        if (!inseridos.length) throw emUso;
+
+        const usuarioId = inseridos[0].id;
+        await tx.insert(escolaVinculos).values({
+          escolaId: e.id,
+          usuarioId,
+          papel: 'aluno',
+          criadoPor: ctx.usuario.id,
+          criadoEm: t
+        });
+        return usuarioId;
+      });
+
+      return {
+        aluno: {
+          usuarioId: novoId,
+          nome: d.nome,
+          email: d.email,
+          faixaEtaria: d.faixaEtaria,
+          responsavelNome: ehMenor ? d.responsavelNome : null,
+          responsavelContato: ehMenor ? d.responsavelContato : null,
+          consentimentoResponsavelEm: ehMenor ? t : null,
+          instrumentos: d.instrumentos,
+          nivel: null,
+          disponibilidade: [],
+          estouDisponivelAtivo: false,
+          bandas: [],
+          vinculadoEm: t
+        },
+        senhaTemporaria: senha
+      };
+    },
+
+    async vincularAluno(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<AlunoEscola> {
+      const e = await exigirGestor(ctx, escolaId);
+      const d = validar(vincularAlunoEscolaSchema, entrada);
+      const [u] = await db.orm.select().from(usuarios).where(eq(usuarios.email, d.email)).limit(1);
+      if (!u) throw naoEncontrado('Nenhuma conta encontrada com este e-mail.');
+      if (u.suspensoEm) throw proibido('Esta conta está suspensa e não pode ser vinculada.');
+
+      const t = agora();
+      await db.transacao(async tx => {
+        const [existente] = await tx.select().from(escolaVinculos).where(and(
+          eq(escolaVinculos.escolaId, e.id),
+          eq(escolaVinculos.usuarioId, u.id),
+          isNull(escolaVinculos.removidoEm)
+        )).limit(1);
+        if (existente) throw conflito('Esta conta já está vinculada a esta escola.');
+        await tx.insert(escolaVinculos).values({
+          escolaId: e.id,
+          usuarioId: u.id,
+          papel: 'aluno',
+          criadoPor: ctx.usuario.id,
+          criadoEm: t
+        });
+      });
+
+      const todos = await montarAlunosDaEscola(e.id);
+      return todos.find(a => a.usuarioId === u.id)!;
+    },
+
+    async desvincularAluno(ctx: ContextoSessao, escolaId: unknown, usuarioId: unknown): Promise<void> {
+      const e = await exigirGestor(ctx, escolaId);
+      const alvoId = validarId(usuarioId, 'Aluno');
+      const t = agora();
+      await db.transacao(async tx => {
+        const [vinculo] = await tx.select({
+          id: escolaVinculos.id,
+          faixaEtaria: usuarios.faixaEtaria
+        })
+          .from(escolaVinculos)
+          .innerJoin(usuarios, eq(usuarios.id, escolaVinculos.usuarioId))
+          .where(and(
+            eq(escolaVinculos.escolaId, e.id),
+            eq(escolaVinculos.usuarioId, alvoId),
+            eq(escolaVinculos.papel, 'aluno'),
+            isNull(escolaVinculos.removidoEm)
+          ))
+          .limit(1);
+        if (!vinculo) throw naoEncontrado('Aluno vinculado não encontrado nesta escola.');
+
+        await tx.update(escolaVinculos).set({ removidoEm: t }).where(eq(escolaVinculos.id, vinculo.id));
+
+        if (vinculo.faixaEtaria === 'menor') {
+          const [{ restantes }] = await tx.select({ restantes: sql<number>`count(*)::int` })
+            .from(escolaVinculos)
+            .where(and(eq(escolaVinculos.usuarioId, alvoId), isNull(escolaVinculos.removidoEm)));
+          if (restantes === 0) {
+            await tx.update(usuarios).set({ suspensoEm: t }).where(eq(usuarios.id, alvoId));
+            await tx.delete(sessoes).where(eq(sessoes.usuarioId, alvoId));
+          }
+        }
+      });
+    },
+
+    async gerarSenhaTemporariaAluno(ctx: ContextoSessao, escolaId: unknown, usuarioId: unknown): Promise<{ senhaTemporaria: string }> {
+      const e = await exigirGestor(ctx, escolaId);
+      const alvoId = validarId(usuarioId, 'Aluno');
+      const [vinculo] = await db.orm.select({
+        papelConta: usuarios.papel,
+        suspensoEm: usuarios.suspensoEm
+      })
+        .from(escolaVinculos)
+        .innerJoin(usuarios, eq(usuarios.id, escolaVinculos.usuarioId))
+        .where(and(
+          eq(escolaVinculos.escolaId, e.id),
+          eq(escolaVinculos.usuarioId, alvoId),
+          eq(escolaVinculos.papel, 'aluno'),
+          isNull(escolaVinculos.removidoEm)
+        ))
+        .limit(1);
+      if (!vinculo) throw naoEncontrado('Aluno vinculado não encontrado nesta escola.');
+      if (vinculo.papelConta === 'admin') throw proibido('Não é permitido gerar Senha temporária para contas de Admin.');
+      if (vinculo.suspensoEm) throw proibido('Esta conta está suspensa.');
+
+      const senhaTemporaria = await contas.gerarSenhaTemporariaPorId(alvoId);
+      return { senhaTemporaria };
+    },
+
+    // ---------------- Painel do Gestor: Salas e Bloqueios ----------------
+    async listarSalas(ctx: ContextoSessao, escolaId: unknown): Promise<SalaEscola[]> {
+      const e = await exigirGestor(ctx, escolaId);
+      return montarSalasDaEscola(e.id);
+    },
+
+    async criarSala(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<SalaEscola> {
+      const e = await exigirGestor(ctx, escolaId);
+      const d = validar(criarSalaEscolaSchema, entrada);
+      const t = agora();
+      const [criada] = await db.orm.insert(escolaSalas).values({
+        escolaId: e.id,
+        nome: d.nome,
+        capacidade: d.capacidade ?? null,
+        equipamentos: d.equipamentos,
+        expediente: JSON.stringify(d.expediente),
+        ativa: 1,
+        criadaEm: t
+      }).returning();
+      return {
+        id: criada.id,
+        escolaId: criada.escolaId,
+        nome: criada.nome,
+        capacidade: criada.capacidade ?? null,
+        equipamentos: criada.equipamentos,
+        expediente: d.expediente,
+        ativa: true,
+        horasMes: 0,
+        ensaiosMes: 0,
+        bloqueios: [],
+        criadaEm: t
+      };
+    },
+
+    async editarSala(ctx: ContextoSessao, escolaId: unknown, salaId: unknown, entrada: unknown): Promise<SalaEscola> {
+      const e = await exigirGestor(ctx, escolaId);
+      const sid = validarId(salaId, 'Sala');
+      const d = validar(editarSalaEscolaSchema, entrada);
+      const [sala] = await db.orm.select().from(escolaSalas)
+        .where(and(eq(escolaSalas.id, sid), eq(escolaSalas.escolaId, e.id)))
+        .limit(1);
+      if (!sala) throw naoEncontrado('Sala não encontrada nesta escola.');
+
+      await db.orm.update(escolaSalas).set({
+        nome: d.nome ?? sala.nome,
+        capacidade: d.capacidade !== undefined ? d.capacidade : sala.capacidade,
+        equipamentos: d.equipamentos ?? sala.equipamentos,
+        expediente: d.expediente ? JSON.stringify(d.expediente) : sala.expediente,
+        ativa: d.ativa !== undefined ? (d.ativa ? 1 : 0) : sala.ativa
+      }).where(eq(escolaSalas.id, sala.id));
+
+      const todas = await montarSalasDaEscola(e.id);
+      return todas.find(s => s.id === sala.id)!;
+    },
+
+    async criarBloqueio(ctx: ContextoSessao, escolaId: unknown, salaId: unknown, entrada: unknown): Promise<BloqueioSala> {
+      const e = await exigirGestor(ctx, escolaId);
+      const sid = validarId(salaId, 'Sala');
+      const [sala] = await db.orm.select({ id: escolaSalas.id }).from(escolaSalas)
+        .where(and(eq(escolaSalas.id, sid), eq(escolaSalas.escolaId, e.id)))
+        .limit(1);
+      if (!sala) throw naoEncontrado('Sala não encontrada nesta escola.');
+
+      const d = validar(criarBloqueioSalaSchema, entrada);
+      const t = agora();
+      const [criado] = await db.orm.insert(escolaSalaBloqueios).values({
+        salaId: sala.id,
+        tipo: d.tipo,
+        motivo: d.motivo,
+        diaSemana: d.tipo === 'semanal' ? d.diaSemana! : null,
+        horaInicioMin: d.tipo === 'semanal' ? d.horaInicioMin! : null,
+        horaFimMin: d.tipo === 'semanal' ? d.horaFimMin! : null,
+        inicioEm: d.tipo === 'pontual' ? d.inicioEm! : null,
+        fimEm: d.tipo === 'pontual' ? d.fimEm! : null,
+        criadoPor: ctx.usuario.id,
+        criadoEm: t
+      }).returning();
+      return mapearBloqueio(criado);
+    },
+
+    async removerBloqueio(ctx: ContextoSessao, escolaId: unknown, bloqueioId: unknown): Promise<void> {
+      const e = await exigirGestor(ctx, escolaId);
+      const bid = validarId(bloqueioId, 'Bloqueio');
+      const [bloq] = await db.orm.select({ id: escolaSalaBloqueios.id })
+        .from(escolaSalaBloqueios)
+        .innerJoin(escolaSalas, eq(escolaSalas.id, escolaSalaBloqueios.salaId))
+        .where(and(eq(escolaSalaBloqueios.id, bid), eq(escolaSalas.escolaId, e.id)))
+        .limit(1);
+      if (!bloq) throw naoEncontrado('Bloqueio não encontrado nesta escola.');
+      await db.orm.delete(escolaSalaBloqueios).where(eq(escolaSalaBloqueios.id, bloq.id));
+    },
+
+    // ---------------- Painel do Gestor: Reservas, Aprovação, Recusa e Sugestões ----------------
+    async listarReservas(ctx: ContextoSessao, escolaId: unknown, status?: string): Promise<ReservaEscola[]> {
+      const e = await exigirGestor(ctx, escolaId);
+      if (status !== undefined && status !== '' && !['pendente', 'aprovada', 'recusada', 'todas'].includes(status)) {
+        throw recusar('Situação de reserva inválida. Use pendente, aprovada, recusada ou todas.');
+      }
+      return montarReservasDaEscola(e.id, { status: status || 'todas' });
+    },
+
+    async aprovarReserva(ctx: ContextoSessao, escolaId: unknown, ensaioId: unknown): Promise<void> {
+      const e = await exigirGestor(ctx, escolaId);
+      const eid = validarId(ensaioId, 'Reserva');
+      const t = agora();
+
+      await db.transacao(async tx => {
+        const [ensaio] = await tx.select().from(ensaios)
+          .where(and(eq(ensaios.id, eid), isNull(ensaios.canceladoEm)))
+          .limit(1);
+        if (!ensaio || !ensaio.salaId) throw naoEncontrado('Reserva de sala não encontrada.');
+
+        // Trava a sala FOR UPDATE para garantir exclusividade atômica em concorrência.
+        const [sala] = await tx.select().from(escolaSalas)
+          .where(and(eq(escolaSalas.id, ensaio.salaId), eq(escolaSalas.escolaId, e.id)))
+          .for('update');
+        if (!sala) throw naoEncontrado('Reserva não pertence a esta escola.');
+        if (!sala.ativa) throw recusar('Reative a sala antes de aprovar reservas nela.');
+        if (ensaio.reservaStatus === 'aprovada') return;
+
+        await validarHorarioSalaLivre(sala, ensaio.dataInicio, ensaio.duracaoMin, ensaio.id);
+
+        await tx.update(ensaios).set({
+          reservaStatus: 'aprovada',
+          reservaJustificativa: null,
+          reservaDecididaPor: ctx.usuario.id,
+          reservaDecididaEm: t
+        }).where(eq(ensaios.id, ensaio.id));
+
+        await tx.delete(ensaioSugestoesHorario).where(eq(ensaioSugestoesHorario.ensaioId, ensaio.id));
+
+        const banda = await servicoBanda.carregar(ensaio.anuncioId);
+        const integrantesDaBanda = (await servicoBanda.integrantes([banda])).get(banda.id)!;
+        await servicoAvisos.emitir([...integrantesDaBanda.keys()].map(uid => ({
+          evento: 'reserva-aprovada' as const,
+          para: uid,
+          de: ctx.usuario.id,
+          anuncioId: banda.id,
+          ensaioId: ensaio.id,
+          salaNome: sala.nome
+        })));
+      });
+    },
+
+    async recusarReserva(ctx: ContextoSessao, escolaId: unknown, ensaioId: unknown, entrada: unknown): Promise<void> {
+      const e = await exigirGestor(ctx, escolaId);
+      const eid = validarId(ensaioId, 'Reserva');
+      const d = validar(recusarReservaSchema, entrada);
+      const t = agora();
+
+      await db.transacao(async tx => {
+        const [ensaio] = await tx.select().from(ensaios)
+          .where(and(eq(ensaios.id, eid), isNull(ensaios.canceladoEm)))
+          .limit(1);
+        if (!ensaio || !ensaio.salaId) throw naoEncontrado('Reserva de sala não encontrada.');
+
+        const [salaOrigem] = await tx.select().from(escolaSalas)
+          .where(and(eq(escolaSalas.id, ensaio.salaId), eq(escolaSalas.escolaId, e.id)))
+          .limit(1);
+        if (!salaOrigem) throw naoEncontrado('Reserva não pertence a esta escola.');
+
+        // Valida sugestões (todas da mesma escola, futuras, ativas e livres no momento)
+        const sugestoesValidadas: { salaId: number; dataInicio: number; duracaoMin: number }[] = [];
+        for (const s of d.sugestoes) {
+          if (s.dataInicio <= t) throw recusar('Sugira apenas horários futuros.');
+          const [salaSug] = await tx.select().from(escolaSalas)
+            .where(and(eq(escolaSalas.id, s.salaId), eq(escolaSalas.escolaId, e.id)))
+            .limit(1);
+          if (!salaSug || !salaSug.ativa) throw recusar('Escolha apenas salas ativas da escola nas sugestões.');
+          const dur = s.duracaoMin ?? ensaio.duracaoMin;
+          await validarHorarioSalaLivre(salaSug, s.dataInicio, dur, ensaio.id);
+          sugestoesValidadas.push({ salaId: salaSug.id, dataInicio: s.dataInicio, duracaoMin: dur });
+        }
+
+        await tx.update(ensaios).set({
+          reservaStatus: 'recusada',
+          reservaJustificativa: d.justificativa,
+          reservaDecididaPor: ctx.usuario.id,
+          reservaDecididaEm: t
+        }).where(eq(ensaios.id, ensaio.id));
+
+        await tx.delete(ensaioSugestoesHorario).where(eq(ensaioSugestoesHorario.ensaioId, ensaio.id));
+        if (sugestoesValidadas.length) {
+          await tx.insert(ensaioSugestoesHorario).values(sugestoesValidadas.map(s => ({
+            ensaioId: ensaio.id,
+            salaId: s.salaId,
+            dataInicio: s.dataInicio,
+            duracaoMin: s.duracaoMin,
+            criadaPor: ctx.usuario.id,
+            criadaEm: t
+          })));
+        }
+
+        const banda = await servicoBanda.carregar(ensaio.anuncioId);
+        const integrantesDaBanda = (await servicoBanda.integrantes([banda])).get(banda.id)!;
+        await servicoAvisos.emitir([...integrantesDaBanda.keys()].map(uid => ({
+          evento: 'reserva-recusada' as const,
+          para: uid,
+          de: ctx.usuario.id,
+          anuncioId: banda.id,
+          ensaioId: ensaio.id,
+          salaNome: salaOrigem.nome,
+          justificativa: d.justificativa,
+          qtdSugestoes: sugestoesValidadas.length
+        })));
+      });
+    },
+
+    /** Integrante da Banda aceita 1 sugestão de horário da escola em 1 toque (remarca e aprova atomicamente). */
+    async aceitarSugestaoHorario(ctx: ContextoSessao, ensaioId: unknown, sugestaoId: unknown): Promise<{ id: number }> {
+      const eid = validarId(ensaioId, 'Ensaio');
+      const sid = validarId(sugestaoId, 'Sugestão');
+      const t = agora();
+
+      return db.transacao(async tx => {
+        const [ensaio] = await tx.select().from(ensaios)
+          .where(and(eq(ensaios.id, eid), isNull(ensaios.canceladoEm)))
+          .limit(1);
+        if (!ensaio) throw naoEncontrado('Ensaio não encontrado.');
+        await servicoBanda.exigir(ctx, ensaio.anuncioId, 'ensaiar');
+        if (ensaio.reservaStatus !== 'recusada') {
+          throw conflito('Esta reserva não está mais aguardando escolha de horário alternativo.');
+        }
+
+        const [sug] = await tx.select().from(ensaioSugestoesHorario)
+          .where(and(eq(ensaioSugestoesHorario.id, sid), eq(ensaioSugestoesHorario.ensaioId, ensaio.id)))
+          .limit(1);
+        if (!sug) throw naoEncontrado('Sugestão de horário não encontrada.');
+
+        const [sala] = await tx.select().from(escolaSalas).where(eq(escolaSalas.id, sug.salaId)).for('update');
+        if (!sala || !sala.ativa) throw conflito('Esta sala não está mais disponível.');
+        const [esc] = await tx.select().from(escolas).where(eq(escolas.id, sala.escolaId)).limit(1);
+        if (!esc || !esc.ativa) throw conflito('Esta escola não está mais ativa.');
+
+        await validarHorarioSalaLivre(sala, sug.dataInicio, sug.duracaoMin, ensaio.id);
+
+        await tx.update(ensaios).set({
+          salaId: sala.id,
+          dataInicio: sug.dataInicio,
+          duracaoMin: sug.duracaoMin,
+          localTexto: `${sala.nome} (${esc.nome})`,
+          lembreteEnviadoEm: null,
+          reservaStatus: 'aprovada',
+          reservaJustificativa: null,
+          reservaDecididaEm: t
+        }).where(eq(ensaios.id, ensaio.id));
+
+        await tx.update(ensaioSugestoesHorario).set({ aceitaEm: t }).where(eq(ensaioSugestoesHorario.id, sug.id));
+        await tx.delete(ensaioSugestoesHorario)
+          .where(and(eq(ensaioSugestoesHorario.ensaioId, ensaio.id), ne(ensaioSugestoesHorario.id, sug.id)));
+
+        const banda = await servicoBanda.carregar(ensaio.anuncioId);
+        const integrantesDaBanda = (await servicoBanda.integrantes([banda])).get(banda.id)!;
+        const gestoresIds = await gestoresIdsDaEscola(esc.id);
+        const colegasIds = [...integrantesDaBanda.keys()].filter(uid => uid !== ctx.usuario.id);
+        const gestoresAvisar = gestoresIds.filter(gid => gid !== ctx.usuario.id && !integrantesDaBanda.has(gid));
+
+        await servicoAvisos.emitir([
+          ...colegasIds.map(uid => ({
+            evento: 'reserva-aprovada' as const,
+            para: uid,
+            de: ctx.usuario.id,
+            anuncioId: banda.id,
+            ensaioId: ensaio.id,
+            salaNome: sala.nome
+          })),
+          ...gestoresAvisar.map(gid => ({
+            evento: 'reserva-sugestao-aceita' as const,
+            para: gid,
+            de: ctx.usuario.id,
+            anuncioId: banda.id,
+            ensaioId: ensaio.id,
+            salaNome: sala.nome
+          }))
+        ]);
+
+        return { id: ensaio.id };
+      });
+    },
+
+    // ---------------- Painel do Gestor: Agenda semanal e Visão geral / Métricas ----------------
+    async agendaSemana(ctx: ContextoSessao, escolaId: unknown, semanaIso?: string): Promise<AgendaSemanaEscola> {
+      const e = await exigirGestor(ctx, escolaId);
+      if (semanaIso !== undefined && semanaIso !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(semanaIso)) {
+        throw recusar('Informe a semana no formato AAAA-MM-DD.');
+      }
+      const { inicioSemanaIso, inicioMs, fimMs, dias } = intervaloSemanaBrasilia(semanaIso || undefined, agora());
+      const salas = await db.orm.select().from(escolaSalas)
+        .where(eq(escolaSalas.escolaId, e.id))
+        .orderBy(asc(escolaSalas.nome));
+      const salaIds = salas.map(s => s.id);
+      const salaNomePor = new Map(salas.map(s => [s.id, s.nome]));
+
+      const [bloqs, reservas] = await Promise.all([
+        salaIds.length
+          ? db.orm.select().from(escolaSalaBloqueios).where(inArray(escolaSalaBloqueios.salaId, salaIds))
+          : Promise.resolve([]),
+        montarReservasDaEscola(e.id, { intervalo: { inicioMs, fimMs } })
+      ]);
+
+      return {
+        inicioSemanaIso,
+        dias,
+        salas: salas.map(s => ({ id: s.id, nome: s.nome, ativa: Boolean(s.ativa) })),
+        bloqueios: bloqs.map(b => ({ ...mapearBloqueio(b), salaNome: salaNomePor.get(b.salaId) ?? 'Sala' })),
+        reservas: reservas.filter(r => r.status !== 'recusada')
+      };
+    },
+
+    async visaoGeral(ctx: ContextoSessao, escolaId: unknown): Promise<VisaoGeralEscola> {
+      const e = await exigirGestor(ctx, escolaId);
+      const t = agora();
+      const { inicioMesMs, fimMesMs, rotulo } = limitesMesAtualBrasilia(t);
+
+      const [alunos, salas, reservasMes, pendentes] = await Promise.all([
+        montarAlunosDaEscola(e.id),
+        montarSalasDaEscola(e.id),
+        montarReservasDaEscola(e.id, { intervalo: { inicioMs: inicioMesMs, fimMs: fimMesMs } }),
+        montarReservasDaEscola(e.id, { status: 'pendente' })
+      ]);
+
+      const alunosAdultos = alunos.filter(a => a.faixaEtaria === 'adulto').length;
+      const alunosMenores = alunos.filter(a => a.faixaEtaria === 'menor').length;
+      const alunosEmBandas = alunos.filter(a => a.bandas.length > 0).length;
+      const bandasUnicas = new Set(alunos.flatMap(a => a.bandas.map(b => b.id)));
+
+      let ensaiosRealizadosMes = 0;
+      let ensaiosAprovadosMes = 0;
+      let ensaiosPendentesMes = 0;
+      let ensaiosRecusadosMes = 0;
+      for (const r of reservasMes) {
+        if (r.status === 'aprovada') {
+          ensaiosAprovadosMes += 1;
+          if (r.dataInicio + r.duracaoMin * MINUTO <= t) ensaiosRealizadosMes += 1;
+        } else if (r.status === 'pendente') {
+          ensaiosPendentesMes += 1;
+        } else if (r.status === 'recusada') {
+          ensaiosRecusadosMes += 1;
+        }
+      }
+
+      // Alunos adultos da escola que ativaram "Estou disponível" (ADR 0006)
+      const idsAdultos = alunos.filter(a => a.faixaEtaria === 'adulto').map(a => a.usuarioId);
+      const limiteDisp = t - DIAS_PARA_EXPIRAR * DIA;
+      const alunosDisponiveis: AlunoDisponivelEscola[] = idsAdultos.length
+        ? (await db.orm.select({
+          usuarioId: estouDisponivel.usuarioId,
+          nome: usuarios.nome,
+          instrumentos: estouDisponivel.instrumentos,
+          nivel: estouDisponivel.nivel,
+          disponibilidade: estouDisponivel.disponibilidade,
+          frase: estouDisponivel.frase
+        })
+          .from(estouDisponivel)
+          .innerJoin(usuarios, eq(usuarios.id, estouDisponivel.usuarioId))
+          .where(and(
+            inArray(estouDisponivel.usuarioId, idsAdultos),
+            eq(estouDisponivel.pausado, 0),
+            gt(estouDisponivel.confirmadoEm, limiteDisp),
+            isNull(usuarios.suspensoEm)
+          ))
+          .orderBy(desc(estouDisponivel.confirmadoEm)))
+          .map(o => ({
+            usuarioId: o.usuarioId,
+            nome: o.nome,
+            instrumentos: json<string[]>(o.instrumentos, []),
+            nivel: o.nivel as Nivel,
+            disponibilidade: parsearDisponibilidade(o.disponibilidade),
+            frase: o.frase
+          }))
+        : [];
+
+      return {
+        escola: escolaResumo(e),
+        mesReferencia: rotulo,
+        metricas: {
+          totalAlunos: alunos.length,
+          alunosAdultos,
+          alunosMenores,
+          alunosEmBandas,
+          bandasComAlunos: bandasUnicas.size,
+          ensaiosMesTotal: reservasMes.length,
+          ensaiosRealizadosMes,
+          ensaiosAprovadosMes,
+          ensaiosPendentesMes,
+          ensaiosRecusadosMes,
+          salasAtivas: salas.filter(s => s.ativa).length,
+          salasTotal: salas.length,
+          horasReservadasMes: Math.round(salas.reduce((s, x) => s + x.horasMes, 0) * 10) / 10
+        },
+        usoPorSala: salas.map(s => ({
+          salaId: s.id,
+          nome: s.nome,
+          ativa: s.ativa,
+          horasMes: s.horasMes,
+          ensaiosMes: s.ensaiosMes
+        })),
+        pendentes,
+        alunosDisponiveis
+      };
+    }
+  };
+}
+
+export type ServicoEscola = ReturnType<typeof criarEscola>;

@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-or
 import { anuncios, avisos, bloqueios, contatos, ensaioParticipantes, ensaios, interesses, mensagens, usuarios, vagas } from '../db/schema.js';
 import { agruparPor, json } from './comum.js';
 import type { Banco } from '../db/index.js';
-import type { ContextoSessao } from './contas.js';
+import { exigirAdulto, type ContextoSessao } from './contas.js';
 import type { ServicoAnuncios } from './anuncios.js';
 import type { ServicoBanda } from './banda.js';
 import type { ServicoEstouDisponivel } from './estou-disponivel.js';
@@ -93,6 +93,7 @@ export function criarContatos({
     )).limit(1))[0];
 
   async function participante(ctx: ContextoSessao, contatoId: unknown) {
+    exigirAdulto(ctx);
     const c = await contatoPorId(validarId(contatoId, 'Conversa'));
     if (!c) throw naoEncontrado('Conversa não encontrada.');
     const a = await servicoAnuncios.carregar(c.anuncioId);
@@ -122,6 +123,7 @@ export function criarContatos({
     marcarConversaLida,
 
     async demonstrarInteresse(ctx: ContextoSessao, anuncioId: unknown, entrada: unknown) {
+      exigirAdulto(ctx);
       const a = await servicoAnuncios.carregar(anuncioId);
       const eu = ctx.usuario.id;
       exigir(await servicoBanda.papel(eu, a) !== 'lider', 'Você não pode se candidatar ao próprio anúncio.');
@@ -176,6 +178,7 @@ export function criarContatos({
     },
 
     async retirarInteresse(ctx: ContextoSessao, anuncioId: unknown) {
+      exigirAdulto(ctx);
       const a = await servicoAnuncios.carregar(anuncioId);
       const c = await contatoPorPar(a.id, ctx.usuario.id);
       if (!c) throw recusar('Não há candidatura ativa para retirar.');
@@ -197,6 +200,7 @@ export function criarContatos({
      * Conversa aberta e a origem `convite`. Se o músico já tem Candidatura neste Anúncio, ela é reaproveitada.
      */
     async convidar(ctx: ContextoSessao, anuncioId: unknown, vagaId: unknown, entrada: unknown) {
+      exigirAdulto(ctx);
       const { banda: a } = await servicoBanda.exigir(ctx, validarId(anuncioId, 'Anúncio'), 'gerir');
       const vid = validarId(vagaId, 'Vaga');
       const vaga = (await servicoAnuncios.vagasDe(a.id)).find(v => v.id === vid);
@@ -401,6 +405,7 @@ export function criarContatos({
     },
 
     async conversas(ctx: ContextoSessao): Promise<ConversaResumo[]> {
+      exigirAdulto(ctx);
       const eu = ctx.usuario.id;
       const linhas = await db.orm.select({
         contato: contatos,
@@ -463,6 +468,7 @@ export function criarContatos({
     },
 
     async interessados(ctx: ContextoSessao, anuncioId: unknown): Promise<CandidatoResumo[]> {
+      exigirAdulto(ctx);
       const a = await servicoAnuncios.carregar(anuncioId);
       await servicoBanda.exigir(ctx, a.id, 'gerir', { incluirRemovida: true });
       const lista = await db.orm.select({

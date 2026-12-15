@@ -1,8 +1,10 @@
 // Moderação (restrita no servidor): fila de denúncias com diálogos em folha acessível.
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DenunciaAdmin } from '@shared/tipos';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { REGIOES, type Regiao } from '@shared/catalogo';
+import type { DenunciaAdmin, EscolaAdmin } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -15,6 +17,7 @@ export function AdminPage() {
   const [params] = useSearchParams();
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const aba = params.get('aba') === 'escolas' ? 'escolas' : 'moderacao';
   const estado = params.get('estado') === 'resolvida' ? 'resolvida' : 'aberta';
 
   const [removerAlvo, setRemoverAlvo] = useState<number | null>(null);
@@ -24,7 +27,7 @@ export function AdminPage() {
   const filaQuery = useQuery({
     queryKey: qk.adminDenuncias(estado),
     queryFn: () => api.get<DenunciaAdmin[]>('/api/admin/denuncias?estado=' + estado),
-    enabled: usuario?.papel === 'admin'
+    enabled: usuario?.papel === 'admin' && aba === 'moderacao'
   });
 
   if (usuario?.papel !== 'admin') {
@@ -48,9 +51,35 @@ export function AdminPage() {
 
   return (
     <div className="grid gap-4 pt-4">
-      <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Moderação</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Administração</h1>
+        <div role="group" aria-label="Área administrativa" className="inline-flex gap-1 rounded-xl bg-alta p-1">
+          <Link
+            to="/admin"
+            aria-current={aba === 'moderacao' ? 'page' : undefined}
+            className={`flex min-h-[44px] items-center justify-center rounded-lg px-3.5 text-[0.84rem] font-bold no-underline ${
+              aba === 'moderacao' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
+            }`}
+          >
+            Moderação
+          </Link>
+          <Link
+            to="/admin?aba=escolas"
+            aria-current={aba === 'escolas' ? 'page' : undefined}
+            className={`flex min-h-[44px] items-center justify-center rounded-lg px-3.5 text-[0.84rem] font-bold no-underline ${
+              aba === 'escolas' ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
+            }`}
+          >
+            Escolas
+          </Link>
+        </div>
+      </div>
 
-      <div role="group" aria-label="Fila" className="grid grid-cols-2 gap-1 rounded-xl bg-alta p-1">
+      {aba === 'escolas' ? (
+        <AbaEscolasAdmin />
+      ) : (
+        <>
+          <div role="group" aria-label="Fila" className="grid grid-cols-2 gap-1 rounded-xl bg-alta p-1">
         <Link
           to="/admin"
           aria-current={estado === 'aberta' ? 'page' : undefined}
@@ -152,6 +181,148 @@ export function AdminPage() {
           textoConfirmar="Marcar como resolvida"
           aoConfirmar={async texto => { const id = resolverAlvo; setResolverAlvo(null); await executar(() => api.post(`/api/admin/denuncias/${id}/resolver`, { resolucao: texto }), 'Denúncia resolvida.'); }}
           aoCancelar={() => setResolverAlvo(null)}
+        />
+      )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function AbaEscolasAdmin() {
+  const qc = useQueryClient();
+  const { avisar } = useAppUi();
+  const [nome, setNome] = useState('');
+  const [regiao, setRegiao] = useState<Regiao>('Plano Piloto');
+  const [endereco, setEndereco] = useState('');
+  const [contato, setContato] = useState('');
+  const [gestorEmail, setGestorEmail] = useState('');
+  const [addGestorEscolaId, setAddGestorEscolaId] = useState<number | null>(null);
+
+  const escolasQuery = useQuery({
+    queryKey: qk.adminEscolas,
+    queryFn: () => api.get<EscolaAdmin[]>('/api/admin/escolas')
+  });
+
+  const criarMut = useMutation({
+    mutationFn: () => api.post('/api/admin/escolas', { nome, regiao, endereco, contato, gestorEmail }),
+    onSuccess: () => {
+      avisar('Escola parceira cadastrada!');
+      setNome('');
+      setEndereco('');
+      setContato('');
+      setGestorEmail('');
+      qc.invalidateQueries({ queryKey: qk.adminEscolas });
+      qc.invalidateQueries({ queryKey: qk.sessao });
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
+  const addGestorMut = useMutation({
+    mutationFn: ({ escolaId, email }: { escolaId: number; email: string }) =>
+      api.post(`/api/admin/escolas/${escolaId}/gestores`, { email }),
+    onSuccess: () => {
+      avisar('Gestor adicionado à escola!');
+      setAddGestorEscolaId(null);
+      qc.invalidateQueries({ queryKey: qk.adminEscolas });
+      qc.invalidateQueries({ queryKey: qk.sessao });
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
+  const escolas = escolasQuery.data || [];
+
+  return (
+    <div className="grid gap-4">
+      <form
+        onSubmit={e => { e.preventDefault(); criarMut.mutate(); }}
+        className="grid gap-3 rounded-xl border border-borda bg-superficie p-4"
+      >
+        <h2 className="text-[0.95rem] font-bold text-forte">Cadastrar nova Escola parceira</h2>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <label className="grid gap-1 text-[0.8rem] font-bold text-forte">
+            <span>Nome da escola</span>
+            <input type="text" required minLength={2} maxLength={120} value={nome} onChange={e => setNome(e.target.value)} placeholder="Ex.: Escola Acorde Brasília" className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte" />
+          </label>
+          <label className="grid gap-1 text-[0.8rem] font-bold text-forte">
+            <span>Região</span>
+            <select value={regiao} onChange={e => setRegiao(e.target.value as Regiao)} className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte">
+              {REGIOES.map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-[0.8rem] font-bold text-forte">
+            <span>Endereço (opcional)</span>
+            <input type="text" maxLength={200} value={endereco} onChange={e => setEndereco(e.target.value)} placeholder="SCLN 206, Bloco B" className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte" />
+          </label>
+          <label className="grid gap-1 text-[0.8rem] font-bold text-forte">
+            <span>Contato (opcional)</span>
+            <input type="text" maxLength={160} value={contato} onChange={e => setContato(e.target.value)} placeholder="(61) 3347-8190" className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte" />
+          </label>
+        </div>
+        <label className="grid gap-1 text-[0.8rem] font-bold text-forte">
+          <span>E-mail do primeiro Gestor (opcional · conta existente)</span>
+          <input type="email" value={gestorEmail} onChange={e => setGestorEmail(e.target.value)} placeholder="secretaria@escola.com" className="min-h-[44px] rounded-xl border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte" />
+        </label>
+        <button
+          type="submit"
+          disabled={criarMut.isPending}
+          className="btn-tactil inline-flex min-h-[44px] w-fit items-center gap-1.5 rounded-xl bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca disabled:opacity-50"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          {criarMut.isPending ? 'Criando...' : 'Criar escola'}
+        </button>
+      </form>
+
+      {escolasQuery.isLoading ? (
+        <SkeletonLista n={2} />
+      ) : escolas.length === 0 ? (
+        <p className="text-suave">Nenhuma Escola parceira cadastrada ainda.</p>
+      ) : (
+        <ul className="grid gap-2.5">
+          {escolas.map(esc => (
+            <li key={esc.id} className="grid gap-2 rounded-xl border border-borda bg-superficie p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <strong className="text-[1rem] text-forte">{esc.nome}</strong>
+                  <p className="m-0 text-[0.82rem] text-suave">
+                    {esc.regiao}{esc.endereco ? ` · ${esc.endereco}` : ''}{esc.contato ? ` · ${esc.contato}` : ''}
+                  </p>
+                </div>
+                <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.75rem] font-bold text-suave">
+                  {esc.totalAlunos} aluno(s)
+                </span>
+              </div>
+              <div className="text-[0.82rem] text-suave">
+                <strong className="text-forte">Gestores:</strong>{' '}
+                {esc.gestores.length > 0
+                  ? esc.gestores.map(g => `${g.nome} (${g.email})`).join(', ')
+                  : 'Nenhum gestor atribuído'}
+              </div>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setAddGestorEscolaId(esc.id)}
+                  className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Adicionar gestor
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {addGestorEscolaId !== null && (
+        <FolhaPedirTexto
+          titulo="Adicionar gestor à escola"
+          rotulo="E-mail da conta já cadastrada"
+          inicial=""
+          textoConfirmar="Adicionar gestor"
+          aoConfirmar={async email => {
+            await addGestorMut.mutateAsync({ escolaId: addGestorEscolaId, email });
+          }}
+          aoCancelar={() => setAddGestorEscolaId(null)}
         />
       )}
     </div>

@@ -267,9 +267,12 @@ export const criarEnsaioSchema = z.object({
   observacoes: campoTexto('Observações', { max: 500 }).optional().default(''),
   pautaInicial: campoTexto('Pauta inicial', { max: 200 }).optional().default(''),
   candidatos: z.array(candidatoEnsaioSchema).max(10, 'No máximo 10 candidatos por ensaio.').optional().default([]),
+  /** Sala de ensaio de uma Escola parceira (opcional; somente para ensaios avulsos). */
+  salaId: z.coerce.number().int().positive('Sala inválida.').nullable().optional(),
   /** "Repetir toda semana": cria as ocorrências das próximas 8 semanas. */
   repetir: z.boolean({ invalid_type_error: 'Indique se o ensaio se repete toda semana.' }).optional().default(false)
-}).refine(d => !(d.repetir && d.candidatos.length), { message: 'Tryout não se repete: marque o Ensaio com Candidatos uma vez só.', path: ['repetir'] });
+}).refine(d => !(d.repetir && d.candidatos.length), { message: 'Tryout não se repete: marque o Ensaio com Candidatos uma vez só.', path: ['repetir'] })
+  .refine(d => !(d.repetir && d.salaId), { message: 'Reservas em sala da escola valem apenas para ensaios avulsos.', path: ['repetir'] });
 
 const alcanceEnsaioSchema = z.enum(['so-este', 'este-e-proximos'], { errorMap: () => ({ message: 'Escolha "Só este" ou "Este e os próximos".' }) });
 
@@ -279,6 +282,7 @@ export const editarEnsaioSchema = z.object({
   duracaoMin: z.coerce.number().int().min(30).max(480).optional(),
   localTexto: campoTexto('Local', { max: 160 }).optional(),
   observacoes: campoTexto('Observações', { max: 500 }).optional(),
+  salaId: z.coerce.number().int().positive('Sala inválida.').nullable().optional(),
   alcance: alcanceEnsaioSchema.optional().default('so-este')
 });
 
@@ -332,4 +336,104 @@ export const erroClienteSchema = z.object({
   mensagem: campoTexto('Mensagem do erro', { min: 1, max: LIMITE_ERRO_MENSAGEM }),
   pilha: z.string({ invalid_type_error: 'Pilha inválida.' }).max(LIMITE_ERRO_PILHA, 'Pilha grande demais.').optional().default(''),
   rota: z.string({ invalid_type_error: 'Rota inválida.' }).max(LIMITE_ERRO_ROTA, 'Rota grande demais.').optional().default('')
+});
+
+// ---------------- Escola parceira ----------------
+
+export const criarEscolaSchema = z.object({
+  nome: campoTexto('Nome da escola', { min: 2, max: 120 }),
+  regiao: regiaoSchema,
+  endereco: campoTexto('Endereço', { max: 200 }).optional().default(''),
+  contato: campoTexto('Contato', { max: 160 }).optional().default(''),
+  gestorEmail: z.preprocess(
+    v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    emailSchema.optional()
+  )
+});
+
+export const adicionarGestorEscolaSchema = z.object({
+  email: emailSchema
+});
+
+export const vincularAlunoEscolaSchema = z.object({
+  email: emailSchema
+});
+
+export const criarAlunoEscolaSchema = z.object({
+  nome: campoTexto('Nome do aluno', { min: 2, max: 40 }),
+  email: emailSchema,
+  instrumentos: listaInstrumentos(1, 10),
+  faixaEtaria: z.enum(['adulto', 'menor'], { errorMap: () => ({ message: 'Faixa etária inválida.' }) }).default('adulto'),
+  responsavelNome: campoTexto('Nome do responsável legal', { max: 120 }).optional().default(''),
+  responsavelContato: campoTexto('Contato do responsável legal', { max: 120 }).optional().default(''),
+  consentimentoResponsavel: z.boolean().optional().default(false)
+}).superRefine((d, ctx) => {
+  if (d.faixaEtaria === 'menor') {
+    if (d.responsavelNome.length < 3) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['responsavelNome'], message: 'Informe o nome completo do responsável legal.' });
+    }
+    if (d.responsavelContato.length < 5) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['responsavelContato'], message: 'Informe o telefone ou e-mail do responsável legal.' });
+    }
+    if (d.consentimentoResponsavel !== true) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['consentimentoResponsavel'], message: 'Confirme a autorização expressa do responsável legal (LGPD Art. 14).' });
+    }
+  }
+});
+
+export const expedienteDiaSchema = z.object({
+  dia: z.number().int().min(0).max(6),
+  ativo: z.boolean(),
+  inicioMin: z.number().int().min(0).max(1439),
+  fimMin: z.number().int().min(0).max(1440)
+}).refine(d => !d.ativo || d.fimMin > d.inicioMin, { message: 'O horário de fechamento precisa ser depois da abertura.' });
+
+export const criarSalaEscolaSchema = z.object({
+  nome: campoTexto('Nome da sala', { min: 2, max: 80 }),
+  capacidade: z.coerce.number().int().min(1, 'Capacidade mínima de 1 pessoa.').max(50, 'Capacidade máxima de 50 pessoas.').nullable().optional(),
+  equipamentos: campoTexto('Equipamentos e regras', { max: 500 }).optional().default(''),
+  expediente: z.array(expedienteDiaSchema).length(7, 'Informe o expediente para os 7 dias da semana.')
+});
+
+export const editarSalaEscolaSchema = z.object({
+  nome: campoTexto('Nome da sala', { min: 2, max: 80 }).optional(),
+  capacidade: z.coerce.number().int().min(1).max(50).nullable().optional(),
+  equipamentos: campoTexto('Equipamentos e regras', { max: 500 }).optional(),
+  expediente: z.array(expedienteDiaSchema).length(7, 'Informe o expediente para os 7 dias da semana.').optional(),
+  ativa: z.boolean().optional()
+});
+
+export const criarBloqueioSalaSchema = z.object({
+  tipo: z.enum(['semanal', 'pontual'], { errorMap: () => ({ message: 'Escolha bloqueio semanal ou pontual.' }) }),
+  motivo: campoTexto('Motivo do bloqueio', { min: 2, max: 120 }),
+  diaSemana: z.coerce.number().int().min(0).max(6).nullable().optional(),
+  horaInicioMin: z.coerce.number().int().min(0).max(1439).nullable().optional(),
+  horaFimMin: z.coerce.number().int().min(1).max(1440).nullable().optional(),
+  inicioEm: z.coerce.number().int().positive().nullable().optional(),
+  fimEm: z.coerce.number().int().positive().nullable().optional()
+}).superRefine((d, ctx) => {
+  if (d.tipo === 'semanal') {
+    if (d.diaSemana == null || d.horaInicioMin == null || d.horaFimMin == null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe dia da semana, hora de início e hora de fim.' });
+    } else if (d.horaFimMin <= d.horaInicioMin) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'O horário final precisa ser depois do inicial.' });
+    }
+  } else {
+    if (d.inicioEm == null || d.fimEm == null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe data e horário de início e fim do bloqueio.' });
+    } else if (d.fimEm <= d.inicioEm) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'O fim do bloqueio precisa ser depois do início.' });
+    }
+  }
+});
+
+export const sugestaoHorarioInputSchema = z.object({
+  salaId: z.coerce.number().int().positive('Sala inválida.'),
+  dataInicio: z.coerce.number().int().positive('Informe data e hora da sugestão.'),
+  duracaoMin: z.coerce.number().int().min(30).max(480).optional()
+});
+
+export const recusarReservaSchema = z.object({
+  justificativa: campoTexto('Justificativa', { min: 8, max: 500 }),
+  sugestoes: z.array(sugestaoHorarioInputSchema).max(3, 'Informe no máximo 3 sugestões de horário.').optional().default([])
 });

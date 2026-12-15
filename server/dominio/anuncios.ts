@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { anuncios, bloqueios, contatos, integrantes, interesses, usuarios, vagas } from '../db/schema.js';
 import { agruparPor, json, parsearDisponibilidade } from './comum.js';
 import type { Banco } from '../db/index.js';
-import type { ContextoSessao } from './contas.js';
+import { exigirAdulto, type ContextoSessao } from './contas.js';
 import type { ServicoBanda } from './banda.js';
 import type { ServicoAlertaDeVagas } from './alerta-de-vagas.js';
 import type { ServicoAvisos } from './avisos.js';
@@ -153,8 +153,10 @@ export function criarAnuncios({
 
     async publicar(ctx: ContextoSessao, entrada: unknown) {
       const d = validar(publicarAnuncioSchema, entrada);
-      const listaVagas = (d.fechada || d.formacaoAberta) ? [] : (d.vagas || []);
-      const formAberta = !d.fechada && d.formacaoAberta;
+      // Contas juvenis (-18, ADR 0011) só criam Bandas fechadas: nunca entram no Mural público.
+      const fechada = ctx.usuario.faixaEtaria === 'menor' ? true : d.fechada;
+      const listaVagas = (fechada || d.formacaoAberta) ? [] : (d.vagas || []);
+      const formAberta = !fechada && d.formacaoAberta;
       const t = agora();
       return db.transacao(async tx => {
         const [{ id }] = await tx.insert(anuncios).values({
@@ -207,7 +209,8 @@ export function criarAnuncios({
       }).where(eq(anuncios.id, a.id)));
     },
 
-    async buscar(filtros: { instrumento?: string | null; estilo?: string | null; regiao?: string | null; regiaoDeQuemVe?: string | null } = {}): Promise<AnuncioResumo[]> {
+    async buscar(filtros: { instrumento?: string | null; estilo?: string | null; regiao?: string | null; regiaoDeQuemVe?: string | null; sessao?: ContextoSessao | null } = {}): Promise<AnuncioResumo[]> {
+      exigirAdulto(filtros.sessao ?? null);
       // A Região escolhida (visitante) vale mais que a do perfil; só ordena, nunca esconde.
       const regiaoEscolhida = filtros.regiao ? validar(regiaoSchema, filtros.regiao) : null;
       const regiaoDeReferencia = regiaoEscolhida ?? REGIOES.find(r => r === filtros.regiaoDeQuemVe) ?? null;
@@ -267,6 +270,7 @@ export function criarAnuncios({
       // Ver o anúncio (inclusive banda fechada) vale também para quem aceitou e aguarda a confirmação do líder,
       // que não é Integrante: a formação só mostra estado e papel a quem pode ver a Banda.
       const veABanda = servicoBanda.pode(papel, 'ver', { usuarioId: eu?.id ?? 0 });
+      if (eu?.faixaEtaria === 'menor' && !souAutor && !veABanda) exigirAdulto(ctx);
       if (!sit.visivel && !souAutor && !veABanda && !temContato && eu?.papel !== 'admin') throw naoEncontrado('Este anúncio não está no mural agora.');
       return {
         ...montarResumo(a, listaVagas, listaIntegrantes, autor),
@@ -332,6 +336,7 @@ export function criarAnuncios({
     },
 
     async adicionarVaga(ctx: ContextoSessao, id: unknown, entrada: unknown) {
+      exigirAdulto(ctx);
       const a = await doAutor(ctx, id);
       exigir(!a.formacaoAberta, 'Este anúncio usa formação em aberto e não tem vagas específicas.');
       const nova = validar(adicionarVagaSchema, entrada);
@@ -345,6 +350,7 @@ export function criarAnuncios({
 
     /** Abre ou fecha a Vaga e muda o Nível dela. Como editar o Anúncio, confirma o Anúncio. */
     async alterarVaga(ctx: ContextoSessao, id: unknown, vagaId: unknown, entrada: unknown) {
+      exigirAdulto(ctx);
       const a = await doAutor(ctx, id);
       const { aberta, nivel } = validar(alterarVagaSchema, entrada);
       const vid = validarId(vagaId, 'Vaga');

@@ -1,0 +1,489 @@
+// Painel administrativo da Escola parceira (/escola, desktop web, lazy-loaded fora do <Layout>, ADR 0004).
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CalendarDays,
+  CheckSquare,
+  ChevronLeft,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  Music2,
+  Plus,
+  Sun,
+  Users
+} from 'lucide-react';
+import type { EscolaResumo, ReservaEscola, SalaEscola, VisaoGeralEscola } from '@shared/tipos';
+import { chaveDoDia, FUSO_BRASILIA } from '@shared/tempo';
+import { api, erroDe, qk } from '../lib/api.ts';
+import { useAtualizarSessao, useSessao } from '../lib/sessao.ts';
+import { useTema } from '../lib/tema.tsx';
+import { useAppUi } from '../lib/toast.tsx';
+import { ModalBloqueioSala, ModalFormSala, SecaoSalas } from './SecaoSalas.tsx';
+import { ModalCadastrarAluno, ModalSenhaTemporaria, SecaoAlunosEquipe, type InfoSenhaTemporaria } from './SecaoAlunosEquipe.tsx';
+import { CartaoReservaEscola, ModalRecusarReserva, SecaoAgenda, SecaoReservas } from './SecaoReservasAgenda.tsx';
+
+type SecaoId = 'visao' | 'reservas' | 'agenda' | 'salas' | 'alunos';
+
+export function EscolaPage() {
+  const { usuario } = useSessao();
+  const atualizarSessao = useAtualizarSessao();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { avisar } = useAppUi();
+  const { efetivo: temaEfetivo, definirPreferencia: definirTema } = useTema();
+  const [params, setParams] = useSearchParams();
+
+  const minhasQuery = useQuery({
+    queryKey: qk.escolaMinhas,
+    queryFn: () => api.get<EscolaResumo[]>('/api/escola/minhas'),
+    enabled: Boolean(usuario)
+  });
+
+  const escolas = minhasQuery.data || [];
+  const escolaParam = Number(params.get('escola')) || 0;
+  const escolaAtiva = escolas.find(e => e.id === escolaParam) ?? escolas[0] ?? null;
+  const secaoParam = params.get('secao') as SecaoId | null;
+  const secao: SecaoId = (['visao', 'reservas', 'agenda', 'salas', 'alunos'] as const).includes(secaoParam as SecaoId)
+    ? (secaoParam as SecaoId)
+    : 'visao';
+  const semanaIso = params.get('semana') || chaveDoDia(Date.now(), { fuso: FUSO_BRASILIA });
+
+  const irPara = (novaSecao: SecaoId, extras?: { escolaId?: number; semana?: string }) => {
+    const next = new URLSearchParams(params);
+    next.set('secao', novaSecao);
+    if (extras?.escolaId) next.set('escola', String(extras.escolaId));
+    else if (escolaAtiva) next.set('escola', String(escolaAtiva.id));
+    if (extras?.semana) next.set('semana', extras.semana);
+    setParams(next);
+  };
+
+  const visaoQuery = useQuery({
+    queryKey: escolaAtiva ? qk.escolaVisaoGeral(escolaAtiva.id) : ['escola', 0, 'visao-geral'],
+    queryFn: () => api.get<VisaoGeralEscola>(`/api/escola/${escolaAtiva ? escolaAtiva.id : 0}/visao-geral`),
+    enabled: Boolean(escolaAtiva)
+  });
+
+  const sair = async () => {
+    await api.post('/api/sair');
+    qc.clear();
+    await atualizarSessao();
+    navigate('/entrar', { replace: true });
+  };
+
+  if (minhasQuery.isLoading) {
+    return (
+      <div className="min-h-screen bg-fundo p-8">
+        <div className="mx-auto grid max-w-[1180px] gap-4">
+          <div className="h-8 w-56 animate-pulse rounded-lg bg-alta" />
+          <div className="grid grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map(i => <div key={i} className="h-28 animate-pulse rounded-xl border border-borda bg-superficie" />)}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (minhasQuery.isError) {
+    return (
+      <main className="mx-auto grid max-w-[540px] gap-4 px-6 py-20 text-center">
+        <div className="grid justify-items-center gap-3 rounded-xl border-2 border-dashed border-borda bg-superficie p-8">
+          <span className="rounded-full bg-erro-tint px-3 py-1 text-[0.78rem] font-bold text-erro">Erro ao carregar dados</span>
+          <h1 className="font-display text-[1.45rem] font-bold text-forte">Não foi possível conectar ao servidor</h1>
+          <p className="m-0 text-[0.88rem] text-suave">{erroDe(minhasQuery.error)}</p>
+          <button type="button" onClick={() => void minhasQuery.refetch()} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca">
+            Tentar novamente
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (!escolaAtiva) {
+    return (
+      <main className="mx-auto grid max-w-[540px] gap-4 px-6 py-20 text-center">
+        <div className="grid justify-items-center gap-3 rounded-xl border-2 border-dashed border-borda bg-superficie p-8">
+          <span className="rounded-full bg-erro-tint px-3 py-1 text-[0.78rem] font-bold text-erro">403 · Acesso restrito</span>
+          <h1 className="font-display text-[1.45rem] font-bold text-forte">Painel exclusivo da gestão da escola</h1>
+          <p className="m-0 text-[0.88rem] text-suave">
+            Sua conta não possui permissão de Gestor em nenhuma Escola parceira. Se você trabalha na secretaria, peça acesso ao responsável pelo Garage Rock.
+          </p>
+          <Link to="/" className="btn-tactil inline-flex min-h-[44px] items-center rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline">
+            Voltar ao app do músico
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  const qtdPendentes = visaoQuery.data?.pendentes.length ?? 0;
+  const totalSalas = visaoQuery.data?.metricas.salasTotal;
+  const totalAlunos = visaoQuery.data?.metricas.totalAlunos;
+
+  const itensMenu: { id: SecaoId; rotulo: string; icone: React.ReactNode; badge?: number; destaque?: boolean }[] = [
+    { id: 'visao', rotulo: 'Visão geral', icone: <LayoutDashboard className="h-[18px] w-[18px]" aria-hidden="true" /> },
+    { id: 'reservas', rotulo: 'Reservas', icone: <CheckSquare className="h-[18px] w-[18px]" aria-hidden="true" />, badge: qtdPendentes, destaque: true },
+    { id: 'agenda', rotulo: 'Agenda das salas', icone: <CalendarDays className="h-[18px] w-[18px]" aria-hidden="true" /> },
+    { id: 'salas', rotulo: 'Salas', icone: <Music2 className="h-[18px] w-[18px]" aria-hidden="true" />, badge: totalSalas },
+    { id: 'alunos', rotulo: 'Alunos & Equipe', icone: <Users className="h-[18px] w-[18px]" aria-hidden="true" />, badge: totalAlunos }
+  ];
+
+  return (
+    <div className="grid min-h-screen bg-fundo text-texto lg:grid-cols-[264px_minmax(0,1fr)]">
+      <aside aria-label="Navegação do painel da escola" className="flex flex-col gap-4 border-b border-borda bg-nav px-4 py-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-lg bg-marca font-display text-[1rem] font-extrabold text-sobre-marca">
+              GR
+            </span>
+            <div>
+              <span className="block text-[1rem] font-extrabold leading-tight text-forte">Garage Rock</span>
+              <span className="block text-[0.78rem] text-suave">Painel da Escola</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label={temaEfetivo === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro'}
+            onClick={() => definirTema(temaEfetivo === 'escuro' ? 'claro' : 'escuro')}
+            className="btn-tactil grid h-[44px] w-[44px] place-items-center rounded-lg border border-borda bg-superficie text-forte hover:bg-alta"
+          >
+            {temaEfetivo === 'escuro' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+          </button>
+        </div>
+
+        <label className="grid gap-1">
+          <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Escola ativa</span>
+          <select
+            aria-label="Escolher escola"
+            title={escolaAtiva.nome}
+            value={escolaAtiva.id}
+            onChange={e => irPara(secao, { escolaId: Number(e.target.value) })}
+            className="min-h-[44px] w-full truncate rounded-lg border border-borda bg-superficie px-2.5 text-[0.86rem] font-bold text-forte"
+          >
+            {escolas.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
+          </select>
+        </label>
+
+        <nav className="grid gap-1">
+          {itensMenu.map(item => {
+            const ativo = secao === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={ativo ? 'page' : undefined}
+                onClick={() => irPara(item.id)}
+                className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-[0.9rem] transition-colors ${
+                  ativo
+                    ? 'border-marca/35 bg-marca-tint font-bold text-marca-texto'
+                    : 'border-transparent bg-transparent font-semibold text-texto hover:bg-alta'
+                }`}
+              >
+                <span className="inline-flex min-w-0 items-center gap-2.5">
+                  {item.icone}
+                  <span className="truncate">{item.rotulo}</span>
+                </span>
+                {typeof item.badge === 'number' && (item.destaque ? item.badge > 0 : true) && (
+                  <span className={`rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${
+                    item.destaque ? 'bg-marca text-sobre-marca' : 'bg-alta text-suave'
+                  }`}>
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="mt-auto grid gap-2 border-t border-borda pt-3">
+          <div className="text-[0.82rem] text-suave">
+            <strong className="block text-[0.88rem] text-forte">{usuario?.nome}</strong>
+            Gestor · {escolaAtiva.regiao}
+          </div>
+          <Link
+            to="/"
+            className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.84rem] font-bold text-forte no-underline hover:bg-alta"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            Abrir app do músico
+          </Link>
+          <button
+            type="button"
+            onClick={() => void sair()}
+            className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.84rem] font-bold text-forte hover:bg-alta"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Sair da conta
+          </button>
+        </div>
+      </aside>
+
+      <main className="mx-auto w-full max-w-[1200px] px-4 py-6 lg:px-8">
+        {secao === 'visao' && (
+          <SecaoVisaoGeral
+            escola={escolaAtiva}
+            visaoQuery={visaoQuery}
+            aoIr={irPara}
+            avisar={avisar}
+          />
+        )}
+        {secao === 'reservas' && <SecaoReservas escolaId={escolaAtiva.id} />}
+        {secao === 'agenda' && (
+          <SecaoAgenda
+            escolaId={escolaAtiva.id}
+            semanaIso={semanaIso}
+            aoMudarSemana={nova => irPara('agenda', { semana: nova })}
+          />
+        )}
+        {secao === 'salas' && <SecaoSalas escolaId={escolaAtiva.id} escolaNome={escolaAtiva.nome} />}
+        {secao === 'alunos' && <SecaoAlunosEquipe escolaId={escolaAtiva.id} escolaNome={escolaAtiva.nome} />}
+      </main>
+    </div>
+  );
+}
+
+function SecaoVisaoGeral({
+  escola,
+  visaoQuery,
+  aoIr,
+  avisar
+}: {
+  escola: EscolaResumo;
+  visaoQuery: ReturnType<typeof useQuery<VisaoGeralEscola>>;
+  aoIr: (secao: SecaoId) => void;
+  avisar: (msg: string, erro?: boolean) => void;
+}) {
+  const qc = useQueryClient();
+  const [modalCadAluno, setModalCadAluno] = useState(false);
+  const [modalNovaSala, setModalNovaSala] = useState(false);
+  const [modalBloq, setModalBloq] = useState(false);
+  const [recusarAlvo, setRecusarAlvo] = useState<ReservaEscola | null>(null);
+  const [senhaGerada, setSenhaGerada] = useState<InfoSenhaTemporaria | null>(null);
+
+  const salasQuery = useQuery({
+    queryKey: qk.escolaSalas(escola.id),
+    queryFn: () => api.get<SalaEscola[]>(`/api/escola/${escola.id}/salas`)
+  });
+
+  const aprovarMut = useMutation({
+    mutationFn: (ensaioId: number) => api.post(`/api/escola/${escola.id}/reservas/${ensaioId}/aprovar`),
+    onSuccess: () => {
+      avisar('Reserva aprovada! Aviso enviado aos integrantes da banda.');
+      qc.invalidateQueries({ queryKey: ['escola', escola.id] });
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
+  if (visaoQuery.isLoading) {
+    return (
+      <div className="grid gap-4">
+        <div className="h-8 w-48 animate-pulse rounded-lg bg-alta" />
+        <div className="grid gap-3 md:grid-cols-4">
+          {[1, 2, 3, 4].map(i => <div key={i} className="h-28 animate-pulse rounded-xl border border-borda bg-superficie" />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (visaoQuery.isError || !visaoQuery.data) {
+    return (
+      <div className="grid justify-items-center gap-3 rounded-xl border-2 border-dashed border-borda bg-superficie p-8 text-center">
+        <strong className="text-forte">Não foi possível carregar a visão geral</strong>
+        <button type="button" onClick={() => void visaoQuery.refetch()} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca">
+          Tentar novamente
+        </button>
+      </div>
+    );
+  }
+
+  const dados = visaoQuery.data;
+  const m = dados.metricas;
+  const salas = salasQuery.data || [];
+  const maxHoras = Math.max(1, ...dados.usoPorSala.map(s => s.horasMes));
+  const escolaVazia = m.salasTotal === 0 && m.totalAlunos === 0;
+
+  return (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[1.65rem] font-bold leading-tight text-forte">Visão geral</h1>
+          <p className="mt-1 text-[0.9rem] text-suave">{escola.nome} · {escola.regiao} · {dados.mesReferencia}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!salas.length}
+            onClick={() => setModalBloq(true)}
+            className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-3.5 text-[0.86rem] font-bold text-forte hover:bg-alta disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Bloquear horário
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalCadAluno(true)}
+            className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca hover:bg-marca-forte"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Cadastrar aluno
+          </button>
+        </div>
+      </div>
+
+      {escolaVazia ? (
+        <div className="grid justify-items-center gap-3 rounded-xl border-2 border-dashed border-borda bg-superficie px-6 py-12 text-center">
+          <h2 className="font-display text-[1.35rem] font-bold text-forte">Bem-vinda ao Painel da Escola</h2>
+          <p className="m-0 max-w-[460px] text-[0.9rem] text-suave">
+            Comece cadastrando a primeira sala de ensaio e vinculando os primeiros alunos para receber pedidos pelo app.
+          </p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2.5">
+            <button type="button" onClick={() => setModalNovaSala(true)} className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Cadastrar primeira sala
+            </button>
+            <button type="button" onClick={() => setModalCadAluno(true)} className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-4 text-[0.88rem] font-bold text-forte hover:bg-alta">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Cadastrar primeiro aluno
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <section aria-label="Indicadores da escola" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl border border-borda bg-superficie p-4">
+              <div className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Alunos vinculados</div>
+              <div className="my-1 font-display text-[1.8rem] font-bold text-forte">{m.totalAlunos}</div>
+              <div className="text-[0.82rem] text-suave">{m.alunosAdultos} adultos · {m.alunosMenores} juvenis (-18)</div>
+            </div>
+            <div className="rounded-xl border border-borda bg-superficie p-4">
+              <div className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Bandas com alunos</div>
+              <div className="my-1 font-display text-[1.8rem] font-bold text-forte">{m.bandasComAlunos}</div>
+              <div className="text-[0.82rem] text-suave">{m.alunosEmBandas} aluno(s) em bandas ativas</div>
+            </div>
+            <div className="rounded-xl border border-borda bg-superficie p-4">
+              <div className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Ensaios no mês</div>
+              <div className="my-1 font-display text-[1.8rem] font-bold text-forte">{m.ensaiosMesTotal}</div>
+              <div className="text-[0.82rem] text-suave">
+                {m.ensaiosAprovadosMes} aprovados ({m.ensaiosRealizadosMes} realizados) · {m.ensaiosPendentesMes} aguardando · {m.ensaiosRecusadosMes} recusado(s)
+              </div>
+            </div>
+            <div className="rounded-xl border border-borda bg-superficie p-4">
+              <div className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Salas ativas</div>
+              <div className="my-1 font-display text-[1.8rem] font-bold text-forte">{m.salasAtivas}/{m.salasTotal}</div>
+              <div className="text-[0.82rem] text-suave">{m.horasReservadasMes} h reservadas no mês</div>
+            </div>
+          </section>
+
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+            <section className="grid gap-3 rounded-xl border border-borda bg-superficie p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-[1.12rem] font-bold text-forte">Aguardando aprovação ({dados.pendentes.length})</h2>
+                <button type="button" onClick={() => aoIr('reservas')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte hover:bg-alta">
+                  Ver todas
+                </button>
+              </div>
+              {dados.pendentes.length > 0 ? (
+                <div className="grid gap-3">
+                  {dados.pendentes.slice(0, 4).map(r => (
+                    <CartaoReservaEscola
+                      key={r.id}
+                      r={r}
+                      aprovando={aprovarMut.isPending}
+                      aoAprovar={id => aprovarMut.mutate(id)}
+                      aoRecusar={res => setRecusarAlvo(res)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid justify-items-center gap-1 rounded-xl border-2 border-dashed border-borda px-4 py-8 text-center">
+                  <strong className="text-forte">Tudo em dia!</strong>
+                  <span className="text-[0.84rem] text-suave">Nenhum pedido de sala aguardando resposta.</span>
+                </div>
+              )}
+            </section>
+
+            <div className="grid gap-4">
+              <section className="grid gap-3 rounded-xl border border-borda bg-superficie p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-[1.12rem] font-bold text-forte">Uso das salas no mês</h2>
+                  <button type="button" onClick={() => aoIr('agenda')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte hover:bg-alta">
+                    Grade semanal
+                  </button>
+                </div>
+                {dados.usoPorSala.length > 0 ? dados.usoPorSala.map(s => (
+                  <div key={s.salaId} className="grid gap-1">
+                    <div className="flex items-center justify-between gap-2 text-[0.84rem]">
+                      <span className="font-bold text-forte">
+                        {s.nome}{' '}
+                        {!s.ativa && <span className="rounded-full bg-alta px-2 py-0.5 text-[0.75rem] text-suave">Inativa</span>}
+                      </span>
+                      <span className="text-suave">{s.horasMes} h ({s.ensaiosMes})</span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-alta">
+                      <div className="h-full rounded-full bg-marca" style={{ width: `${Math.round((s.horasMes / maxHoras) * 100)}%` }} />
+                    </div>
+                  </div>
+                )) : <p className="m-0 text-[0.84rem] text-suave">Cadastre salas para acompanhar o uso mensal.</p>}
+              </section>
+
+              <section className="grid gap-3 rounded-xl border border-borda bg-superficie p-4">
+                <h2 className="font-display text-[1.12rem] font-bold text-forte">
+                  Alunos disponíveis para banda ({dados.alunosDisponiveis.length})
+                </h2>
+                <p className="m-0 text-[0.8rem] text-suave">
+                  Mostra apenas alunos adultos da escola que ativaram &quot;Estou disponível&quot; no app.
+                </p>
+                {dados.alunosDisponiveis.length > 0 ? (
+                  <div className="grid gap-2">
+                    {dados.alunosDisponiveis.map(a => (
+                      <div key={a.usuarioId} className="flex items-start justify-between gap-2 rounded-lg border border-borda p-2.5">
+                        <div>
+                          <strong className="block text-[0.9rem] text-forte">{a.nome}</strong>
+                          <span className="block text-[0.8rem] text-suave">{a.instrumentos.join(', ')} · {a.nivel}</span>
+                          {a.disponibilidade.length > 0 && (
+                            <span className="block text-[0.78rem] text-suave">{a.disponibilidade.join(' · ')}</span>
+                          )}
+                        </div>
+                        <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-ok">Disponível</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="m-0 text-[0.84rem] text-suave">Nenhum aluno marcou &quot;Estou disponível&quot; no momento.</p>
+                )}
+              </section>
+            </div>
+          </div>
+        </>
+      )}
+
+      {modalCadAluno && (
+        <ModalCadastrarAluno
+          escolaId={escola.id}
+          aoFechar={() => setModalCadAluno(false)}
+          aoCriarComSenha={info => setSenhaGerada(info)}
+        />
+      )}
+      {modalNovaSala && <ModalFormSala escolaId={escola.id} aoFechar={() => setModalNovaSala(false)} />}
+      {modalBloq && <ModalBloqueioSala escolaId={escola.id} salas={salas} aoFechar={() => setModalBloq(false)} />}
+      {recusarAlvo && (
+        <ModalRecusarReserva
+          escolaId={escola.id}
+          reserva={recusarAlvo}
+          salasAtivas={salas.filter(s => s.ativa)}
+          aoFechar={() => setRecusarAlvo(null)}
+        />
+      )}
+      {senhaGerada && (
+        <ModalSenhaTemporaria
+          nome={senhaGerada.nome}
+          email={senhaGerada.email}
+          motivo={senhaGerada.motivo}
+          senha={senhaGerada.senha}
+          aoFechar={() => setSenhaGerada(null)}
+        />
+      )}
+    </div>
+  );
+}

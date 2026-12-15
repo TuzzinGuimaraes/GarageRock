@@ -66,7 +66,8 @@ function CorpoPerfil({ p }: { p: PerfilPublico }) {
 
 export function MeuPerfilPage() {
   const { usuario } = useSessao();
-  const ofertaQuery = useEstouDisponivel();
+  const ehMenor = usuario?.faixaEtaria === 'menor';
+  const ofertaQuery = useEstouDisponivel(!ehMenor);
   const { data: p, isLoading } = useQuery({
     queryKey: qk.meuPerfil,
     queryFn: () => api.get<PerfilMeu>('/api/perfil'),
@@ -102,13 +103,18 @@ export function MeuPerfilPage() {
         </Link>
       )}
 
-      <SeletorIntencao />
-
-      <SeletorLocalizacao />
-
-      <AlertaDeVagas />
-
-      {!ofertaQuery.isLoading && <CartaoEstouDisponivel oferta={ofertaQuery.data ?? null} noPerfil />}
+      {ehMenor ? (
+        <div className="rounded-xl border border-azul/30 bg-azul-tint px-4 py-3 text-[0.86rem] text-forte">
+          <strong>Conta juvenil (-18)</strong> · Seu acesso está protegido e vinculado à sua escola de música (Bandas fechadas e Salas da escola).
+        </div>
+      ) : (
+        <>
+          <SeletorIntencao />
+          <SeletorLocalizacao />
+          <AlertaDeVagas />
+          {!ofertaQuery.isLoading && <CartaoEstouDisponivel oferta={ofertaQuery.data ?? null} noPerfil />}
+        </>
+      )}
 
       <SeletorTema />
 
@@ -121,6 +127,12 @@ export function MeuPerfilPage() {
           <span>Conta e notificações</span>
           <ChevronRight className="h-4 w-4 text-suave" aria-hidden="true" />
         </Link>
+        {usuario?.ehGestorEscola && (
+          <Link to="/escola" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-marca-texto no-underline">
+            <span>Painel da escola</span>
+            <ChevronRight className="h-4 w-4 text-marca-texto" aria-hidden="true" />
+          </Link>
+        )}
         {usuario?.papel === 'admin' && (
           <Link to="/admin" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-forte no-underline">
             <span>Moderação</span>

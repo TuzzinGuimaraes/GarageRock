@@ -1,6 +1,7 @@
 // Tipos de resposta da API compartilhados entre servidor e cliente React.
 import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade } from './catalogo.js';
-export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade };
+import type { ExpedienteDia } from './escola-agenda.js';
+export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade, ExpedienteDia };
 
 export interface Referencia {
   tipo: TipoReferencia;
@@ -16,8 +17,14 @@ export interface UsuarioCurto {
   fotoVersao: number;
 }
 
+export type FaixaEtaria = 'adulto' | 'menor';
+
 export interface UsuarioPublico extends UsuarioCurto {
   papel: 'usuario' | 'admin';
+  /** 'adulto' (18+) ou 'menor' (Conta juvenil sob guarda da Escola parceira, ADR 0011). */
+  faixaEtaria: FaixaEtaria;
+  /** Verdadeiro quando o usuário é Gestor ativo de ao menos uma Escola parceira ativa. */
+  ehGestorEscola: boolean;
   /** Vazia em contas antigas: o app pergunta uma vez. */
   intencao: Intencao | null;
   /** Vazios em contas antigas: o app convida a completar. */
@@ -269,7 +276,11 @@ export type EventoAviso =
   | 'serie-cancelada'
   | 'enquete-aberta'
   | 'enquete-confirmada'
-  | 'enquete-cancelada';
+  | 'enquete-cancelada'
+  | 'reserva-solicitada'
+  | 'reserva-aprovada'
+  | 'reserva-recusada'
+  | 'reserva-sugestao-aceita';
 
 export interface Aviso {
   id: number;
@@ -342,6 +353,17 @@ export interface EnsaioNota {
   criadoEm: number;
 }
 
+export type StatusReservaSala = 'pendente' | 'aprovada' | 'recusada';
+
+export interface SugestaoHorarioReserva {
+  id: number;
+  salaId: number;
+  salaNome: string;
+  dataInicio: number;
+  duracaoMin: number;
+  aceitaEm: number | null;
+}
+
 export interface Ensaio {
   id: number;
   banda: { id: number; titulo: string };
@@ -360,6 +382,13 @@ export interface Ensaio {
   repete: boolean;
   /** A série da ocorrência, quando `repete`: a tela agrupa as ocorrências da mesma série. */
   serieId: number | null;
+  /** Reserva de sala em Escola parceira (opcional). */
+  salaId?: number | null;
+  salaNome?: string | null;
+  escolaNome?: string | null;
+  reservaStatus?: StatusReservaSala | null;
+  reservaJustificativa?: string | null;
+  sugestoesHorario?: SugestaoHorarioReserva[];
   participantes: EnsaioParticipante[];
   notas: EnsaioNota[];
   /** Só no próximo Ensaio da Banda, para Integrantes: os itens de Pauta não concluídos do último que já passou. */
@@ -422,4 +451,144 @@ export interface DenunciaAdmin {
   alvoUsuario: { id: number; nome: string; suspenso: boolean } | null;
   anuncioRemovido?: boolean;
   outrasDenuncias: number;
+}
+
+// ---------------- Escola parceira (Painel /escola) ----------------
+
+export interface EscolaResumo {
+  id: number;
+  nome: string;
+  regiao: Regiao;
+  endereco: string;
+  contato: string;
+  ativa: boolean;
+  criadaEm: number;
+}
+
+export interface GestorEscola {
+  usuarioId: number;
+  nome: string;
+  email: string;
+  criadoEm: number;
+}
+
+export interface EscolaAdmin extends EscolaResumo {
+  gestores: GestorEscola[];
+  totalAlunos: number;
+}
+
+export interface AlunoEscola {
+  usuarioId: number;
+  nome: string;
+  email: string;
+  faixaEtaria: FaixaEtaria;
+  responsavelNome: string | null;
+  responsavelContato: string | null;
+  consentimentoResponsavelEm: number | null;
+  instrumentos: string[];
+  nivel: Nivel | null;
+  disponibilidade: TurnoDisponibilidade[];
+  estouDisponivelAtivo: boolean;
+  bandas: { id: number; titulo: string }[];
+  vinculadoEm: number;
+}
+
+export interface BloqueioSala {
+  id: number;
+  salaId: number;
+  tipo: 'semanal' | 'pontual';
+  motivo: string;
+  diaSemana: number | null;
+  horaInicioMin: number | null;
+  horaFimMin: number | null;
+  inicioEm: number | null;
+  fimEm: number | null;
+  criadoEm: number;
+}
+
+export interface SalaEscola {
+  id: number;
+  escolaId: number;
+  nome: string;
+  capacidade: number | null;
+  equipamentos: string;
+  expediente: ExpedienteDia[];
+  ativa: boolean;
+  horasMes: number;
+  ensaiosMes: number;
+  bloqueios: BloqueioSala[];
+  criadaEm: number;
+}
+
+export interface SalaParaMusico {
+  id: number;
+  escolaId: number;
+  escolaNome: string;
+  nome: string;
+  capacidade: number | null;
+  equipamentos: string;
+  expediente: ExpedienteDia[];
+  bloqueios: BloqueioSala[];
+  ocupados: { dataInicio: number; duracaoMin: number }[];
+}
+
+export interface ReservaEscola {
+  id: number;
+  bandaId: number;
+  bandaTitulo: string;
+  titulo: string;
+  salaId: number;
+  salaNome: string;
+  dataInicio: number;
+  duracaoMin: number;
+  solicitanteId: number;
+  solicitanteNome: string;
+  alunosEscola: number;
+  externos: number;
+  contemMenores: boolean;
+  status: StatusReservaSala;
+  justificativa: string | null;
+  sugestoes: SugestaoHorarioReserva[];
+  conflitos: string[];
+  criadoEm: number;
+}
+
+export interface AlunoDisponivelEscola {
+  usuarioId: number;
+  nome: string;
+  instrumentos: string[];
+  nivel: Nivel;
+  disponibilidade: TurnoDisponibilidade[];
+  frase: string;
+}
+
+export interface VisaoGeralEscola {
+  escola: EscolaResumo;
+  mesReferencia: string;
+  metricas: {
+    totalAlunos: number;
+    alunosAdultos: number;
+    alunosMenores: number;
+    alunosEmBandas: number;
+    bandasComAlunos: number;
+    ensaiosMesTotal: number;
+    ensaiosRealizadosMes: number;
+    ensaiosAprovadosMes: number;
+    ensaiosPendentesMes: number;
+    ensaiosRecusadosMes: number;
+    salasAtivas: number;
+    salasTotal: number;
+    horasReservadasMes: number;
+  };
+  usoPorSala: { salaId: number; nome: string; ativa: boolean; horasMes: number; ensaiosMes: number }[];
+  pendentes: ReservaEscola[];
+  alunosDisponiveis: AlunoDisponivelEscola[];
+}
+
+export interface AgendaSemanaEscola {
+  inicioSemanaIso: string;
+  dias: { diaSemana: number; iso: string }[];
+  salas: { id: number; nome: string; ativa: boolean }[];
+  bloqueios: (BloqueioSala & { salaNome: string })[];
+  reservas: ReservaEscola[];
 }

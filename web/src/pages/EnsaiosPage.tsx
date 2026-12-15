@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Check, ChevronDown, ChevronLeft, MapPin, Plus, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MapPin, Plus, X } from 'lucide-react';
 import type { Ensaio, MeuAnuncio, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -102,6 +102,18 @@ export function EnsaiosPage() {
     onError: e => avisar(erroDe(e), true)
   });
 
+  const aceitarSugestaoMut = useMutation({
+    mutationFn: ({ ensaioId, sugestaoId }: { ensaioId: number; sugestaoId: number }) =>
+      api.post(`/api/ensaios/${ensaioId}/sugestoes/${sugestaoId}/aceitar`),
+    onSuccess: () => {
+      avisar('Horário aceito! Ensaio remarcado e sala aprovada automaticamente.');
+      qc.invalidateQueries({ queryKey: qk.ensaios });
+      qc.invalidateQueries({ queryKey: qk.contagens });
+      qc.invalidateQueries({ queryKey: qk.avisos });
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
   const agoraMs = Date.now();
   const todos = ensaiosQuery.data || [];
   const proximos = todos.filter(e => e.dataInicio + e.duracaoMin * 60_000 >= agoraMs).sort((a, b) => a.dataInicio - b.dataInicio);
@@ -194,8 +206,56 @@ export function EnsaiosPage() {
               </span>
             )}
             {e.repete && <SeloSerie />}
+            {e.salaId && e.reservaStatus && (
+              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
+                e.reservaStatus === 'aprovada'
+                  ? 'bg-ok-tint text-ok'
+                  : e.reservaStatus === 'recusada'
+                    ? 'bg-erro-tint text-erro'
+                    : 'bg-aviso-tint text-aviso'
+              }`}>
+                {e.reservaStatus === 'aprovada' ? 'Sala aprovada' : e.reservaStatus === 'recusada' ? 'Sala recusada' : 'Aguardando escola'}
+              </span>
+            )}
           </div>
         </div>
+
+        {!passado && e.salaId && e.reservaStatus === 'recusada' && (
+          <div className="grid gap-2.5 rounded-xl border border-erro/40 bg-erro-tint p-3">
+            <div className="flex items-start gap-2 text-[0.84rem] text-erro">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
+              <div className="min-w-0">
+                <strong className="block">Motivo da escola:</strong>
+                <span>{e.reservaJustificativa || 'Horário indisponível na escola.'}</span>
+              </div>
+            </div>
+            {e.podeGerir && (e.sugestoesHorario?.length ?? 0) > 0 && (
+              <div className="grid gap-2">
+                <span className="text-[0.8rem] font-bold text-forte">
+                  Horários alternativos sugeridos pela escola (já pré-aprovados):
+                </span>
+                {e.sugestoesHorario!.map(s => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={aceitarSugestaoMut.isPending}
+                    onClick={() => aceitarSugestaoMut.mutate({ ensaioId: e.id, sugestaoId: s.id })}
+                    className="btn-tactil flex min-h-[52px] w-full items-center justify-between gap-2.5 rounded-xl bg-marca px-3.5 py-2.5 text-left text-[0.84rem] font-bold text-sobre-marca disabled:opacity-50"
+                  >
+                    <span className="min-w-0">
+                      <span className="block">{formatarDataHora(s.dataInicio)} ({formatarDuracao(s.duracaoMin)})</span>
+                      <span className="block text-[0.76rem] font-medium opacity-90">{s.salaNome}</span>
+                    </span>
+                    <span className="inline-flex flex-none items-center gap-1 whitespace-nowrap">
+                      Aceitar
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {!passado ? (
           <>
