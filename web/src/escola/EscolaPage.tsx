@@ -204,7 +204,7 @@ export function EscolaPage() {
             <p className="m-0 text-[0.88rem] text-suave">
               Cadastre a primeira escola em Administração para acompanhar salas, alunos e reservas aqui.
             </p>
-            <Link to="/admin" className="btn-tactil inline-flex min-h-[44px] items-center rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline">
+            <Link to="/admin?aba=escolas" className="btn-tactil inline-flex min-h-[44px] items-center rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline">
               Ir para Escolas
             </Link>
           </div>
@@ -323,7 +323,7 @@ export function EscolaPage() {
           </div>
           {ehAdmin && (
             <Link
-              to="/admin"
+              to="/admin?aba=escolas"
               className="btn-tactil inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.84rem] font-bold text-forte no-underline hover:bg-alta"
             >
               <Shield className="h-4 w-4" aria-hidden="true" />

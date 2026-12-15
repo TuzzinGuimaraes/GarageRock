@@ -95,24 +95,25 @@ test('jornada completa: /admin cria escola -> /escola configura sala e alunos ->
   const liaPage = await abrirContexto(false);
   const enzoPage = await abrirContexto(false);
 
-  // 1. Admin abre submenu expansível Administração na NavBar -> Escolas (padrão de /admin) e cria 2 escolas
+  // 1. Admin abre submenu expansível Administração na NavBar -> Escolas (/admin?aba=escolas) e cria 2 escolas
   await entrarPelaTela(adminPage, 'admin.e2e@gr.com', 'senha-segura');
   await adminPage.waitForURL(u => !u.pathname.endsWith('/entrar'));
   const navAdmin = adminPage.getByRole('navigation', { name: 'Navegação administrativa' });
   const btnSubmenu = navAdmin.getByRole('button', { name: 'Administração' });
   await btnSubmenu.waitFor();
   await btnSubmenu.click();
+  await navAdmin.getByRole('link', { name: 'Visão geral', exact: true }).waitFor();
   await navAdmin.getByRole('link', { name: 'Escolas', exact: true }).waitFor();
   await navAdmin.getByRole('link', { name: 'Painel das escolas', exact: true }).waitFor();
-  await navAdmin.getByRole('link', { name: 'Moderação', exact: true }).waitFor();
+  await navAdmin.getByRole('link', { name: 'Contas', exact: true }).waitFor();
+  await navAdmin.getByRole('link', { name: 'Saúde', exact: true }).waitFor();
   await adminPage.goto(base + '/perfil');
   await adminPage.getByRole('link', { name: /Editar perfil e instrumentos/ }).waitFor();
   assert.equal(await adminPage.getByRole('link', { name: 'Moderação', exact: true }).count(), 0);
 
   await btnSubmenu.click();
   await navAdmin.getByRole('link', { name: 'Escolas', exact: true }).click();
-  await adminPage.waitForURL(u => u.pathname === '/admin');
-  // /admin já abre direto na aba Escolas (sem precisar trocar de aba)
+  await adminPage.waitForURL(u => u.pathname === '/admin' && u.searchParams.get('aba') === 'escolas');
   await adminPage.getByLabel('Nome da escola').fill('Escola Acorde Brasília');
   await adminPage.getByLabel('Endereço (opcional)').fill('SCLN 206, Bloco B');
   await adminPage.getByLabel(/E-mail do primeiro Gestor/).fill('marina.e2e@escola.com');
@@ -152,9 +153,11 @@ test('jornada completa: /admin cria escola -> /escola configura sala e alunos ->
   await adminMob.waitForURL(u => !u.pathname.endsWith('/entrar'));
   await adminMob.getByRole('button', { name: 'Gestão' }).click();
   const folhaGestao = adminMob.locator('dialog[open]');
+  await folhaGestao.getByRole('link', { name: /^Visão geral/ }).waitFor();
   await folhaGestao.getByRole('link', { name: /^Escolas/ }).waitFor();
   await folhaGestao.getByRole('link', { name: /^Painel das escolas/ }).waitFor();
-  await folhaGestao.getByRole('link', { name: /^Moderação/ }).waitFor();
+  await folhaGestao.getByRole('link', { name: /^Contas/ }).waitFor();
+  await folhaGestao.getByRole('link', { name: /^Saúde/ }).waitFor();
   await adminMob.context().close();
 
   // 2. Gestora entra, vê apenas Painel da escola (sem submenu Administração) e abre /escola

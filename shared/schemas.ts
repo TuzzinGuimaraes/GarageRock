@@ -332,6 +332,44 @@ export const LIMITE_ERRO_MENSAGEM = 500;
 export const LIMITE_ERRO_PILHA = 4000;
 export const LIMITE_ERRO_ROTA = 200;
 
+export const ORIGENS_ERRO = ['servidor', 'cliente', 'rotina', 'push', 'previa', 'fundo'] as const;
+export const FILTROS_CONTAS_ADMIN = ['todas', 'admins', 'suspensas', 'menores'] as const;
+
+const inteiroDeQuery = (rotulo: string, padrao: number, min: number, max: number) =>
+  z.preprocess(
+    v => (v === undefined || v === null || (typeof v === 'string' && v.trim() === '') ? padrao : v),
+    z.union([z.number(), z.string().regex(/^\d+$/, `${rotulo} inválido.`).transform(Number)], {
+      invalid_type_error: `${rotulo} inválido.`
+    })
+      .refine(n => Number.isSafeInteger(n) && n >= min && n <= max, `${rotulo} deve ficar entre ${min} e ${max}.`)
+  );
+
+export const adminVisaoGeralQuerySchema = z.object({
+  semanas: inteiroDeQuery('Número de semanas', 8, 1, 26)
+});
+
+export const adminContasQuerySchema = z.object({
+  q: campoTexto('Busca', { max: 120 }).optional().default(''),
+  filtro: z.preprocess(
+    v => (typeof v === 'string' && v.trim() !== '' ? v.trim().toLowerCase() : 'todas'),
+    z.enum(FILTROS_CONTAS_ADMIN, { errorMap: () => ({ message: 'Filtro de contas inválido.' }) })
+  ),
+  limite: inteiroDeQuery('Limite', 50, 1, 100),
+  offset: inteiroDeQuery('Deslocamento', 0, 0, 100_000)
+});
+
+export const adminErrosQuerySchema = z.object({
+  origem: z.preprocess(
+    v => {
+      if (typeof v !== 'string') return undefined;
+      const limpo = v.trim().toLowerCase();
+      return limpo === '' || limpo === 'todas' ? undefined : limpo;
+    },
+    z.enum(ORIGENS_ERRO, { errorMap: () => ({ message: 'Origem de erro inválida.' }) }).optional()
+  ),
+  limite: inteiroDeQuery('Limite', 50, 1, 100)
+});
+
 export const erroClienteSchema = z.object({
   mensagem: campoTexto('Mensagem do erro', { min: 1, max: LIMITE_ERRO_MENSAGEM }),
   pilha: z.string({ invalid_type_error: 'Pilha inválida.' }).max(LIMITE_ERRO_PILHA, 'Pilha grande demais.').optional().default(''),
@@ -350,6 +388,17 @@ export const criarEscolaSchema = z.object({
     emailSchema.optional()
   )
 });
+
+export const editarEscolaAdminSchema = z.object({
+  nome: campoTexto('Nome da escola', { min: 2, max: 120 }).optional(),
+  regiao: regiaoSchema.optional(),
+  endereco: campoTexto('Endereço', { max: 200 }).optional(),
+  contato: campoTexto('Contato', { max: 160 }).optional(),
+  ativa: z.boolean({ invalid_type_error: 'Indique se a escola está ativa.' }).optional()
+}).refine(
+  d => d.nome !== undefined || d.regiao !== undefined || d.endereco !== undefined || d.contato !== undefined || d.ativa !== undefined,
+  { message: 'Informe pelo menos um campo para atualizar.' }
+);
 
 export const adicionarGestorEscolaSchema = z.object({
   email: emailSchema

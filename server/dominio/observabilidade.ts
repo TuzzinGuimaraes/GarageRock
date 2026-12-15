@@ -1,17 +1,18 @@
 // Observabilidade no próprio Postgres: sanitização sem PII, agrupamento por assinatura,
 // logs estruturados em JSON, limpeza periódica e formatação para CLI (ADR 0010).
 import crypto from 'node:crypto';
-import { and, desc, eq, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { errosApp } from '../db/schema.js';
 import type { Banco } from '../db/index.js';
 import { FUSO_BRASILIA, formatarDataHoraCurta } from '../../shared/tempo.js';
 import { LIMITE_ERRO_MENSAGEM, LIMITE_ERRO_PILHA, LIMITE_ERRO_ROTA } from '../../shared/schemas.js';
+import type { OrigemErro } from '../../shared/tipos.js';
 
 const DIA = 86_400_000;
 export const COOLDOWN_ALERTA_MS = 15 * 60_000;
 const TIMEOUT_ALERTA_MS = 5_000;
 
-export type OrigemErro = 'servidor' | 'fundo' | 'push' | 'previa' | 'rotina' | 'cliente';
+export type { OrigemErro };
 export type RegistroErro = typeof errosApp.$inferSelect;
 
 export interface EnvioAlerta {
@@ -257,8 +258,33 @@ export function criarObservabilidade({
       }
     },
 
-    async listarRecentes(limite = 20): Promise<RegistroErro[]> {
-      return db.orm.select().from(errosApp).orderBy(desc(errosApp.ultimoEm)).limit(limite);
+    async listarRecentes(limite = 20, origem?: OrigemErro): Promise<RegistroErro[]> {
+      const consulta = db.orm.select().from(errosApp);
+      const filtrada = origem ? consulta.where(eq(errosApp.origem, origem)) : consulta;
+      return filtrada.orderBy(desc(errosApp.ultimoEm), desc(errosApp.id)).limit(limite);
+    },
+
+    async resumoUltimas24h(): Promise<{ ocorrencias: number; assinaturas: number }> {
+      const corte = agora() - DIA;
+      const [linha] = await db.orm
+        .select({
+          ocorrencias: sql<number>`COALESCE(SUM(${errosApp.ocorrencias}), 0)::int`,
+          assinaturas: sql<number>`COUNT(*)::int`
+        })
+        .from(errosApp)
+        .where(gte(errosApp.ultimoEm, corte));
+      return {
+        ocorrencias: linha?.ocorrencias ?? 0,
+        assinaturas: linha?.assinaturas ?? 0
+      };
+    },
+
+    async descartar(id: number): Promise<boolean> {
+      const removidos = await db.orm
+        .delete(errosApp)
+        .where(eq(errosApp.id, id))
+        .returning({ id: errosApp.id });
+      return removidos.length === 1;
     },
 
     async limparAntigos(dias = 30): Promise<number> {

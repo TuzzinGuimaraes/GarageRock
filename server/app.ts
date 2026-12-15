@@ -19,6 +19,7 @@ import { criarBanda } from './dominio/banda.js';
 import { criarContatos } from './dominio/contatos.js';
 import { criarPerfis } from './dominio/perfis.js';
 import { criarDenuncias } from './dominio/denuncias.js';
+import { criarAdmin } from './dominio/admin.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEnquetes } from './dominio/enquetes.js';
 import { criarEscola } from './dominio/escola.js';
@@ -107,6 +108,7 @@ export function criarApp({
   const contatos = criarContatos({ db, agora, anuncios, banda, estouDisponivel, avisos, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
   const perfis = criarPerfis({ db, agora, anuncios, contatos, estouDisponivel });
   const denuncias = criarDenuncias({ db, agora, anuncios, contatos, perfis, contas });
+  const admin = criarAdmin({ db, agora, contas, observabilidade });
   const previa = criarPrevia({ anuncios });
   const pasta = path.join(config.raiz, 'dist');
   // PNG da prévia quando não há Banda para mostrar ou a geração falha (gerado por scripts/gerar-previa-padrao.ts).
@@ -562,8 +564,31 @@ export function criarApp({
   });
 
   // ---------------- escolas parceiras (Admin e Painel /escola) ----------------
+  app.get('/api/admin/visao-geral', async c =>
+    c.json(await admin.visaoGeral(exigirSessao(c), c.req.query('semanas'))));
+  app.get('/api/admin/contas', async c =>
+    c.json(await admin.listarContas(exigirSessao(c), {
+      q: c.req.query('q'),
+      filtro: c.req.query('filtro'),
+      limite: c.req.query('limite'),
+      offset: c.req.query('offset')
+    })));
+  app.post('/api/admin/contas/:id/senha-temporaria', async c =>
+    c.json(await admin.gerarSenhaTemporaria(exigirSessao(c), c.req.param('id'))));
+  app.get('/api/admin/erros', async c =>
+    c.json(await admin.listarErros(exigirSessao(c), {
+      origem: c.req.query('origem'),
+      limite: c.req.query('limite')
+    })));
+  app.delete('/api/admin/erros/:id', async c => {
+    await admin.descartarErro(exigirSessao(c), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
   app.get('/api/admin/escolas', async c => c.json(await escola.listarEscolasAdmin(exigirSessao(c))));
   app.post('/api/admin/escolas', async c => c.json(await escola.criarEscolaAdmin(exigirSessao(c), c.get('corpo')), 201));
+  app.patch('/api/admin/escolas/:id', async c =>
+    c.json(await escola.atualizarEscolaAdmin(exigirSessao(c), c.req.param('id'), c.get('corpo'))));
   app.post('/api/admin/escolas/:id/gestores', async c =>
     c.json(await escola.adicionarGestorAdmin(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
 
@@ -781,5 +806,5 @@ export function criarApp({
   };
 
   const servidor = http.createServer(atender);
-  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, escola, push, limites, observabilidade } };
+  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, admin, escola, push, limites, observabilidade } };
 }

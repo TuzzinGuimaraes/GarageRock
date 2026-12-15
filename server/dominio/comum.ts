@@ -1,5 +1,12 @@
-// Ajudas pequenas que vários módulos do servidor usam: ler o JSON das colunas de texto, agrupar linhas e juntar nomes.
+// Ajudas pequenas que vários módulos do servidor usam: ler o JSON das colunas de texto, agrupar linhas, juntar nomes e checar Admin.
 import { TURNOS_DISPONIBILIDADE, type TurnoDisponibilidade } from '../../shared/catalogo.js';
+import { proibido } from '../erros.js';
+import type { ContextoSessao } from './contas.js';
+
+/** Garante que a sessão pertence a um Admin (papel === 'admin'). */
+export function exigirAdmin(ctx: ContextoSessao | null, mensagem = 'Área restrita à equipe do Garage Rock.'): void {
+  if (ctx?.usuario?.papel !== 'admin') throw proibido(mensagem);
+}
 
 /** O JSON que o app grava numa coluna de texto, ou `padrao` se não der para ler. */
 export const json = <T>(s: string, padrao: T): T => {

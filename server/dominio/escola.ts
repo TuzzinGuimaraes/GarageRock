@@ -14,7 +14,7 @@ import {
   sessoes,
   usuarios
 } from '../db/schema.js';
-import { agruparPor, json, parsearDisponibilidade } from './comum.js';
+import { agruparPor, exigirAdmin, json, parsearDisponibilidade } from './comum.js';
 import {
   gerarCredencialTemporaria,
   VALIDADE_SENHA_TEMPORARIA,
@@ -32,6 +32,7 @@ import {
   criarBloqueioSalaSchema,
   criarEscolaSchema,
   criarSalaEscolaSchema,
+  editarEscolaAdminSchema,
   editarSalaEscolaSchema,
   recusarReservaSchema,
   vincularAlunoEscolaSchema
@@ -109,10 +110,6 @@ function mapearBloqueio(b: LinhaBloqueio): BloqueioSala {
     fimEm: b.fimEm ?? null,
     criadoEm: b.criadoEm
   };
-}
-
-function exigirAdmin(ctx: ContextoSessao): void {
-  if (ctx.usuario.papel !== 'admin') throw proibido('Acesso restrito à equipe do Garage Rock.');
 }
 
 function limitesMesAtualBrasilia(agoraMs: number): { inicioMesMs: number; fimMesMs: number; rotulo: string } {
@@ -716,6 +713,23 @@ export function criarEscola({
     async criarEscolaAdmin(ctx: ContextoSessao, entrada: unknown): Promise<EscolaResumo> {
       exigirAdmin(ctx);
       return criarEscolaNoBanco(db, agora, ctx.usuario.id, entrada);
+    },
+
+    async atualizarEscolaAdmin(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<EscolaResumo> {
+      exigirAdmin(ctx);
+      const e = await carregarEscola(escolaId);
+      const d = validar(editarEscolaAdminSchema, entrada);
+      const atualizacao: Partial<typeof escolas.$inferInsert> = {};
+      if (d.nome !== undefined) atualizacao.nome = d.nome;
+      if (d.regiao !== undefined) atualizacao.regiao = d.regiao;
+      if (d.endereco !== undefined) atualizacao.endereco = d.endereco;
+      if (d.contato !== undefined) atualizacao.contato = d.contato;
+      if (d.ativa !== undefined) atualizacao.ativa = d.ativa ? 1 : 0;
+      const [salva] = await db.orm.update(escolas)
+        .set(atualizacao)
+        .where(eq(escolas.id, e.id))
+        .returning();
+      return escolaResumo(salva ?? e);
     },
 
     async adicionarGestorAdmin(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<GestorEscola> {
