@@ -1,4 +1,4 @@
-// Perfil próprio (com seletor de tema Dispositivo/Claro/Escuro), visualização de outros perfis e edição.
+// Perfil próprio (vitrine limpa), subtela de Busca e preferências, visualização de outros perfis e edição.
 import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,7 +17,6 @@ import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { SeletorDisponibilidade, ChipsDisponibilidade } from '../components/SeletorDisponibilidade.tsx';
 import { SeletorIntencao } from '../components/SeletorIntencao.tsx';
 import { SeletorLocalizacao } from '../components/SeletorLocalizacao.tsx';
-import { SeletorTema } from '../components/SeletorTema.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
 import { FolhaDenuncia } from '../components/FolhaDenuncia.tsx';
 import { SkeletonPagina } from '../components/Skeleton.tsx';
@@ -76,6 +75,12 @@ export function MeuPerfilPage() {
 
   if (isLoading || !p) return <SkeletonPagina />;
   const semGravacao = p.referencias.every(r => r.tipo !== 'gravacao');
+  const resumoPrefs = [
+    ofertaQuery.data ? (ofertaQuery.data.pausado ? 'Disponível pausado' : 'Disponível ativo') : null,
+    usuario?.regiao || null,
+    usuario?.alertaVagas ? 'Alertas ligados' : null
+  ].filter(Boolean).join(' · ') || 'Intenção, região, nível e alertas de vagas';
+
   return (
     <div className="grid gap-4 pt-4">
       <CorpoPerfil p={p} />
@@ -103,35 +108,67 @@ export function MeuPerfilPage() {
         </Link>
       )}
 
-      {ehMenor ? (
+      {ehMenor && (
         <div className="rounded-xl border border-azul/30 bg-azul-tint px-4 py-3 text-[0.86rem] text-forte">
           <strong>Conta juvenil (-18)</strong> · Seu acesso está protegido e vinculado à sua escola de música (Bandas fechadas e Salas da escola).
         </div>
-      ) : (
-        <>
-          <SeletorIntencao />
-          <SeletorLocalizacao />
-          <AlertaDeVagas />
-          {!ofertaQuery.isLoading && <CartaoEstouDisponivel oferta={ofertaQuery.data ?? null} noPerfil />}
-        </>
       )}
 
-      <SeletorTema />
-
       <div className="divide-y divide-borda overflow-hidden rounded-xl border border-borda bg-superficie">
-        <Link to="/perfil/editar" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-forte no-underline">
-          <span>Editar perfil e instrumentos</span>
-          <ChevronRight className="h-4 w-4 text-suave" aria-hidden="true" />
+        <Link to="/perfil/editar" className="btn-tactil flex min-h-[54px] items-center justify-between gap-3 px-4 py-2.5 text-forte no-underline hover:bg-alta">
+          <span className="grid min-w-0 gap-0.5">
+            <span className="font-semibold text-forte">Editar perfil e instrumentos</span>
+            <span className="text-[0.8rem] text-suave">Nome, bio, instrumentos, disponibilidade e gravações</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-suave" aria-hidden="true" />
         </Link>
-        <Link to="/conta" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-forte no-underline">
-          <span>Conta e notificações</span>
-          <ChevronRight className="h-4 w-4 text-suave" aria-hidden="true" />
+        {!ehMenor && (
+          <Link to="/perfil/preferencias" className="btn-tactil flex min-h-[54px] items-center justify-between gap-3 px-4 py-2.5 text-forte no-underline hover:bg-alta">
+            <span className="grid min-w-0 gap-0.5">
+              <span className="font-semibold text-forte">Busca de banda e preferências</span>
+              <span className="truncate text-[0.8rem] text-suave">{resumoPrefs}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-suave" aria-hidden="true" />
+          </Link>
+        )}
+        <Link to="/conta" className="btn-tactil flex min-h-[54px] items-center justify-between gap-3 px-4 py-2.5 text-forte no-underline hover:bg-alta">
+          <span className="grid min-w-0 gap-0.5">
+            <span className="font-semibold text-forte">Conta e aparência</span>
+            <span className="text-[0.8rem] text-suave">Tema, avisos, bloqueios e aparelhos</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-suave" aria-hidden="true" />
         </Link>
       </div>
 
       <p className="text-center text-[0.8rem] text-suave">
         As bandas veem este perfil quando você se candidata ou quando está disponível para a Vaga delas. Não existe diretório público de pessoas.
       </p>
+    </div>
+  );
+}
+
+export function PreferenciasBuscaPage() {
+  const { usuario } = useSessao();
+  const ehMenor = usuario?.faixaEtaria === 'menor';
+  const ofertaQuery = useEstouDisponivel(!ehMenor);
+  if (ehMenor) return <Navigate to="/perfil" replace />;
+  return (
+    <div className="grid gap-4 pt-4">
+      <Link to="/perfil" className="inline-flex min-h-[44px] w-fit items-center gap-1 font-semibold text-suave no-underline">
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Meu perfil
+      </Link>
+      <div>
+        <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold leading-tight text-forte">
+          Busca de banda e preferências
+        </h1>
+        <p className="mt-1 text-[0.86rem] text-suave">
+          Tudo que controla como você encontra bandas e aparece para convites.
+        </p>
+      </div>
+      <SeletorIntencao />
+      <SeletorLocalizacao />
+      <AlertaDeVagas />
+      {!ofertaQuery.isLoading && <CartaoEstouDisponivel oferta={ofertaQuery.data ?? null} noPerfil />}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { usuarios } from '../../server/db/schema.js';
 import { iniciar, novaConta, publicar, type AppTeste } from './apoio.js';
+import { expedientePadraoSemana } from '../../shared/escola-agenda.js';
 
 async function promoverAdmin(app: AppTeste, id: number) {
   await app.db.orm.update(usuarios).set({ papel: 'admin' }).where(eq(usuarios.id, id));
@@ -83,6 +84,26 @@ test('isolamento multi-escola e gestão de equipe (não remove último gestor)',
     const rem = await gestA.del(`/api/escola/${escA.id}/gestores/${colega.id}`);
     assert.equal(rem.status, 200);
     assert.equal((await colega.get(`/api/escola/${escA.id}/alunos`)).status, 403);
+
+    // Gestora A só enxerga a própria escola em /minhas.
+    const minhasGestA = await gestA.get('/api/escola/minhas');
+    assert.equal(minhasGestA.status, 200);
+    assert.deepEqual(minhasGestA.dados.map((e: { nome: string }) => e.nome), ['Escola A']);
+
+    // Admin sem vínculo explícito atua como supergestor de todas as escolas ativas (e leva 404 em escola inexistente).
+    const minhasAdmin = await admin.get('/api/escola/minhas');
+    assert.equal(minhasAdmin.status, 200);
+    assert.deepEqual(minhasAdmin.dados.map((e: { nome: string }) => e.nome), ['Escola A', 'Escola B']);
+    assert.equal((await admin.get('/api/escola/999999/visao-geral')).status, 404);
+    const salaViaAdmin = await admin.post(`/api/escola/${escB.id}/salas`, {
+      nome: 'Sala Admin B',
+      capacidade: 4,
+      equipamentos: 'Amplificadores',
+      expediente: expedientePadraoSemana()
+    });
+    assert.equal(salaViaAdmin.status, 201);
+    const visaoAdmin = await admin.get(`/api/escola/${escA.id}/visao-geral`);
+    assert.equal(visaoAdmin.status, 200);
   } finally {
     await app.fechar();
   }

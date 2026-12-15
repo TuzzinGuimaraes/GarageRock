@@ -1,6 +1,5 @@
 // Ações de compartilhamento (WhatsApp/copiar) e agenda no detalhe do Ensaio.
-import { useState } from 'react';
-import { CalendarPlus, Copy, Download, MessageCircle, Share2 } from 'lucide-react';
+import { CalendarPlus, Copy, Download, MessageCircle } from 'lucide-react';
 import { formatarDataHora, formatarDuracao } from '@shared/tempo';
 import type { Ensaio } from '@shared/tipos';
 import { baixarIcsEnsaio, resumoEnsaioParaCompartilhar, urlGoogleAgenda, urlWhatsApp } from '../lib/agenda.ts';
@@ -115,54 +114,16 @@ export function FolhaAgendaEnsaio({ ensaio, aoFechar }: { ensaio: Ensaio; aoFech
   );
 }
 
-export function BotoesAcoesEnsaio({ ensaio }: { ensaio: Ensaio }) {
-  const [compartilharAberto, setCompartilharAberto] = useState(false);
-  const [agendaAberta, setAgendaAberta] = useState(false);
-
-  const compartilhar = async () => {
-    const origem = window.location.origin;
-    const resumo = resumoEnsaioParaCompartilhar(ensaio, origem);
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `${ensaio.banda.titulo} — ${ensaio.titulo}`,
-          text: resumo
-        });
-        return;
-      } catch (err) {
-        if ((err as { name?: string })?.name === 'AbortError') return;
-      }
-    }
-    setCompartilharAberto(true);
-  };
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-2 border-t border-borda pt-2.5">
-        <button
-          type="button"
-          onClick={compartilhar}
-          className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-borda bg-fundo px-3 text-[0.8rem] font-bold text-forte"
-        >
-          <Share2 className="h-4 w-4 text-marca-texto" aria-hidden="true" />
-          <span>Compartilhar</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setAgendaAberta(true)}
-          className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-borda bg-fundo px-3 text-[0.8rem] font-bold text-forte"
-        >
-          <CalendarPlus className="h-4 w-4 text-marca-texto" aria-hidden="true" />
-          <span>Agenda</span>
-        </button>
-      </div>
-
-      {compartilharAberto && (
-        <FolhaCompartilharEnsaio ensaio={ensaio} aoFechar={() => setCompartilharAberto(false)} />
-      )}
-      {agendaAberta && (
-        <FolhaAgendaEnsaio ensaio={ensaio} aoFechar={() => setAgendaAberta(false)} />
-      )}
-    </>
-  );
+export async function tentarCompartilharNativo(ensaio: Ensaio): Promise<boolean> {
+  if (typeof navigator.share !== 'function') return false;
+  const resumo = resumoEnsaioParaCompartilhar(ensaio, window.location.origin);
+  try {
+    await navigator.share({
+      title: `${ensaio.banda.titulo} — ${ensaio.titulo}`,
+      text: resumo
+    });
+    return true;
+  } catch (err) {
+    return (err as { name?: string })?.name === 'AbortError';
+  }
 }

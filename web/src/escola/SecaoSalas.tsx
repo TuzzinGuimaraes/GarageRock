@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, X } from 'lucide-react';
-import type { BloqueioSala, ExpedienteDia, SalaEscola } from '@shared/tipos';
+import type { BloqueioSala, EscolaResumo, ExpedienteDia, SalaEscola } from '@shared/tipos';
 import {
   expedientePadraoSemana,
   formatarMinutosHora,
@@ -10,9 +10,10 @@ import {
   resumirExpediente
 } from '@shared/escola-agenda';
 import { chaveDoDia, DIAS_SEMANA, formatarDataCurta, formatarHora, FUSO_BRASILIA, instanteDe } from '@shared/tempo';
-import { api, erroDe, qk } from '../lib/api.ts';
+import { api, erroDe } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { ModalConfirmacaoEscola, ModalEscola } from './ModalEscola.tsx';
+import { SeletorEscolaDestino, type ComEscola } from './FiltroMultiEscolas.tsx';
 
 export interface PrePreenchimentoBloqueio {
   salaId?: number;
@@ -30,7 +31,7 @@ export function ModalBloqueioSala({
   aoFechar
 }: {
   escolaId: number;
-  salas: SalaEscola[] | { id: number; nome: string }[];
+  salas: { id: number; nome: string; _escolaId?: number; _escolaNome?: string }[];
   inicial?: PrePreenchimentoBloqueio;
   aoFechar: () => void;
 }) {
@@ -43,6 +44,9 @@ export function ModalBloqueioSala({
   const [data, setData] = useState<string>(inicial?.data ?? chaveDoDia(Date.now(), { fuso: FUSO_BRASILIA }));
   const [inicio, setInicio] = useState<string>(inicial?.inicio ?? '18:00');
   const [fim, setFim] = useState<string>(inicial?.fim ?? '20:00');
+
+  const escolaAlvo = salas.find(s => s.id === salaId)?._escolaId ?? escolaId;
+  const multi = new Set(salas.map(s => s._escolaId ?? escolaId)).size > 1;
 
   const salvarMut = useMutation({
     mutationFn: () => {
@@ -60,13 +64,11 @@ export function ModalBloqueioSala({
             inicioEm: instanteDe(data, inicio, { fuso: FUSO_BRASILIA }),
             fimEm: instanteDe(data, fim, { fuso: FUSO_BRASILIA })
           };
-      return api.post(`/api/escola/${escolaId}/salas/${salaId}/bloqueios`, corpo);
+      return api.post(`/api/escola/${escolaAlvo}/salas/${salaId}/bloqueios`, corpo);
     },
     onSuccess: () => {
       avisar('Bloqueio salvo! Novos pedidos não poderão usar este horário.');
-      qc.invalidateQueries({ queryKey: qk.escolaSalas(escolaId) });
-      qc.invalidateQueries({ queryKey: ['escola', escolaId, 'agenda'] });
-      qc.invalidateQueries({ queryKey: qk.escolaVisaoGeral(escolaId) });
+      qc.invalidateQueries({ queryKey: ['escola'] });
       aoFechar();
     },
     onError: e => avisar(erroDe(e), true)
@@ -91,7 +93,11 @@ export function ModalBloqueioSala({
       <label className="grid gap-1.5 text-[0.84rem] font-bold text-forte">
         <span>Sala</span>
         <select value={salaId} onChange={e => setSalaId(Number(e.target.value))} className="min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte">
-          {salas.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
+          {salas.map(s => (
+            <option key={s.id} value={s.id}>
+              {multi && s._escolaNome ? `${s.nome} · ${s._escolaNome}` : s.nome}
+            </option>
+          ))}
         </select>
       </label>
 
@@ -160,21 +166,27 @@ export function ModalBloqueioSala({
 
 export function ModalFormSala({
   escolaId,
+  escolas,
   sala,
   aoFechar
 }: {
   escolaId: number;
+  escolas?: EscolaResumo[];
   sala?: SalaEscola | null;
   aoFechar: () => void;
 }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const multi = !sala && Boolean(escolas && escolas.length > 1);
+  const [escolaDestino, setEscolaDestino] = useState<number | ''>(multi ? '' : escolaId);
   const [nome, setNome] = useState(sala?.nome ?? '');
   const [capacidade, setCapacidade] = useState<string>(sala?.capacidade != null ? String(sala.capacidade) : '5');
   const [equipamentos, setEquipamentos] = useState(sala?.equipamentos ?? '');
   const [expediente, setExpediente] = useState<ExpedienteDia[]>(() =>
     sala?.expediente?.length === 7 ? sala.expediente.map(d => ({ ...d })) : expedientePadraoSemana()
   );
+
+  const destinoId = typeof escolaDestino === 'number' ? escolaDestino : escolaId;
 
   const salvarMut = useMutation({
     mutationFn: () => {
@@ -186,13 +198,11 @@ export function ModalFormSala({
       };
       return sala
         ? api.patch(`/api/escola/${escolaId}/salas/${sala.id}`, corpo)
-        : api.post(`/api/escola/${escolaId}/salas`, corpo);
+        : api.post(`/api/escola/${destinoId}/salas`, corpo);
     },
     onSuccess: () => {
       avisar(sala ? 'Sala atualizada!' : 'Sala criada e liberada para alunos vinculados!');
-      qc.invalidateQueries({ queryKey: qk.escolaSalas(escolaId) });
-      qc.invalidateQueries({ queryKey: qk.escolaVisaoGeral(escolaId) });
-      qc.invalidateQueries({ queryKey: ['escola', escolaId, 'agenda'] });
+      qc.invalidateQueries({ queryKey: ['escola'] });
       aoFechar();
     },
     onError: e => avisar(erroDe(e), true)
@@ -206,18 +216,21 @@ export function ModalFormSala({
     <ModalEscola
       titulo={sala ? `Editar ${sala.nome}` : 'Nova sala de ensaio'}
       aoFechar={aoFechar}
-      onSubmit={e => { e.preventDefault(); salvarMut.mutate(); }}
+      onSubmit={e => { e.preventDefault(); if (multi && !escolaDestino) return; salvarMut.mutate(); }}
       rodape={
         <>
           <button type="button" onClick={aoFechar} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-4 text-[0.86rem] font-bold text-forte hover:bg-alta">
             Cancelar
           </button>
-          <button type="submit" disabled={salvarMut.isPending} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca hover:bg-marca-forte disabled:opacity-50">
+          <button type="submit" disabled={salvarMut.isPending || (multi && !escolaDestino)} className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca hover:bg-marca-forte disabled:opacity-50">
             {salvarMut.isPending ? 'Salvando...' : sala ? 'Salvar alterações' : 'Criar sala'}
           </button>
         </>
       }
     >
+      {multi && escolas && (
+        <SeletorEscolaDestino escolas={escolas} valor={escolaDestino} aoMudar={setEscolaDestino} />
+      )}
       <label className="grid gap-1.5 text-[0.84rem] font-bold text-forte">
         <span>Nome da sala</span>
         <input type="text" required minLength={2} maxLength={80} value={nome} onChange={e => setNome(e.target.value)} placeholder="Ex.: Sala 1 · Bateria & Amps" className="min-h-[44px] rounded-lg border border-borda bg-fundo px-3 text-[0.9rem] font-normal text-forte" />
@@ -269,36 +282,47 @@ export function ModalFormSala({
   );
 }
 
-export function SecaoSalas({ escolaId, escolaNome }: { escolaId: number; escolaNome: string }) {
+export function SecaoSalas({ escolas }: { escolas: EscolaResumo[] }) {
   const qc = useQueryClient();
   const { avisar } = useAppUi();
-  const [modalSala, setModalSala] = useState<SalaEscola | 'nova' | null>(null);
+  const multi = escolas.length > 1;
+  const escolaPrincipal = escolas[0];
+  const idsKey = escolas.map(e => e.id).join(',');
+  const [modalSala, setModalSala] = useState<ComEscola<SalaEscola> | 'nova' | null>(null);
   const [modalBloq, setModalBloq] = useState<PrePreenchimentoBloqueio | null>(null);
-  const [remBloq, setRemBloq] = useState<{ salaNome: string; bloq: BloqueioSala } | null>(null);
+  const [remBloq, setRemBloq] = useState<{ escolaId: number; salaNome: string; bloq: BloqueioSala } | null>(null);
 
   const salasQuery = useQuery({
-    queryKey: qk.escolaSalas(escolaId),
-    queryFn: () => api.get<SalaEscola[]>(`/api/escola/${escolaId}/salas`)
+    queryKey: ['escola', 'multi', idsKey, 'salas'],
+    queryFn: async () => {
+      const listas = await Promise.all(
+        escolas.map(async e => {
+          const itens = await api.get<SalaEscola[]>(`/api/escola/${e.id}/salas`);
+          return itens.map(s => ({ ...s, _escolaId: e.id, _escolaNome: e.nome }));
+        })
+      );
+      return listas.flat();
+    },
+    enabled: escolas.length > 0
   });
 
   const toggleAtivaMut = useMutation({
-    mutationFn: ({ salaId, ativa }: { salaId: number; ativa: boolean }) =>
+    mutationFn: ({ escolaId, salaId, ativa }: { escolaId: number; salaId: number; ativa: boolean }) =>
       api.patch(`/api/escola/${escolaId}/salas/${salaId}`, { ativa }),
     onSuccess: (_d, vars) => {
       avisar(vars.ativa ? 'Sala reativada para reservas.' : 'Sala pausada para novas reservas.');
-      qc.invalidateQueries({ queryKey: qk.escolaSalas(escolaId) });
-      qc.invalidateQueries({ queryKey: qk.escolaVisaoGeral(escolaId) });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
 
   const remBloqMut = useMutation({
-    mutationFn: (bloqueioId: number) => api.del(`/api/escola/${escolaId}/bloqueios/${bloqueioId}`),
+    mutationFn: ({ escolaId, bloqueioId }: { escolaId: number; bloqueioId: number }) =>
+      api.del(`/api/escola/${escolaId}/bloqueios/${bloqueioId}`),
     onSuccess: () => {
       avisar('Bloqueio removido.');
       setRemBloq(null);
-      qc.invalidateQueries({ queryKey: qk.escolaSalas(escolaId) });
-      qc.invalidateQueries({ queryKey: ['escola', escolaId, 'agenda'] });
+      qc.invalidateQueries({ queryKey: ['escola'] });
     },
     onError: e => avisar(erroDe(e), true)
   });
@@ -310,7 +334,11 @@ export function SecaoSalas({ escolaId, escolaNome }: { escolaId: number; escolaN
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-[1.65rem] font-bold leading-tight text-forte">Salas de ensaio</h1>
-          <p className="mt-1 text-[0.9rem] text-suave">Liberadas exclusivamente para alunos vinculados à {escolaNome}.</p>
+          <p className="mt-1 text-[0.9rem] text-suave">
+            {multi
+              ? `Exibindo salas de ${escolas.length} escolas filtradas.`
+              : `Liberadas exclusivamente para alunos vinculados à ${escolaPrincipal.nome}.`}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -354,6 +382,11 @@ export function SecaoSalas({ escolaId, escolaNome }: { escolaId: number; escolaN
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {salas.map(s => (
             <article key={s.id} className="flex flex-col gap-3 rounded-xl border border-borda bg-superficie p-4">
+              {multi && (
+                <span className="w-fit rounded-full bg-azul-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-azul">
+                  {s._escolaNome}
+                </span>
+              )}
               <div className="flex items-start justify-between gap-2">
                 <h2 className="font-display text-[1.08rem] font-bold text-forte">{s.nome}</h2>
                 <span className={`rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${s.ativa ? 'bg-ok-tint text-ok' : 'bg-alta text-suave'}`}>
@@ -380,7 +413,7 @@ export function SecaoSalas({ escolaId, escolaNome }: { escolaId: number; escolaN
                     </span>
                     <button
                       type="button"
-                      onClick={() => setRemBloq({ salaNome: s.nome, bloq: b })}
+                      onClick={() => setRemBloq({ escolaId: s._escolaId, salaNome: s.nome, bloq: b })}
                       aria-label={`Remover bloqueio ${b.motivo}`}
                       className="btn-tactil grid h-[44px] w-[44px] flex-none place-items-center rounded-lg border border-erro/35 bg-erro-tint text-erro"
                     >
@@ -410,7 +443,7 @@ export function SecaoSalas({ escolaId, escolaNome }: { escolaId: number; escolaN
                 <button
                   type="button"
                   disabled={toggleAtivaMut.isPending}
-                  onClick={() => toggleAtivaMut.mutate({ salaId: s.id, ativa: !s.ativa })}
+                  onClick={() => toggleAtivaMut.mutate({ escolaId: s._escolaId, salaId: s.id, ativa: !s.ativa })}
                   className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-2.5 text-[0.82rem] font-bold text-forte hover:bg-alta"
                 >
                   {s.ativa ? 'Pausar' : 'Reativar'}
@@ -423,7 +456,8 @@ export function SecaoSalas({ escolaId, escolaNome }: { escolaId: number; escolaN
 
       {modalSala && (
         <ModalFormSala
-          escolaId={escolaId}
+          escolaId={modalSala === 'nova' ? escolaPrincipal.id : modalSala._escolaId}
+          escolas={modalSala === 'nova' ? escolas : undefined}
           sala={modalSala === 'nova' ? null : modalSala}
           aoFechar={() => setModalSala(null)}
         />
@@ -431,7 +465,7 @@ export function SecaoSalas({ escolaId, escolaNome }: { escolaId: number; escolaN
 
       {modalBloq && (
         <ModalBloqueioSala
-          escolaId={escolaId}
+          escolaId={escolaPrincipal.id}
           salas={salas}
           inicial={modalBloq}
           aoFechar={() => setModalBloq(null)}
@@ -446,7 +480,7 @@ export function SecaoSalas({ escolaId, escolaNome }: { escolaId: number; escolaN
           perigo
           carregando={remBloqMut.isPending}
           aoCancelar={() => setRemBloq(null)}
-          aoConfirmar={() => remBloqMut.mutate(remBloq.bloq.id)}
+          aoConfirmar={() => remBloqMut.mutate({ escolaId: remBloq.escolaId, bloqueioId: remBloq.bloq.id })}
         />
       )}
     </div>

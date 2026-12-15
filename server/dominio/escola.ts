@@ -188,9 +188,16 @@ export function criarEscola({
     return e;
   }
 
-  /** Garante que a sessão é Gestor ativo da escola informada (isolamento multi-escola). */
+  /** Garante que a sessão é Gestor ativo da escola informada (isolamento multi-escola) ou Admin (supergestor). */
   async function exigirGestor(ctx: ContextoSessao, id: unknown): Promise<LinhaEscola> {
     const escolaId = validarId(id, 'Escola');
+    if (ctx.usuario.papel === 'admin') {
+      const [esc] = await db.orm.select().from(escolas)
+        .where(and(eq(escolas.id, escolaId), eq(escolas.ativa, 1)))
+        .limit(1);
+      if (!esc) throw naoEncontrado('Escola não encontrada ou inativa.');
+      return esc;
+    }
     const [vinculo] = await db.orm.select({ escola: escolas })
       .from(escolaVinculos)
       .innerJoin(escolas, eq(escolas.id, escolaVinculos.escolaId))
@@ -717,8 +724,14 @@ export function criarEscola({
       return adicionarGestorNaEscola(e.id, ctx.usuario.id, entrada);
     },
 
-    // ---------------- Painel do Gestor: Escolas, Equipe e Alunos ----------------
+    // ---------------- Painel do Gestor / Admin: Escolas, Equipe e Alunos ----------------
     async minhasEscolas(ctx: ContextoSessao): Promise<EscolaResumo[]> {
+      if (ctx.usuario.papel === 'admin') {
+        const todas = await db.orm.select().from(escolas)
+          .where(eq(escolas.ativa, 1))
+          .orderBy(asc(escolas.nome));
+        return todas.map(escolaResumo);
+      }
       const linhas = await db.orm.select({ escola: escolas })
         .from(escolaVinculos)
         .innerJoin(escolas, eq(escolas.id, escolaVinculos.escolaId))

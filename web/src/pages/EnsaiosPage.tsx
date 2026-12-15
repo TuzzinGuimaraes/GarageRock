@@ -12,7 +12,8 @@ import { Avatar } from '../components/Avatar.tsx';
 import { CartaoEnquetes } from '../components/CartaoEnquetes.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
 import { FolhaCancelarEnsaio, FolhaEditarEnsaio } from '../components/FolhaEditarEnsaio.tsx';
-import { BotoesAcoesEnsaio } from '../components/FolhasEnsaioAcoes.tsx';
+import { FolhaAgendaEnsaio, FolhaCompartilharEnsaio, tentarCompartilharNativo } from '../components/FolhasEnsaioAcoes.tsx';
+import { MenuAcoes, type ItemMenu } from '../components/MenuAcoes.tsx';
 import { PendenciasDaPauta } from '../components/PendenciasDaPauta.tsx';
 import { SeloPresenca } from '../components/SeloPresenca.tsx';
 import { SeloSerie } from '../components/SeloSerie.tsx';
@@ -64,7 +65,11 @@ export function EnsaiosPage() {
   const [abrirNovo, setAbrirNovo] = useState(false);
   const [cancelarAlvo, setCancelarAlvo] = useState<Ensaio | null>(null);
   const [editarAlvo, setEditarAlvo] = useState<Ensaio | null>(null);
+  const [compartilharAlvo, setCompartilharAlvo] = useState<Ensaio | null>(null);
+  const [agendaAlvo, setAgendaAlvo] = useState<Ensaio | null>(null);
+  const [calMobAberto, setCalMobAberto] = useState(false);
   const [textoNota, setTextoNota] = useState<Record<number, string>>({});
+  const [textoPauta, setTextoPauta] = useState<Record<number, string>>({});
   const [seriesAbertas, setSeriesAbertas] = useState<Set<number>>(() => new Set());
 
   const ensaiosQuery = useQuery({
@@ -100,6 +105,35 @@ export function EnsaiosPage() {
       qc.invalidateQueries({ queryKey: qk.ensaios });
     },
     onError: e => avisar(erroDe(e), true)
+  });
+
+  const notaPautaMut = useMutation({
+    mutationFn: ({ id, texto }: { id: number; texto: string }) =>
+      api.post(`/api/ensaios/${id}/notas`, { momento: 'pauta', texto }),
+    onSuccess: (_d, { id }) => {
+      setTextoPauta(prev => ({ ...prev, [id]: '' }));
+      avisar('Item adicionado à pauta.');
+      qc.invalidateQueries({ queryKey: qk.ensaios });
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
+  const toggleNotaMut = useMutation({
+    mutationFn: ({ ensaioId, notaId, concluido }: { ensaioId: number; notaId: number; concluido: boolean }) =>
+      api.patch(`/api/ensaios/${ensaioId}/notas/${notaId}`, { concluido }),
+    onMutate: async ({ ensaioId, notaId, concluido }) => {
+      await qc.cancelQueries({ queryKey: qk.ensaios });
+      const prev = qc.getQueryData<Ensaio[]>(qk.ensaios);
+      qc.setQueryData<Ensaio[]>(qk.ensaios, old => old?.map(e =>
+        e.id === ensaioId ? { ...e, notas: e.notas.map(n => n.id === notaId ? { ...n, concluido } : n) } : e
+      ));
+      return { prev };
+    },
+    onError: (e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(qk.ensaios, ctx.prev);
+      avisar(erroDe(e), true);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.ensaios })
   });
 
   const aceitarSugestaoMut = useMutation({
@@ -146,25 +180,178 @@ export function EnsaiosPage() {
   };
   const temBanda = (bandasQuery.data || []).some(b => !b.removido);
 
-  // Linha da lista ao lado do detalhe (desktop).
-  const linhaDaLista = (e: Ensaio) => (
-    <Link
-      to={urlDoEnsaio(e, aba === 'historico')}
-      aria-current={selecionado?.id === e.id ? 'true' : undefined}
-      className={`btn-tactil grid gap-0.5 rounded-xl border px-3.5 py-2.5 no-underline ${
-        selecionado?.id === e.id ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie hover:bg-alta'
-      }`}
-    >
-      <span className="flex items-center justify-between gap-2">
-        <strong className="truncate text-[0.92rem] text-forte">{e.titulo}</strong>
-        <span className="flex flex-none items-center gap-1.5">
-          {e.repete && <SeloSerie />}
-          {aba === 'historico' ? null : <SeloPresenca status={e.meuStatus} />}
+  // Linha enxuta da lista ao lado do detalhe (desktop).
+  const linhaDaLista = (e: Ensaio) => {
+    const confirmados = e.participantes.filter(p => p.status === 'confirmado').length;
+    return (
+      <Link
+        to={urlDoEnsaio(e, aba === 'historico')}
+        aria-current={selecionado?.id === e.id ? 'true' : undefined}
+        className={`btn-tactil grid gap-1 rounded-xl border px-3.5 py-2.5 no-underline ${
+          selecionado?.id === e.id ? 'border-marca bg-marca-tint' : 'border-borda bg-superficie hover:bg-alta'
+        }`}
+      >
+        <span className="flex items-center justify-between gap-2">
+          <strong className="truncate text-[0.92rem] text-forte">{e.titulo}</strong>
+          <span className="flex flex-none items-center gap-1.5">
+            {e.repete && <SeloSerie />}
+            {aba === 'historico' ? null : <SeloPresenca status={e.meuStatus} />}
+          </span>
         </span>
-      </span>
-      <span className="truncate text-[0.78rem] text-suave">{e.banda.titulo} · {formatarDataHora(e.dataInicio)}</span>
-    </Link>
-  );
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.78rem] text-suave">
+          <span className="truncate">{e.banda.titulo} · {formatarDataHora(e.dataInicio)}</span>
+          {aba !== 'historico' && <span>· {confirmados}/{e.participantes.length}</span>}
+          {e.salaId && e.reservaStatus && (
+            <span className={`rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${
+              e.reservaStatus === 'aprovada'
+                ? 'bg-ok-tint text-ok'
+                : e.reservaStatus === 'recusada'
+                  ? 'bg-erro-tint text-erro'
+                  : 'bg-aviso-tint text-aviso'
+            }`}>
+              {e.reservaStatus === 'aprovada' ? 'Sala aprovada' : e.reservaStatus === 'recusada' ? 'Sala recusada' : 'Aguardando escola'}
+            </span>
+          )}
+        </span>
+      </Link>
+    );
+  };
+
+  const abrirCompartilhar = async (e: Ensaio) => {
+    const compartilhado = await tentarCompartilharNativo(e);
+    if (!compartilhado) setCompartilharAlvo(e);
+  };
+
+  const itensMenuEnsaio = (e: Ensaio): ItemMenu[] => {
+    const listaMenu: ItemMenu[] = [];
+    if (e.podeGerir) listaMenu.push({ rotulo: 'Editar', aoEscolher: () => setEditarAlvo(e) });
+    listaMenu.push({ rotulo: 'Compartilhar', aoEscolher: () => { void abrirCompartilhar(e); } });
+    listaMenu.push({ rotulo: 'Agenda', aoEscolher: () => setAgendaAlvo(e) });
+    if (e.podeCancelar) listaMenu.push({ rotulo: 'Cancelar ensaio', aoEscolher: () => setCancelarAlvo(e), perigo: true });
+    return listaMenu;
+  };
+
+  // Card enxuto da lista no celular (pauta, participantes e histórico completo abrem ao tocar).
+  const cartaoEnxuto = (e: Ensaio) => {
+    const passado = terminou(e);
+    const confirmados = e.participantes.filter(p => p.status === 'confirmado').length;
+    const pautaQtd = e.notas.filter(n => n.momento === 'pauta').length;
+    const destino = urlDoEnsaio(e, passado);
+    return (
+      <article
+        className={`grid gap-2.5 rounded-2xl border bg-superficie p-3.5 ${
+          !passado && e.meuStatus === 'pendente' ? 'card-compativel' : 'border-borda'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <Link to={destino} className="grid min-w-0 flex-1 gap-1 text-inherit no-underline">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className={`rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
+                e.podeGerir ? 'bg-marca-tint text-marca-texto' : 'bg-alta text-suave'
+              }`}>
+                {e.banda.titulo}
+              </span>
+              {passado
+                ? <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-ok">Realizado</span>
+                : <SeloPresenca status={e.meuStatus} />}
+              {e.salaId && e.reservaStatus && (
+                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
+                  e.reservaStatus === 'aprovada'
+                    ? 'bg-ok-tint text-ok'
+                    : e.reservaStatus === 'recusada'
+                      ? 'bg-erro-tint text-erro'
+                      : 'bg-aviso-tint text-aviso'
+                }`}>
+                  {e.reservaStatus === 'aprovada' ? 'Sala aprovada' : e.reservaStatus === 'recusada' ? 'Sala recusada' : 'Aguardando escola'}
+                </span>
+              )}
+            </span>
+            <strong className="flex flex-wrap items-center gap-1.5 text-[1rem] font-bold text-forte">
+              <span>{e.titulo}</span>
+              {e.repete && <SeloSerie />}
+            </strong>
+            <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-[0.8rem] text-suave">
+              <span className="inline-flex items-center gap-1">
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                {formatarDataHora(e.dataInicio)} ({formatarDuracao(e.duracaoMin)})
+              </span>
+              {e.localTexto && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  {e.localTexto}
+                </span>
+              )}
+              <span>{confirmados}/{e.participantes.length} confirmados{pautaQtd > 0 ? ` · ${pautaQtd} na pauta` : ''}</span>
+            </span>
+          </Link>
+          {!passado && <MenuAcoes rotulo={`Mais ações de ${e.titulo}`} itens={itensMenuEnsaio(e)} />}
+        </div>
+
+        {!passado && e.salaId && e.reservaStatus === 'recusada' && (
+          <div className="grid gap-2 rounded-xl border border-erro/40 bg-erro-tint p-2.5">
+            <div className="flex items-start gap-2 text-[0.82rem] text-erro">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
+              <span className="min-w-0">{e.reservaJustificativa || 'Horário indisponível na escola.'}</span>
+            </div>
+            {e.podeGerir && (e.sugestoesHorario?.length ?? 0) > 0 && e.sugestoesHorario!.map(s => (
+              <button
+                key={s.id}
+                type="button"
+                disabled={aceitarSugestaoMut.isPending}
+                onClick={() => aceitarSugestaoMut.mutate({ ensaioId: e.id, sugestaoId: s.id })}
+                className="btn-tactil flex min-h-[48px] w-full items-center justify-between gap-2 rounded-xl bg-marca px-3 py-2 text-left text-[0.82rem] font-bold text-sobre-marca disabled:opacity-50"
+              >
+                <span className="min-w-0">
+                  <span className="block">{formatarDataHora(s.dataInicio)} ({formatarDuracao(s.duracaoMin)})</span>
+                  <span className="block text-[0.75rem] font-medium opacity-90">{s.salaNome}</span>
+                </span>
+                <span className="inline-flex flex-none items-center gap-1 whitespace-nowrap">
+                  Aceitar
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!passado && (
+            <>
+              <button
+                type="button"
+                aria-pressed={e.meuStatus === 'confirmado'}
+                onClick={() => presencaMut.mutate({ id: e.id, status: 'confirmado' })}
+                className={`btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl border px-3 text-[0.8rem] font-bold ${
+                  e.meuStatus === 'confirmado' ? 'border-ok bg-ok-tint text-ok' : 'border-borda bg-fundo text-forte'
+                }`}
+              >
+                <Check className="h-4 w-4" aria-hidden="true" />
+                Vou
+              </button>
+              <button
+                type="button"
+                aria-pressed={e.meuStatus === 'recusado'}
+                onClick={() => presencaMut.mutate({ id: e.id, status: 'recusado' })}
+                className={`btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl border px-3 text-[0.8rem] font-bold ${
+                  e.meuStatus === 'recusado' ? 'border-erro bg-erro-tint text-erro' : 'border-borda bg-fundo text-suave'
+                }`}
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                Não vou
+              </button>
+            </>
+          )}
+          <Link
+            to={destino}
+            className="btn-tactil ml-auto inline-flex min-h-[44px] items-center gap-1 px-2 text-[0.82rem] font-bold text-marca-texto no-underline"
+          >
+            <span>{passado ? 'Ver anotações' : 'Pauta e detalhes'}</span>
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+      </article>
+    );
+  };
 
   const cartao = (e: Ensaio, linkNoTitulo: boolean) => {
     const passado = terminou(e);
@@ -177,47 +364,50 @@ export function EnsaiosPage() {
         }`}
       >
         <div className="flex items-start justify-between gap-2">
-          <span className={`rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
-            e.podeGerir ? 'bg-marca-tint text-marca-texto' : 'bg-alta text-suave'
-          }`}>
-            {e.podeGerir ? 'Minha banda' : 'Convite'} · {e.banda.titulo}
-          </span>
-          {passado
-            ? <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-ok">Realizado</span>
-            : <SeloPresenca status={e.meuStatus} />
-          }
+          <div className="grid min-w-0 flex-1 gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
+                e.podeGerir ? 'bg-marca-tint text-marca-texto' : 'bg-alta text-suave'
+              }`}>
+                {e.podeGerir ? 'Minha banda' : 'Convite'} · {e.banda.titulo}
+              </span>
+              {passado
+                ? <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-ok">Realizado</span>
+                : <SeloPresenca status={e.meuStatus} />
+              }
+            </div>
+            <h2 className="text-[1.08rem] font-bold text-forte">
+              {linkNoTitulo
+                ? <Link to={`/ensaios?${new URLSearchParams({ ...(passado ? { aba: 'historico' } : {}), ensaio: String(e.id) })}`} className="text-inherit no-underline">{e.titulo}</Link>
+                : e.titulo}
+            </h2>
+          </div>
+          {!passado && <MenuAcoes rotulo={`Mais ações de ${e.titulo}`} itens={itensMenuEnsaio(e)} />}
         </div>
 
-        <div>
-          <h2 className="text-[1.02rem] font-bold text-forte">
-            {linkNoTitulo
-              ? <Link to={`/ensaios?${new URLSearchParams({ ...(passado ? { aba: 'historico' } : {}), ensaio: String(e.id) })}`} className="text-inherit no-underline">{e.titulo}</Link>
-              : e.titulo}
-          </h2>
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[0.8rem] text-suave">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[0.8rem] text-suave">
+          <span className="inline-flex items-center gap-1">
+            <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+            {formatarDataHora(e.dataInicio)} ({formatarDuracao(e.duracaoMin)})
+          </span>
+          {e.localTexto && (
             <span className="inline-flex items-center gap-1">
-              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-              {formatarDataHora(e.dataInicio)} ({formatarDuracao(e.duracaoMin)})
+              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+              {e.localTexto}
             </span>
-            {e.localTexto && (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                {e.localTexto}
-              </span>
-            )}
-            {e.repete && <SeloSerie />}
-            {e.salaId && e.reservaStatus && (
-              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
-                e.reservaStatus === 'aprovada'
-                  ? 'bg-ok-tint text-ok'
-                  : e.reservaStatus === 'recusada'
-                    ? 'bg-erro-tint text-erro'
-                    : 'bg-aviso-tint text-aviso'
-              }`}>
-                {e.reservaStatus === 'aprovada' ? 'Sala aprovada' : e.reservaStatus === 'recusada' ? 'Sala recusada' : 'Aguardando escola'}
-              </span>
-            )}
-          </div>
+          )}
+          {e.repete && <SeloSerie />}
+          {e.salaId && e.reservaStatus && (
+            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
+              e.reservaStatus === 'aprovada'
+                ? 'bg-ok-tint text-ok'
+                : e.reservaStatus === 'recusada'
+                  ? 'bg-erro-tint text-erro'
+                  : 'bg-aviso-tint text-aviso'
+            }`}>
+              {e.reservaStatus === 'aprovada' ? 'Sala aprovada' : e.reservaStatus === 'recusada' ? 'Sala recusada' : 'Aguardando escola'}
+            </span>
+          )}
         </div>
 
         {!passado && e.salaId && e.reservaStatus === 'recusada' && (
@@ -259,17 +449,65 @@ export function EnsaiosPage() {
 
         {!passado ? (
           <>
-            {pauta.length > 0 && (
-              <div className="grid gap-1 rounded-xl border border-borda bg-fundo px-3 py-2 text-[0.8rem] text-texto">
-                <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Pauta ({pauta.length})</span>
-                {pauta.map(n => (
-                  <span key={n.id} className={n.concluido ? 'text-suave line-through' : ''}>
-                    • {n.texto}
-                  </span>
-                ))}
+            <div className="grid gap-2 rounded-xl border border-borda bg-fundo px-3 py-2.5 text-[0.82rem] text-texto">
+              <div className="flex items-center justify-between text-[0.75rem] font-bold uppercase tracking-wider text-suave">
+                <span>Pauta do ensaio</span>
+                <span>{pauta.filter(n => n.concluido).length}/{pauta.length}</span>
               </div>
-            )}
-            <PendenciasDaPauta ensaio={e} />
+              {pauta.length > 0 ? (
+                <ul className="grid gap-1">
+                  {pauta.map(item => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        aria-pressed={item.concluido}
+                        disabled={!e.podeGerir}
+                        onClick={() => toggleNotaMut.mutate({ ensaioId: e.id, notaId: item.id, concluido: !item.concluido })}
+                        className="flex min-h-[44px] w-full items-center gap-2 text-left text-[0.84rem] disabled:cursor-default"
+                      >
+                        <span className={`grid h-4 w-4 flex-none place-items-center rounded border ${
+                          item.concluido ? 'border-ok bg-ok text-sobre-marca' : 'border-borda bg-superficie'
+                        }`}>
+                          {item.concluido && <Check className="h-3 w-3" aria-hidden="true" />}
+                        </span>
+                        <span className={item.concluido ? 'text-suave line-through' : 'text-texto'}>{item.texto}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[0.8rem] text-suave">Nenhum item na pauta ainda.</p>
+              )}
+              <PendenciasDaPauta ensaio={e} />
+              {e.podeGerir && (
+                <form
+                  className="flex gap-1.5 pt-1"
+                  onSubmit={ev => {
+                    ev.preventDefault();
+                    const txt = (textoPauta[e.id] || '').trim();
+                    if (!txt) return;
+                    notaPautaMut.mutate({ id: e.id, texto: txt });
+                  }}
+                >
+                  <input
+                    type="text"
+                    aria-label="Adicionar item na pauta"
+                    maxLength={200}
+                    value={textoPauta[e.id] || ''}
+                    onChange={ev => setTextoPauta(prev => ({ ...prev, [e.id]: ev.target.value }))}
+                    placeholder="+ Adicionar item na pauta..."
+                    className="min-h-[44px] flex-1 rounded-lg border border-borda bg-superficie px-2.5 text-[0.82rem] text-forte"
+                  />
+                  <button
+                    type="submit"
+                    disabled={notaPautaMut.isPending || !(textoPauta[e.id] || '').trim()}
+                    className="btn-tactil min-h-[44px] min-w-[44px] rounded-lg border border-borda bg-alta px-3 text-[0.78rem] font-bold text-forte disabled:opacity-50"
+                  >
+                    Adicionar
+                  </button>
+                </form>
+              )}
+            </div>
 
             <div className="grid gap-2 border-t border-borda pt-2.5">
               {e.participantes.map(p => (
@@ -296,6 +534,7 @@ export function EnsaiosPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                aria-pressed={e.meuStatus === 'confirmado'}
                 onClick={() => presencaMut.mutate({ id: e.id, status: 'confirmado' })}
                 className={`btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl border px-3 text-[0.8rem] font-bold ${
                   e.meuStatus === 'confirmado' ? 'border-ok bg-ok-tint text-ok' : 'border-borda bg-fundo text-forte'
@@ -306,6 +545,7 @@ export function EnsaiosPage() {
               </button>
               <button
                 type="button"
+                aria-pressed={e.meuStatus === 'recusado'}
                 onClick={() => presencaMut.mutate({ id: e.id, status: 'recusado' })}
                 className={`btn-tactil inline-flex min-h-[44px] items-center gap-1 rounded-xl border px-3 text-[0.8rem] font-bold ${
                   e.meuStatus === 'recusado' ? 'border-erro bg-erro-tint text-erro' : 'border-borda bg-fundo text-suave'
@@ -314,27 +554,7 @@ export function EnsaiosPage() {
                 <X className="h-4 w-4" aria-hidden="true" />
                 Não vou
               </button>
-              {e.podeGerir && (
-                <button
-                  type="button"
-                  onClick={() => setEditarAlvo(e)}
-                  className="btn-tactil ml-auto min-h-[44px] rounded-xl border border-borda px-3 text-[0.8rem] font-bold text-forte"
-                >
-                  Editar
-                </button>
-              )}
-              {e.podeCancelar && (
-                <button
-                  type="button"
-                  onClick={() => setCancelarAlvo(e)}
-                  className={`btn-tactil min-h-[44px] rounded-xl border border-borda px-3 text-[0.8rem] font-bold text-erro ${e.podeGerir ? '' : 'ml-auto'}`}
-                >
-                  Cancelar
-                </button>
-              )}
             </div>
-
-            <BotoesAcoesEnsaio ensaio={e} />
           </>
         ) : (
           <div className="grid gap-2 border-t border-borda pt-2.5">
@@ -477,35 +697,54 @@ export function EnsaiosPage() {
             {cartao(ensaioUrl, false)}
           </div>
         ) : (
-          <ul className="grid gap-3">
-            {itens.map(item => (
-              <li key={item.ensaio.id} className="grid gap-1.5">
-                {cartao(item.ensaio, true)}
-                {item.seguintes.length > 0 && (
-                  <>
-                    <BotaoMaisSemanas quantas={item.seguintes.length} aberto={serieAberta(item)} aoAlternar={() => alternarSerie(item.ensaio.serieId!)} />
-                    {serieAberta(item) && (
-                      <ul className="grid gap-2" aria-label={`Próximas semanas de ${item.ensaio.titulo}`}>
-                        {item.seguintes.map(o => (
-                          <li key={o.id}>
-                            <Link
-                              to={urlDoEnsaio(o, false)}
-                              className="btn-tactil flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-borda bg-superficie px-3.5 py-2 no-underline"
-                            >
-                              <span className="min-w-0 truncate text-[0.86rem] text-forte">
-                                <strong>{o.titulo}</strong> · {formatarDataHora(o.dataInicio)}
-                              </span>
-                              <SeloPresenca status={o.meuStatus} />
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
+          <div className="grid gap-3">
+            <button
+              type="button"
+              aria-expanded={calMobAberto}
+              onClick={() => setCalMobAberto(v => !v)}
+              className="btn-tactil flex min-h-[44px] items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 text-[0.88rem] font-bold text-forte"
+            >
+              <span className="inline-flex items-center gap-2"><CalendarDays className="h-4 w-4" aria-hidden="true" />Calendário do mês</span>
+              <ChevronDown className={`h-4 w-4 text-suave transition-transform ${calMobAberto ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+            {calMobAberto && (
+              <CalendarioMensal
+                ensaios={todos}
+                diaSelecionado={selecionado ? chaveDoDia(selecionado.dataInicio) : ''}
+                aoEscolherDia={escolherDia}
+                agoraMs={agoraMs}
+              />
+            )}
+            <ul className="grid gap-3">
+              {itens.map(item => (
+                <li key={item.ensaio.id} className="grid gap-1.5">
+                  {cartaoEnxuto(item.ensaio)}
+                  {item.seguintes.length > 0 && (
+                    <>
+                      <BotaoMaisSemanas quantas={item.seguintes.length} aberto={serieAberta(item)} aoAlternar={() => alternarSerie(item.ensaio.serieId!)} />
+                      {serieAberta(item) && (
+                        <ul className="grid gap-2" aria-label={`Próximas semanas de ${item.ensaio.titulo}`}>
+                          {item.seguintes.map(o => (
+                            <li key={o.id}>
+                              <Link
+                                to={urlDoEnsaio(o, false)}
+                                className="btn-tactil flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-borda bg-superficie px-3.5 py-2 no-underline"
+                              >
+                                <span className="min-w-0 truncate text-[0.86rem] text-forte">
+                                  <strong>{o.titulo}</strong> · {formatarDataHora(o.dataInicio)}
+                                </span>
+                                <SeloPresenca status={o.meuStatus} />
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )
       ) : (
         <EstadoVazio
@@ -531,6 +770,8 @@ export function EnsaiosPage() {
 
       {cancelarAlvo && <FolhaCancelarEnsaio ensaio={cancelarAlvo} aoFechar={() => setCancelarAlvo(null)} />}
       {editarAlvo && <FolhaEditarEnsaio ensaio={editarAlvo} aoFechar={() => setEditarAlvo(null)} />}
+      {compartilharAlvo && <FolhaCompartilharEnsaio ensaio={compartilharAlvo} aoFechar={() => setCompartilharAlvo(null)} />}
+      {agendaAlvo && <FolhaAgendaEnsaio ensaio={agendaAlvo} aoFechar={() => setAgendaAlvo(null)} />}
     </div>
   );
 }

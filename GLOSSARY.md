@@ -134,7 +134,7 @@ Aviso de Vaga nova para quem ligou "Avise-me de vagas" no perfil: chega quando a
 _Avoid_: match, recomendação
 
 **Admin**:
-Pessoa da equipe do Garage Rock que modera Denúncias e gera Senhas temporárias.
+Pessoa da equipe do Garage Rock que cadastra Escolas parceiras, atua como supergestor multi-escola em `/escola`, modera Denúncias e gera Senhas temporárias.
 _Avoid_: moderador
 
 **Denúncia**:

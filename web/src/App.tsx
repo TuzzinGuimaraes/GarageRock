@@ -17,7 +17,7 @@ import { GerirAnuncioPage } from './pages/GerirAnuncioPage.tsx';
 import { AvisosPage } from './pages/AvisosPage.tsx';
 import { ConversasPage } from './pages/ConversasPage.tsx';
 import { ConversaPage } from './pages/ConversaPage.tsx';
-import { EditarPerfilPage, MeuPerfilPage, VerPerfilPage } from './pages/PerfilPages.tsx';
+import { EditarPerfilPage, MeuPerfilPage, PreferenciasBuscaPage, VerPerfilPage } from './pages/PerfilPages.tsx';
 import { CadastroPage, ContaPage, EntrarPage, NovaSenhaPage } from './pages/ContaPages.tsx';
 import { IntencaoPage } from './pages/IntencaoPage.tsx';
 import { EstouDisponivelPage } from './pages/EstouDisponivelPage.tsx';
@@ -75,6 +75,7 @@ export function App() {
                 <Route path="/conversas" element={<RequireAuth><ConversasPage /></RequireAuth>} />
                 <Route path="/conversa/:id" element={<RequireAuth><ConversaPage /></RequireAuth>} />
                 <Route path="/perfil" element={<RequireAuth><MeuPerfilPage /></RequireAuth>} />
+                <Route path="/perfil/preferencias" element={<RequireAuth><PreferenciasBuscaPage /></RequireAuth>} />
                 <Route path="/perfil/editar" element={<RequireAuth><EditarPerfilPage /></RequireAuth>} />
                 <Route path="/perfil/:id" element={<RequireAuth><VerPerfilPage /></RequireAuth>} />
                 <Route path="/conta" element={<RequireAuth><ContaPage /></RequireAuth>} />

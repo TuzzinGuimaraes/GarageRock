@@ -2,11 +2,12 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Link2, MapPin, Pause, Pencil, Play, Plus, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Link2, MapPin, Pencil, Plus, UserPlus, Users } from 'lucide-react';
 import { INSTRUMENTOS, NIVEL_QUALQUER, type NivelVaga } from '@shared/catalogo';
 import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio, MusicoDisponivel, VagaGestao } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
+import { useSessao } from '../lib/sessao.ts';
 import { juntar } from '../lib/formato.ts';
 import { formatarDataCurta } from '@shared/tempo';
 import { Avatar } from '../components/Avatar.tsx';
@@ -30,6 +31,8 @@ export function GerirAnuncioPage() {
   const { id = '' } = useParams();
   const qc = useQueryClient();
   const { avisar } = useAppUi();
+  const { usuario } = useSessao();
+  const ehMenor = usuario?.faixaEtaria === 'menor';
 
   const [params, setParams] = useSearchParams();
   const desktop = useDesktop();
@@ -65,7 +68,7 @@ export function GerirAnuncioPage() {
   const candsQuery = useQuery({
     queryKey: qk.interessados(id),
     queryFn: () => api.get<CandidatoResumo[]>(`/api/anuncios/${encodeURIComponent(id)}/interessados`),
-    enabled: Boolean(det && souLider),
+    enabled: Boolean(det && souLider && !ehMenor),
     staleTime: 10_000
   });
 
@@ -79,7 +82,7 @@ export function GerirAnuncioPage() {
   const recarregarTudo = () => {
     qc.invalidateQueries({ queryKey: qk.meusAnuncios });
     qc.invalidateQueries({ queryKey: qk.anuncio(id) });
-    qc.invalidateQueries({ queryKey: qk.interessados(id) });
+    if (!ehMenor) qc.invalidateQueries({ queryKey: qk.interessados(id) });
     qc.invalidateQueries({ queryKey: ['anuncios'] });
   };
 
@@ -156,7 +159,7 @@ export function GerirAnuncioPage() {
     }
   });
 
-  if (meusQuery.isLoading || detQuery.isLoading || (souLider && candsQuery.isLoading)) return <SkeletonPagina />;
+  if (meusQuery.isLoading || detQuery.isLoading || (!ehMenor && souLider && candsQuery.isLoading)) return <SkeletonPagina />;
   if (!a || !det) {
     return (
       <div className="grid gap-3 pt-6">
@@ -250,7 +253,7 @@ export function GerirAnuncioPage() {
       <div className="pt-2">
         <Link to="/meus-anuncios" className="inline-flex min-h-[44px] items-center gap-1 text-[0.9rem] font-semibold text-forte no-underline">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Minha banda</span>
+          <span>Bandas</span>
         </Link>
       </div>
 
@@ -264,6 +267,22 @@ export function GerirAnuncioPage() {
           <p className="text-[0.86rem] text-suave">{a.estilos.join(' · ')}</p>
           <LinhaSituacao estado={a.estado} compacto />
         </div>
+        {!a.removido && (
+          <MenuAcoes
+            rotulo="Ações da banda"
+            itens={[
+              { rotulo: 'Editar textos', para: `/anuncio/${a.id}/editar` },
+              ...(!ehMenor ? [
+                { rotulo: 'Ver no mural', para: `/anuncio/${a.id}` },
+                {
+                  rotulo: a.pausado ? 'Retomar anúncio no mural' : 'Pausar anúncio inteiro',
+                  aoEscolher: () => pausaMut.mutate(!a.pausado),
+                  perigo: !a.pausado
+                }
+              ] : [])
+            ]}
+          />
+        )}
       </section>
 
       {/* Alertas de status (moderação / 30 dias / expirado) */}
@@ -287,33 +306,35 @@ export function GerirAnuncioPage() {
         </div>
       ) : null}
 
-      {/* 3 Abas internas (Candidatos · Vagas · Banda) */}
-      <div role="tablist" aria-label="Seções do anúncio" className="grid grid-cols-3 gap-1 rounded-xl bg-alta p-1">
-        {([
-          ['candidatos', `Candidatos (${interessados.length})`],
-          ['vagas', porVaga ? `Vagas (${abertasCount})` : 'Vagas'],
-          ['banda', 'Banda']
-        ] as [AbaGestao, string][]).map(([idAba, rotulo]) => {
-          const ativa = aba === idAba;
-          return (
-            <button
-              key={idAba}
-              type="button"
-              role="tab"
-              aria-selected={ativa}
-              onClick={() => setAba(idAba)}
-              className={`btn-tactil min-h-[44px] rounded-lg px-2 text-[0.82rem] font-bold ${
-                ativa ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
-              }`}
-            >
-              {rotulo}
-            </button>
-          );
-        })}
-      </div>
+      {/* 3 Abas internas (Candidatos · Vagas · Banda) — ocultas para -18 (só banda fechada) */}
+      {!ehMenor && (
+        <div role="tablist" aria-label="Seções do anúncio" className="grid grid-cols-3 gap-1 rounded-xl bg-alta p-1">
+          {([
+            ['candidatos', `Candidatos (${interessados.length})`],
+            ['vagas', porVaga ? `Vagas (${abertasCount})` : 'Vagas'],
+            ['banda', 'Banda']
+          ] as [AbaGestao, string][]).map(([idAba, rotulo]) => {
+            const ativa = aba === idAba;
+            return (
+              <button
+                key={idAba}
+                type="button"
+                role="tab"
+                aria-selected={ativa}
+                onClick={() => setAba(idAba)}
+                className={`btn-tactil min-h-[44px] rounded-lg px-2 text-[0.82rem] font-bold ${
+                  ativa ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
+                }`}
+              >
+                {rotulo}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* ABA 1: CANDIDATOS */}
-      {aba === 'candidatos' && (
+      {!ehMenor && aba === 'candidatos' && (
         <section className={`grid gap-3 ${desktop ? 'items-start lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] lg:gap-5' : ''}`}>
          <div className="grid gap-3">
           <p className="text-[0.82rem] text-suave">
@@ -380,7 +401,7 @@ export function GerirAnuncioPage() {
       )}
 
       {/* ABA 2: VAGAS (com switches táteis!) e, em cada Vaga aberta, os músicos com Estou disponível */}
-      {aba === 'vagas' && (
+      {!ehMenor && aba === 'vagas' && (
         <section className={`grid gap-3 ${desktop && vagaSelecionada ? 'items-start lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] lg:gap-5' : ''}`}>
          <div className="grid gap-3">
           {porVaga ? (
@@ -478,7 +499,7 @@ export function GerirAnuncioPage() {
             <div className="rounded-xl border border-marca bg-marca-tint p-4">
               <div className="font-bold text-forte">Formação em aberto</div>
               <p className="mt-1 text-[0.84rem] text-suave">
-                Qualquer instrumento pode se candidatar. Pause o anúncio na aba Banda quando não quiser mais candidaturas.
+                Qualquer instrumento pode se candidatar. Pause o anúncio pelo menu de ações no topo da banda quando não quiser mais candidaturas.
               </p>
             </div>
           )}
@@ -491,32 +512,9 @@ export function GerirAnuncioPage() {
         </section>
       )}
 
-      {/* ABA 3: BANDA (Integrantes, convites e ações do anúncio) */}
-      {aba === 'banda' && (
+      {/* ABA 3: BANDA (Integrantes e convite da banda — ações secundárias no menu ⋯ do topo e de cada integrante) */}
+      {(ehMenor || aba === 'banda') && (
         <section className="grid gap-4">
-          {!a.removido && (
-            <div className="grid gap-2">
-              <button
-                type="button"
-                onClick={() => pausaMut.mutate(!a.pausado)}
-                className="btn-tactil flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-borda bg-superficie px-4 text-[0.88rem] font-bold text-forte"
-              >
-                {a.pausado ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-                <span>{a.pausado ? 'Retomar anúncio no mural' : 'Pausar anúncio inteiro'}</span>
-              </button>
-              <div className="grid grid-cols-2 gap-2">
-                <Link to={`/anuncio/${a.id}/editar`} className="btn-tactil flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-borda bg-superficie px-3 text-[0.86rem] font-bold text-forte no-underline">
-                  <Pencil className="h-3.5 w-3.5" />
-                  <span>Editar textos</span>
-                </Link>
-                <Link to={`/anuncio/${a.id}`} className="btn-tactil flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-borda bg-superficie px-3 text-[0.86rem] font-bold text-forte no-underline">
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Ver no mural</span>
-                </Link>
-              </div>
-            </div>
-          )}
-
           {!a.removido && (
             <div className="grid gap-2.5">
               <div className="card-compativel flex items-center justify-between gap-2 rounded-xl p-3">
@@ -535,7 +533,7 @@ export function GerirAnuncioPage() {
                   }}
                   className="btn-tactil inline-flex min-h-[44px] flex-none items-center gap-1 rounded-lg bg-marca px-3 text-[0.8rem] font-bold text-sobre-marca"
                 >
-                  <Link2 className="h-3.5 w-3.5" />
+                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Gerar link</span>
                 </button>
               </div>
@@ -559,60 +557,46 @@ export function GerirAnuncioPage() {
                     const estadoTxt = {
                       'sem-conta': 'Sem conta vinculada',
                       convidado: 'Convite enviado',
-                      aceito: 'Aceitou o convite · confirme abaixo',
+                      aceito: 'Aceitou o convite · confirme no menu',
                       vinculado: 'Conta vinculada'
                     }[i.estado || 'sem-conta'];
+                    const itensInt: ItemMenu[] = [];
+                    if (i.estado === 'sem-conta' || i.estado === 'convidado') {
+                      itensInt.push({
+                        rotulo: i.estado === 'convidado' ? 'Novo link de convite' : 'Convidar por link',
+                        aoEscolher: async () => {
+                          try {
+                            const { token } = await api.post<{ token: string }>(`/api/anuncios/${a.id}/integrantes/${i.id}/convite`);
+                            setConviteModal({ nome: i.nome, link: `${location.origin}/convite/${token}` });
+                            recarregarTudo();
+                          } catch (ex) { avisar(erroDe(ex), true); }
+                        }
+                      });
+                    }
+                    if (i.estado === 'aceito') {
+                      itensInt.push({
+                        rotulo: 'Confirmar vínculo',
+                        aoEscolher: () => executar(() => api.post(`/api/anuncios/${a.id}/integrantes/${i.id}/confirmar`), 'Vínculo confirmado.')
+                      });
+                    }
+                    if (i.estado === 'aceito' || i.estado === 'vinculado') {
+                      itensInt.push({
+                        rotulo: i.estado === 'aceito' ? 'Recusar vínculo' : 'Desfazer vínculo',
+                        aoEscolher: () => executar(() => api.del(`/api/vinculos/${i.id}`), 'Vínculo desfeito.')
+                      });
+                    }
+                    itensInt.push({
+                      rotulo: 'Remover da banda',
+                      aoEscolher: () => executar(() => api.del(`/api/anuncios/${a.id}/integrantes/${i.id}`), 'Integrante removido.'),
+                      perigo: true
+                    });
                     return (
-                      <li key={i.id} className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-3.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-bold text-forte">{i.nome} · {i.instrumento}</div>
-                            <div className="text-[0.8rem] text-suave">{estadoTxt}</div>
-                          </div>
+                      <li key={i.id} className="flex items-center justify-between gap-3 rounded-xl border border-borda bg-superficie p-3.5">
+                        <div className="min-w-0">
+                          <div className="truncate font-bold text-forte">{i.nome} · {i.instrumento}</div>
+                          <div className="text-[0.8rem] text-suave">{estadoTxt}</div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {(i.estado === 'sem-conta' || i.estado === 'convidado') && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  const { token } = await api.post<{ token: string }>(`/api/anuncios/${a.id}/integrantes/${i.id}/convite`);
-                                  setConviteModal({ nome: i.nome, link: `${location.origin}/convite/${token}` });
-                                  recarregarTudo();
-                                } catch (ex) { avisar(erroDe(ex), true); }
-                              }}
-                              className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte"
-                            >
-                              <Link2 className="h-3.5 w-3.5" />
-                              <span>{i.estado === 'convidado' ? 'Novo link' : 'Convidar por link'}</span>
-                            </button>
-                          )}
-                          {i.estado === 'aceito' && (
-                            <button
-                              type="button"
-                              onClick={() => executar(() => api.post(`/api/anuncios/${a.id}/integrantes/${i.id}/confirmar`), 'Vínculo confirmado.')}
-                              className="btn-tactil min-h-[44px] rounded-lg bg-marca px-3.5 text-[0.82rem] font-bold text-sobre-marca"
-                            >
-                              Confirmar vínculo
-                            </button>
-                          )}
-                          {(i.estado === 'aceito' || i.estado === 'vinculado') && (
-                            <button
-                              type="button"
-                              onClick={() => executar(() => api.del(`/api/vinculos/${i.id}`), 'Vínculo desfeito.')}
-                              className="min-h-[44px] px-2 text-[0.82rem] font-semibold text-suave underline"
-                            >
-                              {i.estado === 'aceito' ? 'Recusar' : 'Desfazer vínculo'}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => executar(() => api.del(`/api/anuncios/${a.id}/integrantes/${i.id}`), 'Integrante removido.')}
-                            className="min-h-[44px] px-2 text-[0.82rem] font-semibold text-erro"
-                          >
-                            Remover
-                          </button>
-                        </div>
+                        <MenuAcoes rotulo={`Ações para ${i.nome}`} itens={itensInt} />
                       </li>
                     );
                   })}
