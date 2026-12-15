@@ -2,7 +2,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Building2, CalendarDays, Compass, Home, LogIn, MessageSquare, Music2, UserPlus } from 'lucide-react';
+import { Bell, Building2, CalendarDays, Compass, Home, LogIn, MessageSquare, Music2, Shield, UserPlus } from 'lucide-react';
 import { api, qk } from '../lib/api.ts';
 import { useSessao } from '../lib/sessao.ts';
 import { Avatar } from './Avatar.tsx';
@@ -51,6 +51,8 @@ export function Layout() {
     if (p.startsWith('/conversa')) return 'conversas';
     if (p.startsWith('/meus-anuncios') || p === '/publicar' || p.endsWith('/editar')) return 'bandas';
     if (p.startsWith('/avisos')) return 'avisos';
+    if (p.startsWith('/admin')) return 'admin';
+    if (p.startsWith('/escola')) return 'escola';
     if (p === '/entrar') return 'entrar';
     if (p.startsWith('/cadastro')) return 'cadastro';
     return null;
@@ -62,6 +64,7 @@ export function Layout() {
   const semAbas = ROTAS_SEM_ABAS.test(location.pathname);
   const avisosBadge = contagens?.naoLidos || 0;
   const ensaiosBadge = contagens?.ensaiosPendentes || 0;
+  const itensAdmin = itensAdministrativos(usuario);
 
   return (
     <>
@@ -112,6 +115,31 @@ export function Layout() {
             </Link>
           )}
         </div>
+        {!trocaDeSenhaObrigatoria && itensAdmin.length > 0 && (
+          <nav
+            aria-label="Navegação administrativa"
+            className="mx-auto mt-2 flex max-w-[520px] items-center gap-2 border-t border-borda pt-2"
+          >
+            <span className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Gestão</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {itensAdmin.map(i => (
+                <Link
+                  key={i.id}
+                  to={i.to}
+                  aria-current={abaAtiva === i.id ? 'page' : undefined}
+                  className={`btn-tactil flex min-h-[44px] items-center gap-2 rounded-xl border px-3 text-[0.84rem] no-underline transition-colors ${
+                    abaAtiva === i.id
+                      ? 'border-marca bg-marca-tint font-bold text-marca-texto'
+                      : 'border-borda bg-superficie font-semibold text-forte'
+                  }`}
+                >
+                  <span aria-hidden="true">{i.icone}</span>
+                  <span>{i.rotulo}</span>
+                </Link>
+              ))}
+            </div>
+          </nav>
+        )}
       </header>
 
       <main
@@ -164,12 +192,25 @@ export function Layout() {
   );
 }
 
+function itensAdministrativos(usuario: ReturnType<typeof useSessao>['usuario']) {
+  if (!usuario) return [];
+  const lista: { to: string; id: 'admin' | 'escola'; rotulo: string; icone: ReactNode }[] = [];
+  if (usuario.papel === 'admin') {
+    lista.push({ to: '/admin', id: 'admin', rotulo: 'Administração', icone: <Shield className="h-5 w-5" /> });
+  }
+  if (usuario.ehGestorEscola) {
+    lista.push({ to: '/escola', id: 'escola', rotulo: 'Painel da escola', icone: <Building2 className="h-5 w-5" /> });
+  }
+  return lista;
+}
+
 type ContagensBarra = { avisos: number; ensaios: number; conversas: number };
 
 // Barra lateral do desktop (a partir de 1024 px); abaixo disso a navegação é a de abas no rodapé.
 function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contagens: ContagensBarra }) {
   const { usuario } = useSessao();
   const ehMenor = usuario?.faixaEtaria === 'menor';
+  const itensAdmin = itensAdministrativos(usuario);
   const itens: { to: string; id: string; rotulo: string; icone: ReactNode; badge?: number; logado?: boolean; soAdulto?: boolean }[] = [
     { to: '/', id: 'inicio', rotulo: 'Início', icone: <Home className="h-5 w-5" />, logado: true },
     { to: '/ensaios', id: 'ensaios', rotulo: 'Ensaios', icone: <CalendarDays className="h-5 w-5" />, badge: contagens.ensaios, logado: true },
@@ -205,16 +246,29 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
           </Link>
         ))}
       </nav>
+      {itensAdmin.length > 0 && (
+        <div className="mt-3 border-t border-borda pt-3">
+          <p className="mb-1.5 px-3 text-[0.75rem] font-bold uppercase tracking-wider text-suave">
+            Gestão
+          </p>
+          <nav aria-label="Navegação administrativa" className="grid gap-1">
+            {itensAdmin.map(i => (
+              <Link
+                key={i.id}
+                to={i.to}
+                aria-current={abaAtiva === i.id ? 'page' : undefined}
+                className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[0.92rem] no-underline transition-colors ${
+                  abaAtiva === i.id ? 'bg-marca-tint font-bold text-marca-texto' : 'font-medium text-suave hover:bg-alta hover:text-forte'
+                }`}
+              >
+                <span aria-hidden="true">{i.icone}</span>
+                <span>{i.rotulo}</span>
+              </Link>
+            ))}
+          </nav>
+        </div>
+      )}
       <div className="mt-auto grid gap-2">
-        {usuario?.ehGestorEscola && (
-          <Link
-            to="/escola"
-            className="btn-tactil flex min-h-[44px] items-center gap-2.5 rounded-xl border border-borda bg-alta px-3 text-[0.86rem] font-bold text-forte no-underline hover:bg-superficie"
-          >
-            <Building2 className="h-4 w-4 text-marca-texto" aria-hidden="true" />
-            <span>Painel da escola</span>
-          </Link>
-        )}
         {usuario ? (
           <Link
             to="/perfil"

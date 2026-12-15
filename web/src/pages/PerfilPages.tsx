@@ -127,18 +127,6 @@ export function MeuPerfilPage() {
           <span>Conta e notificações</span>
           <ChevronRight className="h-4 w-4 text-suave" aria-hidden="true" />
         </Link>
-        {usuario?.ehGestorEscola && (
-          <Link to="/escola" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-marca-texto no-underline">
-            <span>Painel da escola</span>
-            <ChevronRight className="h-4 w-4 text-marca-texto" aria-hidden="true" />
-          </Link>
-        )}
-        {usuario?.papel === 'admin' && (
-          <Link to="/admin" className="btn-tactil flex min-h-12 items-center justify-between px-4 font-semibold text-forte no-underline">
-            <span>Moderação</span>
-            <ChevronRight className="h-4 w-4 text-suave" aria-hidden="true" />
-          </Link>
-        )}
       </div>
 
       <p className="text-center text-[0.8rem] text-suave">
