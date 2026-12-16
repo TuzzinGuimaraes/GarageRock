@@ -275,6 +275,19 @@ export const ensaioParticipantes = pgTable('ensaio_participantes', {
   respondidoEm: bigint('respondido_em', { mode: 'number' })
 }, t => [primaryKey({ columns: [t.ensaioId, t.usuarioId] })]);
 
+export const bandaMusicas = pgTable('banda_musicas', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  anuncioId: bigint('anuncio_id', { mode: 'number' }).notNull().references(() => anuncios.id, { onDelete: 'cascade' }),
+  autorId: bigint('autor_id', { mode: 'number' }).notNull().references(() => usuarios.id),
+  titulo: text('titulo').notNull(),
+  artista: text('artista').notNull().default(''),
+  status: text('status').notNull().default('para_tirar'),
+  tom: text('tom').notNull().default(''),
+  links: text('links').notNull().default('[]'),
+  criadaEm: bigint('criada_em', { mode: 'number' }).notNull(),
+  atualizadaEm: bigint('atualizada_em', { mode: 'number' }).notNull()
+});
+
 export const ensaioNotas = pgTable('ensaio_notas', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   ensaioId: bigint('ensaio_id', { mode: 'number' }).notNull().references(() => ensaios.id, { onDelete: 'cascade' }),
@@ -284,6 +297,8 @@ export const ensaioNotas = pgTable('ensaio_notas', {
   concluido: smallint('concluido').notNull().default(0),
   /** Item trazido das pendências do último Ensaio (ticket 16): o item de lá. */
   trazidaDe: bigint('trazida_de', { mode: 'number' }).references((): AnyPgColumn => ensaioNotas.id, { onDelete: 'set null' }),
+  /** Música vinculada do Repertório da Banda (opcional, somente na Pauta). */
+  musicaId: bigint('musica_id', { mode: 'number' }).references(() => bandaMusicas.id, { onDelete: 'set null' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 
@@ -381,7 +396,7 @@ export const ensaioSugestoesHorario = pgTable('ensaio_sugestoes_horario', {
 export const schema = {
   usuarios, sessoes, anuncios, vagas, integrantes, contatos, interesses,
   mensagens, avisos, bloqueios, denuncias, pushAssinaturas, tentativas, errosApp, migracoes,
-  ensaios, ensaioSeries, ensaioParticipantes, ensaioNotas, estouDisponivel,
+  ensaios, ensaioSeries, ensaioParticipantes, ensaioNotas, bandaMusicas, estouDisponivel,
   ensaioEnquetes, ensaioEnqueteOpcoes, ensaioEnqueteVotos, ensaioEnqueteCandidatos,
   escolas, escolaVinculos, escolaSalas, escolaSalaBloqueios, ensaioSugestoesHorario
 };

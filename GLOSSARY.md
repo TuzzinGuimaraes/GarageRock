@@ -115,6 +115,10 @@ _Avoid_: tarefa, to-do
 Anotação dos Integrantes sobre como foi um Ensaio. Só Integrantes a veem.
 _Avoid_: feedback, ata
 
+**Repertório**:
+Lista leve de músicas que a Banda está preparando, cada uma com status (`Para tirar`, `Ensaiando` ou `Pronta`), tom/observação opcional e até 2 links externos (YouTube, Cifra Club, Spotify). Líder e Integrantes gerenciam o Repertório e levam músicas direto para a Pauta de um Ensaio com links clicáveis.
+_Avoid_: setlist pesado, biblioteca de cifras
+
 **Lembrete**:
 Aviso e push que a rotina de hora em hora manda nas 24 horas antes de um Ensaio, uma vez por Ensaio, aos Integrantes e aos Candidatos chamados, menos a quem respondeu Não vou. Leva ao Ensaio, onde dá para responder a Presença. Se a data do Ensaio muda, sai de novo para a data nova.
 _Avoid_: notificação, alarme

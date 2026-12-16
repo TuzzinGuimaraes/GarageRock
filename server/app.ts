@@ -22,6 +22,7 @@ import { criarDenuncias } from './dominio/denuncias.js';
 import { criarAdmin } from './dominio/admin.js';
 import { criarEnsaios } from './dominio/ensaios.js';
 import { criarEnquetes } from './dominio/enquetes.js';
+import { criarRepertorio } from './dominio/repertorio.js';
 import { criarEscola } from './dominio/escola.js';
 import { criarEstouDisponivel } from './dominio/estou-disponivel.js';
 import { criarLimites, type LimitesPersonalizados } from './dominio/limites.js';
@@ -104,6 +105,7 @@ export function criarApp({
   const escola = criarEscola({ db, agora, contas, banda, avisos });
   const ensaios = criarEnsaios({ db, agora, banda, avisos, escola });
   const enquetes = criarEnquetes({ db, agora, banda, avisos });
+  const repertorio = criarRepertorio({ db, agora, banda });
   const estouDisponivel = criarEstouDisponivel({ db, agora, banda });
   const contatos = criarContatos({ db, agora, anuncios, banda, estouDisponivel, avisos, ensaiosPendentes: id => ensaios.pendentesDe(id), notificar });
   const perfis = criarPerfis({ db, agora, anuncios, contatos, estouDisponivel });
@@ -435,6 +437,23 @@ export function criarApp({
   app.post('/api/convite-banda/:token/entrar', async c => c.json(await anuncios.entrarComConviteBanda(exigirSessao(c), c.req.param('token'), c.get('corpo'))));
   app.post('/api/anuncios/:id/efetivar/:contatoId', async c => {
     await anuncios.efetivarCandidato(exigirSessao(c), c.req.param('id'), c.req.param('contatoId'));
+    return c.json({ ok: true });
+  });
+
+  // ---------------- repertório leve da banda ----------------
+  app.get('/api/anuncios/:id/repertorio', async c => c.json(await repertorio.listar(exigirSessao(c), c.req.param('id'))));
+  app.post('/api/anuncios/:id/repertorio', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('repertorio', s.usuario.id);
+    return c.json(await repertorio.adicionar(s, c.req.param('id'), c.get('corpo')), 201);
+  });
+  app.patch('/api/anuncios/:id/repertorio/:musicaId', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('repertorio', s.usuario.id);
+    return c.json(await repertorio.editar(s, c.req.param('id'), c.req.param('musicaId'), c.get('corpo')));
+  });
+  app.delete('/api/anuncios/:id/repertorio/:musicaId', async c => {
+    await repertorio.remover(exigirSessao(c), c.req.param('id'), c.req.param('musicaId'));
     return c.json({ ok: true });
   });
 
@@ -817,5 +836,5 @@ export function criarApp({
   };
 
   const servidor = http.createServer(atender);
-  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, admin, escola, push, limites, observabilidade } };
+  return { app, servidor, atender, servicos: { contas, anuncios, contatos, perfis, denuncias, admin, escola, repertorio, push, limites, observabilidade } };
 }

@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MapPin, Plus, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, MapPin, Music2, Plus, X } from 'lucide-react';
 import type { Ensaio, MeuAnuncio, StatusPresenca } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -15,6 +15,7 @@ import { FolhaCancelarEnsaio, FolhaEditarEnsaio } from '../components/FolhaEdita
 import { FolhaAgendaEnsaio, FolhaCompartilharEnsaio, tentarCompartilharNativo } from '../components/FolhasEnsaioAcoes.tsx';
 import { MenuAcoes, type ItemMenu } from '../components/MenuAcoes.tsx';
 import { PendenciasDaPauta } from '../components/PendenciasDaPauta.tsx';
+import { FolhaEscolherMusicaRepertorio, LinksMusicaChips } from '../components/SecaoRepertorioBanda.tsx';
 import { SeloPresenca } from '../components/SeloPresenca.tsx';
 import { SeloSerie } from '../components/SeloSerie.tsx';
 import { CalendarioMensal } from '../components/CalendarioMensal.tsx';
@@ -67,6 +68,7 @@ export function EnsaiosPage() {
   const [editarAlvo, setEditarAlvo] = useState<Ensaio | null>(null);
   const [compartilharAlvo, setCompartilharAlvo] = useState<Ensaio | null>(null);
   const [agendaAlvo, setAgendaAlvo] = useState<Ensaio | null>(null);
+  const [repertorioEnsaioAlvo, setRepertorioEnsaioAlvo] = useState<Ensaio | null>(null);
   const [calMobAberto, setCalMobAberto] = useState(false);
   const [textoNota, setTextoNota] = useState<Record<number, string>>({});
   const [textoPauta, setTextoPauta] = useState<Record<number, string>>({});
@@ -450,14 +452,26 @@ export function EnsaiosPage() {
         {!passado ? (
           <>
             <div className="grid gap-2 rounded-xl border border-borda bg-fundo px-3 py-2.5 text-[0.82rem] text-texto">
-              <div className="flex items-center justify-between text-[0.75rem] font-bold uppercase tracking-wider text-suave">
-                <span>Pauta do ensaio</span>
-                <span>{pauta.filter(n => n.concluido).length}/{pauta.length}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[0.75rem] font-bold uppercase tracking-wider text-suave">
+                  <span>Pauta do ensaio</span>
+                  <span>{pauta.filter(n => n.concluido).length}/{pauta.length}</span>
+                </div>
+                {e.podeGerir && (
+                  <button
+                    type="button"
+                    onClick={() => setRepertorioEnsaioAlvo(e)}
+                    className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.8rem] font-bold text-marca-texto hover:bg-alta"
+                  >
+                    <Music2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Do repertório</span>
+                  </button>
+                )}
               </div>
               {pauta.length > 0 ? (
-                <ul className="grid gap-1">
+                <ul className="grid gap-1.5">
                   {pauta.map(item => (
-                    <li key={item.id}>
+                    <li key={item.id} className="grid gap-1">
                       <button
                         type="button"
                         aria-pressed={item.concluido}
@@ -472,6 +486,14 @@ export function EnsaiosPage() {
                         </span>
                         <span className={item.concluido ? 'text-suave line-through' : 'text-texto'}>{item.texto}</span>
                       </button>
+                      {item.musica && (item.musica.tom || item.musica.links.length > 0) && (
+                        <div className="grid gap-1 pb-1 pl-6">
+                          {item.musica.tom && (
+                            <p className="text-[0.78rem] text-suave">{item.musica.tom}</p>
+                          )}
+                          <LinksMusicaChips links={item.musica.links} />
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -772,6 +794,19 @@ export function EnsaiosPage() {
       {editarAlvo && <FolhaEditarEnsaio ensaio={editarAlvo} aoFechar={() => setEditarAlvo(null)} />}
       {compartilharAlvo && <FolhaCompartilharEnsaio ensaio={compartilharAlvo} aoFechar={() => setCompartilharAlvo(null)} />}
       {agendaAlvo && <FolhaAgendaEnsaio ensaio={agendaAlvo} aoFechar={() => setAgendaAlvo(null)} />}
+      {repertorioEnsaioAlvo && (
+        <FolhaEscolherMusicaRepertorio
+          bandaId={repertorioEnsaioAlvo.banda.id}
+          ensaioId={repertorioEnsaioAlvo.id}
+          jaNaPautaIds={new Set(
+            (ensaiosQuery.data?.find(x => x.id === repertorioEnsaioAlvo.id) ?? repertorioEnsaioAlvo)
+              .notas
+              .filter(n => n.momento === 'pauta' && !n.concluido && n.musica)
+              .map(n => n.musica!.id)
+          )}
+          aoFechar={() => setRepertorioEnsaioAlvo(null)}
+        />
+      )}
     </div>
   );
 }

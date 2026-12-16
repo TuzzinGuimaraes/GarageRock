@@ -2,6 +2,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import {
   anuncios,
+  bandaMusicas,
   ensaioParticipantes,
   ensaios,
   ensaioSugestoesHorario,
@@ -1200,7 +1201,7 @@ export function criarEscola({
       const autorIds = [...new Set(listaBandas.map(b => b.autorId))];
       const t = agora();
 
-      const [todosIntegrantes, todasVagasAbertas, autores, proximosEnsaios] = await Promise.all([
+      const [todosIntegrantes, todasVagasAbertas, autores, proximosEnsaios, contagensRepertorio] = await Promise.all([
         db.orm.select({
           anuncioId: integrantes.anuncioId,
           usuarioId: integrantes.usuarioId,
@@ -1235,12 +1236,21 @@ export function criarEscola({
             isNull(ensaios.canceladoEm),
             gte(ensaios.dataInicio, t - 2 * 60 * MINUTO)
           ))
-          .orderBy(asc(ensaios.dataInicio), asc(ensaios.id))
+          .orderBy(asc(ensaios.dataInicio), asc(ensaios.id)),
+        db.orm.select({
+          anuncioId: bandaMusicas.anuncioId,
+          total: sql<number>`COUNT(*)::int`,
+          prontas: sql<number>`COUNT(*) FILTER (WHERE ${bandaMusicas.status} = 'pronta')::int`
+        })
+          .from(bandaMusicas)
+          .where(inArray(bandaMusicas.anuncioId, bandaIds))
+          .groupBy(bandaMusicas.anuncioId)
       ]);
 
       const intsPor = agruparPor(todosIntegrantes, 'anuncioId');
       const comVagaAberta = new Set(todasVagasAbertas.map(v => v.anuncioId));
       const autorPor = new Map(autores.map(u => [u.id, u]));
+      const repertorioPor = new Map(contagensRepertorio.map(r => [r.anuncioId, { total: r.total, prontas: r.prontas }]));
       const proxPorBanda = new Map<number, (typeof proximosEnsaios)[number]>();
       for (const ens of proximosEnsaios) {
         if (!proxPorBanda.has(ens.anuncioId)) proxPorBanda.set(ens.anuncioId, ens);
@@ -1290,6 +1300,7 @@ export function criarEscola({
           totalIntegrantes: unicos.size,
           contemMenores,
           fechada: !b.formacaoAberta && !comVagaAberta.has(b.id),
+          repertorio: repertorioPor.get(b.id) ?? { total: 0, prontas: 0 },
           proximoEnsaio: prox ? {
             id: prox.id,
             titulo: prox.titulo,
