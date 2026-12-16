@@ -3,11 +3,13 @@
 // `integrantes.estado = 'vinculado'`. Só este arquivo conhece essas tabelas para decidir papel; trocar a tabela
 // da Banda depois é uma mudança interna daqui.
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
-import { anuncios, contatos, integrantes, usuarios } from '../db/schema.js';
+import { anuncios, bloqueios, contatos, integrantes, usuarios, vagas } from '../db/schema.js';
 import { json } from './comum.js';
 import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
-import { naoEncontrado, proibido } from '../erros.js';
+import type { ServicoAvisos } from './avisos.js';
+import { conflito, ErroHttp, naoEncontrado, proibido, recusar } from '../erros.js';
+import type { RespostaTransferirLideranca } from '../../shared/tipos.js';
 
 export type LinhaBanda = typeof anuncios.$inferSelect;
 
@@ -67,7 +69,15 @@ export function papelNaLista(
   return null;
 }
 
-export function criarBanda({ db }: { db: Banco }) {
+export function criarBanda({
+  db,
+  agora = Date.now,
+  avisos: servicoAvisos
+}: {
+  db: Banco;
+  agora?: () => number;
+  avisos?: ServicoAvisos;
+}) {
   const porId = async (id: number) => (await db.orm.select().from(anuncios).where(eq(anuncios.id, id)).limit(1))[0];
 
   async function papel(usuarioId: number, banda: { id: number; autorId: number }): Promise<PapelNaBanda> {
@@ -147,6 +157,123 @@ export function criarBanda({ db }: { db: Banco }) {
       const meu = await papel(ctx.usuario.id, banda);
       if (!pode(meu, acao, { usuarioId: ctx.usuario.id, criadorId })) throw proibido(MENSAGENS[acao]);
       return { banda, papel: meu };
+    },
+
+    /**
+     * Transfere a liderança da Banda (`anuncios.autor_id`) para um Integrante vinculado ativo em uma transação atômica.
+     * Usada tanto pelo Líder no app quanto pelo Gestor da Escola no `/escola` (ADR 0001, ADR 0002, ADR 0011).
+     */
+    async transferirLideranca(
+      bandaId: number,
+      novoLiderId: number,
+      opcoes: { atorId: number; escolaNome?: string; verificarBloqueio?: boolean }
+    ): Promise<RespostaTransferirLideranca> {
+      return db.transacao(async tx => {
+        const [banda] = await tx.select().from(anuncios)
+          .where(and(eq(anuncios.id, bandaId), isNull(anuncios.removidoEm)))
+          .for('update');
+        if (!banda) throw naoEncontrado('Banda não encontrada.');
+
+        const liderAnteriorId = banda.autorId;
+        if (novoLiderId === liderAnteriorId) throw recusar('Esta conta já é líder da banda.');
+
+        const vinculos = await tx.select().from(integrantes)
+          .where(and(eq(integrantes.anuncioId, banda.id), eq(integrantes.estado, 'vinculado')));
+        if (!vinculos.some(v => v.usuarioId === novoLiderId)) {
+          throw recusar('Escolha um integrante com conta vinculada nesta banda.');
+        }
+
+        const contasEnvolvidas = await tx.select({
+          id: usuarios.id,
+          nome: usuarios.nome,
+          faixaEtaria: usuarios.faixaEtaria,
+          suspensoEm: usuarios.suspensoEm,
+          instrumentos: usuarios.instrumentos
+        }).from(usuarios).where(inArray(usuarios.id, [novoLiderId, liderAnteriorId]));
+        const novoLider = contasEnvolvidas.find(u => u.id === novoLiderId);
+        const liderAnterior = contasEnvolvidas.find(u => u.id === liderAnteriorId);
+        if (!novoLider || novoLider.suspensoEm) throw recusar('A conta escolhida não está disponível.');
+
+        if (opcoes.verificarBloqueio) {
+          const [bloq] = await tx.select({ bloqueadorId: bloqueios.bloqueadorId }).from(bloqueios).where(or(
+            and(eq(bloqueios.bloqueadorId, liderAnteriorId), eq(bloqueios.bloqueadoId, novoLiderId)),
+            and(eq(bloqueios.bloqueadorId, novoLiderId), eq(bloqueios.bloqueadoId, liderAnteriorId))
+          )).limit(1);
+          if (bloq) throw proibido('Não é possível transferir a liderança para esta conta.');
+        }
+
+        // Contas juvenis (-18, ADR 0011) só podem liderar Bandas fechadas, sem vagas abertas nem candidaturas.
+        if (novoLider.faixaEtaria === 'menor') {
+          const [[vagaAberta], [contatoExistente]] = await Promise.all([
+            tx.select({ id: vagas.id }).from(vagas)
+              .where(and(eq(vagas.anuncioId, banda.id), eq(vagas.aberta, 1)))
+              .limit(1),
+            tx.select({ id: contatos.id }).from(contatos)
+              .where(eq(contatos.anuncioId, banda.id))
+              .limit(1)
+          ]);
+          if (banda.formacaoAberta === 1 || vagaAberta || contatoExistente) {
+            throw new ErroHttp(
+              403,
+              'Contas juvenis (-18) só podem liderar bandas fechadas, fora do Mural público.',
+              'conta-juvenil-restrita'
+            );
+          }
+        }
+
+        const t = agora();
+        const atualizadas = await tx.update(anuncios)
+          .set({ autorId: novoLiderId, atualizadoEm: t })
+          .where(and(eq(anuncios.id, banda.id), eq(anuncios.autorId, liderAnteriorId)))
+          .returning({ id: anuncios.id });
+        if (atualizadas.length !== 1) throw conflito('A liderança desta banda acabou de ser alterada.');
+
+        // Novo Líder sai de `integrantes` (evita duplicidade); antigo Líder passa a Integrante vinculado.
+        await tx.delete(integrantes).where(and(eq(integrantes.anuncioId, banda.id), eq(integrantes.usuarioId, novoLiderId)));
+        if (!vinculos.some(v => v.usuarioId === liderAnteriorId)) {
+          const instAnterior = json<string[]>(liderAnterior?.instrumentos ?? '[]', [])[0] || 'Outro';
+          await tx.insert(integrantes).values({
+            anuncioId: banda.id,
+            instrumento: instAnterior,
+            nome: liderAnterior?.nome || 'Integrante',
+            usuarioId: liderAnteriorId,
+            estado: 'vinculado',
+            papel: 'integrante',
+            aparecer: 1,
+            ordem: 0
+          });
+        }
+
+        // Se o novo Líder tinha candidatura/contato anterior na própria banda, encerra o auto-contato.
+        await tx.update(contatos)
+          .set({ encerradoPor: novoLiderId, encerradoEm: t })
+          .where(and(
+            eq(contatos.anuncioId, banda.id),
+            eq(contatos.interessadoId, novoLiderId),
+            isNull(contatos.encerradoEm)
+          ));
+
+        if (servicoAvisos) {
+          const destinatarios = new Set<number>([novoLiderId, liderAnteriorId]);
+          for (const v of vinculos) {
+            if (v.usuarioId) destinatarios.add(v.usuarioId);
+          }
+          destinatarios.delete(opcoes.atorId);
+          if (destinatarios.size) {
+            await servicoAvisos.emitir([...destinatarios].map(para => ({
+              evento: 'lideranca-transferida' as const,
+              para,
+              de: opcoes.atorId,
+              anuncioId: banda.id,
+              novoLiderNome: novoLider.nome,
+              souNovoLider: para === novoLiderId,
+              ...(opcoes.escolaNome ? { escolaNome: opcoes.escolaNome } : {})
+            })));
+          }
+        }
+
+        return { ok: true, novoLider: { id: novoLider.id, nome: novoLider.nome } };
+      });
     }
   };
 }

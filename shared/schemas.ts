@@ -578,3 +578,7 @@ export const mesReferenciaQuerySchema = z.object({
     z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Informe o mês no formato AAAA-MM.').optional()
   )
 });
+
+export const transferirLiderancaSchema = z.object({
+  novoLiderId: z.coerce.number().int().positive('Escolha o integrante que vai assumir a liderança.')
+});

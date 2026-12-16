@@ -13,7 +13,7 @@ Banda sem Vaga aberta, que não aparece no Mural e usa o app só para se organiz
 _Avoid_: banda privada, banda oculta
 
 **Líder**:
-Quem criou a Banda. Há um só por Banda.
+Quem lidera a Banda — originalmente quem a criou, podendo transferir a liderança para outro Integrante vinculado. Há um só por Banda.
 _Avoid_: autor, dono, admin da banda
 
 **Integrante**:
@@ -130,7 +130,7 @@ _Avoid_: poll, agendamento coletivo
 ## Conta e confiança
 
 **Aviso**:
-Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, Ensaio, Lembrete, Vaga nova). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
+Notícia dentro do app sobre algo que aconteceu (Candidatura, decisão, Convite aceito, transferência de liderança, Ensaio, Lembrete, Vaga nova). Pode também chegar por push. Mensagens de Conversa não viram Aviso.
 _Avoid_: notificação
 
 **Alerta de vaga**:

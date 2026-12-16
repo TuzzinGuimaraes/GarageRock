@@ -41,6 +41,7 @@ import {
   importarAlunosLoteSchema,
   mesReferenciaQuerySchema,
   recusarReservaSchema,
+  transferirLiderancaSchema,
   vincularAlunoEscolaSchema
 } from '../../shared/schemas.js';
 import { CIDADE_PILOTO, NIVEIS, REGIOES } from '../../shared/catalogo.js';
@@ -1390,6 +1391,43 @@ export function criarEscola({
 
       const todas = await this.listarBandasEscola(ctx, e.id);
       return todas.find(b => b.id === bandaId)!;
+    },
+
+    async transferirLiderancaBanda(ctx: ContextoSessao, escolaId: unknown, bandaId: unknown, entrada: unknown) {
+      const e = await exigirGestor(ctx, escolaId);
+      const bid = validarId(bandaId, 'Banda');
+      const { novoLiderId } = validar(transferirLiderancaSchema, entrada);
+
+      const [banda] = await db.orm.select({ id: anuncios.id, autorId: anuncios.autorId })
+        .from(anuncios)
+        .where(and(eq(anuncios.id, bid), isNull(anuncios.removidoEm)))
+        .limit(1);
+      if (!banda) throw naoEncontrado('Banda não encontrada.');
+
+      const vinculados = await db.orm.select({ usuarioId: integrantes.usuarioId })
+        .from(integrantes)
+        .where(and(eq(integrantes.anuncioId, banda.id), eq(integrantes.estado, 'vinculado')));
+      const integrantesIds = [...new Set([banda.autorId, ...vinculados.map(v => v.usuarioId).filter((x): x is number => Boolean(x))])];
+
+      const alunosNaBanda = await db.orm.select({ usuarioId: escolaVinculos.usuarioId })
+        .from(escolaVinculos)
+        .innerJoin(usuarios, eq(usuarios.id, escolaVinculos.usuarioId))
+        .where(and(
+          eq(escolaVinculos.escolaId, e.id),
+          eq(escolaVinculos.papel, 'aluno'),
+          isNull(escolaVinculos.removidoEm),
+          isNull(usuarios.suspensoEm),
+          inArray(escolaVinculos.usuarioId, integrantesIds)
+        ));
+      if (!alunosNaBanda.length) throw naoEncontrado('Banda não encontrada nesta escola.');
+      if (!alunosNaBanda.some(a => a.usuarioId === novoLiderId)) {
+        throw proibido('O novo líder precisa ser aluno ativo vinculado a esta escola.');
+      }
+
+      return servicoBanda.transferirLideranca(banda.id, novoLiderId, {
+        atorId: ctx.usuario.id,
+        escolaNome: e.nome
+      });
     },
 
     // ---------------- Painel do Gestor: Salas e Bloqueios ----------------

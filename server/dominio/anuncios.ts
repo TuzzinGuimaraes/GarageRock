@@ -9,7 +9,7 @@ import type { ServicoBanda } from './banda.js';
 import type { ServicoAlertaDeVagas } from './alerta-de-vagas.js';
 import type { ServicoAvisos } from './avisos.js';
 import { recusar, proibido, naoEncontrado, exigir, validar, validarId } from '../erros.js';
-import { adicionarVagaSchema, alterarVagaSchema, editarAnuncioSchema, entrarBandaSchema, regiaoSchema, integranteSchema, publicarAnuncioSchema } from '../../shared/schemas.js';
+import { adicionarVagaSchema, alterarVagaSchema, editarAnuncioSchema, entrarBandaSchema, regiaoSchema, integranteSchema, publicarAnuncioSchema, transferirLiderancaSchema } from '../../shared/schemas.js';
 import { CIDADE_PILOTO, REGIOES } from '../../shared/catalogo.js';
 import type { AnuncioDetalhe, AnuncioResumo, ConviteBandaDetalhe, ConviteDetalhe, EstadoIntegrante, MeuAnuncio, NivelVaga, PapelIntegrante, SituacaoAnuncio, Vinculo } from '../../shared/tipos.js';
 
@@ -293,6 +293,7 @@ export function criarAnuncios({
           instrumento: i.instrumento,
           nome: i.nome,
           perfilId: eu && i.estado === 'vinculado' && i.aparecer ? (i.usuarioId ?? undefined) : undefined,
+          usuarioId: souAutor && i.estado === 'vinculado' ? (i.usuarioId ?? undefined) : undefined,
           estado: (souAutor || veABanda) ? (i.estado as EstadoIntegrante) : undefined,
           papel: (souAutor || veABanda) ? (i.papel as PapelIntegrante) : undefined
         })),
@@ -592,6 +593,15 @@ export function criarAnuncios({
         await servicoAvisos.emitir([{
           evento: 'efetivado', para: cand.id, de: ctx.usuario.id, anuncioId: a.id, contatoId: c.id, instrumento
         }]);
+      });
+    },
+
+    async transferirLideranca(ctx: ContextoSessao, id: unknown, entrada: unknown) {
+      const a = await doAutor(ctx, id);
+      const { novoLiderId } = validar(transferirLiderancaSchema, entrada);
+      return servicoBanda.transferirLideranca(a.id, novoLiderId, {
+        atorId: ctx.usuario.id,
+        verificarBloqueio: true
       });
     },
 
