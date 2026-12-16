@@ -9,7 +9,9 @@ describe('referências musicais: detectarPlataforma', () => {
     expect(detectarPlataforma('https://youtu.be/dQw4w9WgXcQ')).toBe('YouTube');
   });
 
-  it('identifica Spotify, Instagram, SoundCloud, TikTok e Bandcamp', () => {
+  it('identifica Cifra Club, Spotify, Instagram, SoundCloud, TikTok e Bandcamp', () => {
+    expect(detectarPlataforma('https://www.cifraclub.com.br/legiao-urbana/tempo-perdido/')).toBe('Cifra Club');
+    expect(detectarPlataforma('https://m.cifraclub.com/nirvana/smells-like-teen-spirit/')).toBe('Cifra Club');
     expect(detectarPlataforma('https://open.spotify.com/track/123')).toBe('Spotify');
     expect(detectarPlataforma('https://spotify.com/artist/456')).toBe('Spotify');
     expect(detectarPlataforma('https://www.instagram.com/reel/abc123/')).toBe('Instagram');

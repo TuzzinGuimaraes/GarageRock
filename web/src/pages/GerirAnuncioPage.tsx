@@ -1,4 +1,4 @@
-// Gestão de anúncio em 3 abas limpas (Candidatos · Vagas · Banda) com updates otimistas e switches táteis.
+// Gestão de anúncio em abas limpas (Candidatos · Vagas · Repertório · Banda) com updates otimistas e switches táteis.
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { SeletorNivel } from '../components/SeletorNivel.tsx';
 import { ChipsDisponibilidade } from '../components/SeletorDisponibilidade.tsx';
 import { SeloCandidatura } from '../components/SeloCandidatura.tsx';
 import { FolhaAgendarEnsaio } from '../components/FolhaAgendarEnsaio.tsx';
+import { SecaoRepertorioBanda } from '../components/SecaoRepertorioBanda.tsx';
 import { MenuAcoes, type ItemMenu } from '../components/MenuAcoes.tsx';
 import { Folha, FolhaConfirmar } from '../components/Folha.tsx';
 import { SkeletonLista, SkeletonPagina } from '../components/Skeleton.tsx';
@@ -25,7 +26,43 @@ import { useDesktop } from '../lib/desktop.ts';
 import { Conversa } from './ConversaPage.tsx';
 import { LinhaSituacao } from './MeusAnunciosPage.tsx';
 
-type AbaGestao = 'candidatos' | 'vagas' | 'banda';
+type AbaGestao = 'candidatos' | 'vagas' | 'repertorio' | 'banda';
+
+function BarraAbasGestao<T extends string>({
+  rotuloAria,
+  abas,
+  ativa,
+  aoMudar,
+  colunas
+}: {
+  rotuloAria: string;
+  abas: readonly (readonly [T, string])[];
+  ativa: T;
+  aoMudar: (nova: T) => void;
+  colunas: string;
+}) {
+  return (
+    <div role="tablist" aria-label={rotuloAria} className={`grid gap-1 rounded-xl bg-alta p-1 ${colunas}`}>
+      {abas.map(([idAba, rotulo]) => {
+        const selecionada = ativa === idAba;
+        return (
+          <button
+            key={idAba}
+            type="button"
+            role="tab"
+            aria-selected={selecionada}
+            onClick={() => aoMudar(idAba)}
+            className={`btn-tactil min-h-[44px] rounded-lg px-2 text-[0.82rem] font-bold ${
+              selecionada ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
+            }`}
+          >
+            {rotulo}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function GerirAnuncioPage() {
   const { id = '' } = useParams();
@@ -37,9 +74,14 @@ export function GerirAnuncioPage() {
   const [params, setParams] = useSearchParams();
   const desktop = useDesktop();
   const abaUrl = params.get('aba');
-  const aba: AbaGestao = abaUrl === 'vagas' || abaUrl === 'banda' ? abaUrl : 'candidatos';
+  const aba: AbaGestao = ehMenor
+    ? (abaUrl === 'repertorio' ? 'repertorio' : 'banda')
+    : (abaUrl === 'vagas' || abaUrl === 'repertorio' || abaUrl === 'banda' ? abaUrl : 'candidatos');
   const candidatoUrl = params.get('candidato') || '';
-  const setAba = (nova: AbaGestao) => setParams(nova === 'candidatos' ? {} : { aba: nova });
+  const setAba = (nova: AbaGestao) => {
+    const padrao: AbaGestao = ehMenor ? 'banda' : 'candidatos';
+    setParams(nova === padrao ? {} : { aba: nova });
+  };
   const [abrirNovaVaga, setAbrirNovaVaga] = useState(false);
   const [nivelNovaVaga, setNivelNovaVaga] = useState<NivelVaga>(NIVEL_QUALQUER);
   const [nivelDaVaga, setNivelDaVaga] = useState<VagaGestao | null>(null);
@@ -171,6 +213,9 @@ export function GerirAnuncioPage() {
   }
 
   if (!souLider) {
+    const abaIntegrante: 'banda' | 'repertorio' = abaUrl === 'repertorio' ? 'repertorio' : 'banda';
+    const setAbaIntegrante = (nova: 'banda' | 'repertorio') => setParams(nova === 'banda' ? {} : { aba: nova });
+
     return (
       <div className="grid gap-4 pb-6">
         <div className="pt-2">
@@ -192,7 +237,7 @@ export function GerirAnuncioPage() {
               onClick={() => setAbrirEnsaioBanda(true)}
               className="btn-tactil inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-marca px-3 text-[0.86rem] font-bold text-sobre-marca"
             >
-              <CalendarDays className="h-4 w-4" />
+              <CalendarDays className="h-4 w-4" aria-hidden="true" />
               <span>Agendar ensaio</span>
             </button>
             <Link
@@ -204,27 +249,39 @@ export function GerirAnuncioPage() {
           </div>
         </section>
 
-        <section className="grid gap-2">
-          <h2 className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Integrantes ({det.integrantes.length + 1})</h2>
-          <ul className="grid gap-2">
-            <li className="flex items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 py-3">
-              <span className="font-bold text-forte">{det.autor.nome}</span>
-              <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-marca-texto">Líder</span>
-            </li>
-            {det.integrantes.map(i => (
-              <li key={i.id} className="flex items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 py-3">
-                <div>
-                  <div className="font-bold text-forte">{i.nome}</div>
-                  <div className="text-[0.78rem] text-suave">{i.instrumento}</div>
-                </div>
-                <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.75rem] font-bold text-suave">Integrante</span>
+        <BarraAbasGestao
+          rotuloAria="Seções da banda"
+          abas={[['banda', 'Banda'], ['repertorio', 'Repertório']] as const}
+          ativa={abaIntegrante}
+          aoMudar={setAbaIntegrante}
+          colunas="grid-cols-2"
+        />
+
+        {abaIntegrante === 'repertorio' ? (
+          <SecaoRepertorioBanda bandaId={a.id} />
+        ) : (
+          <section className="grid gap-2">
+            <h2 className="text-[0.76rem] font-bold uppercase tracking-wider text-suave">Integrantes ({det.integrantes.length + 1})</h2>
+            <ul className="grid gap-2">
+              <li className="flex items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 py-3">
+                <span className="font-bold text-forte">{det.autor.nome}</span>
+                <span className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-marca-texto">Líder</span>
               </li>
-            ))}
-          </ul>
-          <p className="text-[0.78rem] text-suave">
-            Como integrante, você pode agendar ensaios e editar anotações. Vagas e configurações são geridas pelo líder.
-          </p>
-        </section>
+              {det.integrantes.map(i => (
+                <li key={i.id} className="flex items-center justify-between rounded-xl border border-borda bg-superficie px-3.5 py-3">
+                  <div>
+                    <div className="font-bold text-forte">{i.nome}</div>
+                    <div className="text-[0.78rem] text-suave">{i.instrumento}</div>
+                  </div>
+                  <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.75rem] font-bold text-suave">Integrante</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[0.78rem] text-suave">
+              Como integrante, você pode agendar ensaios, editar anotações e cuidar do repertório. Vagas e configurações são geridas pelo líder.
+            </p>
+          </section>
+        )}
 
         <FolhaAgendarEnsaio aberto={abrirEnsaioBanda} aoFechar={() => setAbrirEnsaioBanda(false)} bandaIdInicial={a.id} />
       </div>
@@ -306,32 +363,21 @@ export function GerirAnuncioPage() {
         </div>
       ) : null}
 
-      {/* 3 Abas internas (Candidatos · Vagas · Banda) — ocultas para -18 (só banda fechada) */}
-      {!ehMenor && (
-        <div role="tablist" aria-label="Seções do anúncio" className="grid grid-cols-3 gap-1 rounded-xl bg-alta p-1">
-          {([
-            ['candidatos', `Candidatos (${interessados.length})`],
-            ['vagas', porVaga ? `Vagas (${abertasCount})` : 'Vagas'],
-            ['banda', 'Banda']
-          ] as [AbaGestao, string][]).map(([idAba, rotulo]) => {
-            const ativa = aba === idAba;
-            return (
-              <button
-                key={idAba}
-                type="button"
-                role="tab"
-                aria-selected={ativa}
-                onClick={() => setAba(idAba)}
-                className={`btn-tactil min-h-[44px] rounded-lg px-2 text-[0.82rem] font-bold ${
-                  ativa ? 'bg-superficie text-forte shadow-sm' : 'text-suave'
-                }`}
-              >
-                {rotulo}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* Abas internas: 4 para 18+ (Candidatos · Vagas · Repertório · Banda) e 2 para -18 (Banda · Repertório) */}
+      <BarraAbasGestao
+        rotuloAria={ehMenor ? 'Seções da banda' : 'Seções do anúncio'}
+        abas={ehMenor
+          ? ([['banda', 'Banda'], ['repertorio', 'Repertório']] as const)
+          : ([
+              ['candidatos', `Candidatos (${interessados.length})`],
+              ['vagas', porVaga ? `Vagas (${abertasCount})` : 'Vagas'],
+              ['repertorio', 'Repertório'],
+              ['banda', 'Banda']
+            ] as const)}
+        ativa={aba}
+        aoMudar={setAba}
+        colunas={ehMenor ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'}
+      />
 
       {/* ABA 1: CANDIDATOS */}
       {!ehMenor && aba === 'candidatos' && (
@@ -512,8 +558,11 @@ export function GerirAnuncioPage() {
         </section>
       )}
 
-      {/* ABA 3: BANDA (Integrantes e convite da banda — ações secundárias no menu ⋯ do topo e de cada integrante) */}
-      {(ehMenor || aba === 'banda') && (
+      {/* ABA REPERTÓRIO */}
+      {aba === 'repertorio' && <SecaoRepertorioBanda bandaId={a.id} />}
+
+      {/* ABA BANDA (Integrantes e convite da banda — ações secundárias no menu ⋯ do topo e de cada integrante) */}
+      {aba === 'banda' && (
         <section className="grid gap-4">
           {!a.removido && (
             <div className="grid gap-2.5">

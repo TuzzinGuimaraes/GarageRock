@@ -7,6 +7,7 @@ const TIPO_REF = { referencia: 'Referência', gravacao: 'Gravação própria' } 
 
 const ICONES_PLATAFORMA: Record<PlataformaReferencia, LucideIcon> = {
   YouTube: Play,
+  'Cifra Club': Music2,
   Spotify: Music2,
   Instagram: Video,
   SoundCloud: AudioLines,

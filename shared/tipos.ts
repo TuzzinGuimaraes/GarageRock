@@ -1,7 +1,7 @@
 // Tipos de resposta da API compartilhados entre servidor e cliente React.
 import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade } from './catalogo.js';
 import type { ExpedienteDia } from './escola-agenda.js';
-import type { FILTROS_CONTAS_ADMIN, ORIGENS_ERRO } from './schemas.js';
+import type { FILTROS_CONTAS_ADMIN, ORIGENS_ERRO, STATUS_MUSICA } from './schemas.js';
 export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade, ExpedienteDia };
 
 export interface Referencia {
@@ -345,6 +345,41 @@ export interface EnsaioParticipante {
   respondidoEm: number | null;
 }
 
+export type StatusMusica = (typeof STATUS_MUSICA)[number];
+
+export interface LinkMusica {
+  url: string;
+  rotulo: string;
+}
+
+export interface MusicaNaPauta {
+  id: number;
+  titulo: string;
+  artista: string;
+  tom: string;
+  status: StatusMusica;
+  links: LinkMusica[];
+}
+
+export interface MusicaRepertorio extends MusicaNaPauta {
+  anuncioId: number;
+  autorId: number;
+  autorNome: string;
+  podeRemover: boolean;
+  criadaEm: number;
+  atualizadaEm: number;
+}
+
+export interface RespostaRepertorio {
+  musicas: MusicaRepertorio[];
+  resumo: {
+    total: number;
+    paraTirar: number;
+    ensaiando: number;
+    prontas: number;
+  };
+}
+
 export interface EnsaioNota {
   id: number;
   autorId: number;
@@ -352,6 +387,7 @@ export interface EnsaioNota {
   momento: MomentoNota;
   texto: string;
   concluido: boolean;
+  musica?: MusicaNaPauta | null;
   criadoEm: number;
 }
 
@@ -629,6 +665,10 @@ export interface BandaEscola {
   totalIntegrantes: number;
   contemMenores: boolean;
   fechada: boolean;
+  repertorio: {
+    total: number;
+    prontas: number;
+  };
   proximoEnsaio: {
     id: number;
     titulo: string;

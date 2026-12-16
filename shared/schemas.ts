@@ -65,20 +65,22 @@ export const listaEstilos = (min = 1, max = 5) =>
     .refine(arr => arr.length >= min, { message: 'Escolha pelo menos um item em estilos.' })
     .refine(arr => arr.length <= max, { message: `Estilos: no máximo ${max}.` });
 
+const urlHttpSchema = campoTexto('Link', { min: 1, max: 500 })
+  .superRefine((val, ctx) => {
+    try {
+      const u = new URL(val);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Use um link http ou https.' });
+      }
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Use um link completo, começando com https://.' });
+    }
+  })
+  .transform(val => new URL(val).href);
+
 export const referenciaSchema = z.object({
   tipo: z.enum(TIPOS_REFERENCIA, { errorMap: () => ({ message: 'Indique se o link é referência ou gravação própria.' }) }),
-  url: campoTexto('Link', { min: 1, max: 500 })
-    .superRefine((val, ctx) => {
-      try {
-        const u = new URL(val);
-        if (u.protocol !== 'https:' && u.protocol !== 'http:') {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Use um link http ou https.' });
-        }
-      } catch {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Use um link completo, começando com https://.' });
-      }
-    })
-    .transform(val => new URL(val).href),
+  url: urlHttpSchema,
   titulo: campoTexto('Descrição do link', { max: 80 }).optional().default('')
 });
 
@@ -300,8 +302,55 @@ export const presencaEnsaioSchema = z.object({
 
 export const notaEnsaioSchema = z.object({
   momento: z.enum(['pauta', 'pos_ensaio'], { errorMap: () => ({ message: 'Tipo de anotação inválido.' }) }),
-  texto: campoTexto('Anotação', { min: 1, max: 300 })
+  texto: campoTexto('Anotação', { max: 300 }).optional().default(''),
+  musicaId: z.coerce.number().int().positive('Música inválida.').nullable().optional()
+}).superRefine((d, ctx) => {
+  if (d.musicaId && d.momento !== 'pauta') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['musicaId'], message: 'Músicas do repertório só podem ser adicionadas na Pauta.' });
+  }
+  if (!d.musicaId && d.texto.length < 1) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['texto'], message: 'Preencha anotação.' });
+  }
 });
+
+// ---------------- Repertório leve da banda ----------------
+
+export const STATUS_MUSICA = ['para_tirar', 'ensaiando', 'pronta'] as const;
+export const MAX_MUSICAS_BANDA = 100;
+
+export const statusMusicaSchema = z.enum(STATUS_MUSICA, {
+  errorMap: () => ({ message: 'Escolha um status válido (Para tirar, Ensaiando ou Pronta).' })
+});
+
+export const linkMusicaSchema = z.object({
+  url: urlHttpSchema,
+  rotulo: campoTexto('Descrição do link', { max: 60 }).optional().default('')
+});
+
+const listaLinksMusicaSchema = z
+  .array(linkMusicaSchema, { invalid_type_error: 'Links inválidos.' })
+  .max(2, 'Adicione no máximo 2 links por música.');
+
+export const linksMusicaSchema = listaLinksMusicaSchema.optional().default([]);
+
+export const criarMusicaSchema = z.object({
+  titulo: campoTexto('Nome da música', { min: 1, max: 100 }),
+  artista: campoTexto('Artista', { max: 80 }).optional().default(''),
+  status: statusMusicaSchema.optional().default('para_tirar'),
+  tom: campoTexto('Tom ou observação', { max: 200 }).optional().default(''),
+  links: linksMusicaSchema
+});
+
+export const editarMusicaSchema = z.object({
+  titulo: campoTexto('Nome da música', { min: 1, max: 100 }).optional(),
+  artista: campoTexto('Artista', { max: 80 }).optional(),
+  status: statusMusicaSchema.optional(),
+  tom: campoTexto('Tom ou observação', { max: 200 }).optional(),
+  links: listaLinksMusicaSchema.optional()
+}).refine(
+  d => d.titulo !== undefined || d.artista !== undefined || d.status !== undefined || d.tom !== undefined || d.links !== undefined,
+  { message: 'Informe pelo menos um campo para atualizar.' }
+);
 
 export const criarEnqueteEnsaioSchema = z.object({
   anuncioId: z.coerce.number().int().positive('Escolha a banda.'),

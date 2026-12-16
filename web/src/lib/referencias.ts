@@ -1,6 +1,7 @@
 // Detecção de plataforma e rótulo legível para links de referências musicais e gravações.
 export type PlataformaReferencia =
   | 'YouTube'
+  | 'Cifra Club'
   | 'Spotify'
   | 'Instagram'
   | 'SoundCloud'
@@ -10,6 +11,7 @@ export type PlataformaReferencia =
 
 const REGRAS: { plataforma: Exclude<PlataformaReferencia, 'Link'>; dominios: string[] }[] = [
   { plataforma: 'YouTube', dominios: ['youtube.com', 'youtu.be'] },
+  { plataforma: 'Cifra Club', dominios: ['cifraclub.com.br', 'cifraclub.com'] },
   { plataforma: 'Spotify', dominios: ['spotify.com'] },
   { plataforma: 'Instagram', dominios: ['instagram.com', 'instagr.am'] },
   { plataforma: 'SoundCloud', dominios: ['soundcloud.com'] },

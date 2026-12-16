@@ -60,6 +60,7 @@ export const qk = {
   ensaios: ['ensaios'] as const,
   enquetes: ['ensaios-enquetes'] as const,
   estouDisponivel: ['estou-disponivel'] as const,
+  repertorio: (bandaId: string | number) => ['repertorio', String(bandaId)] as const,
   disponiveis: (bandaId: string | number, vagaId: string | number) => ['disponiveis', String(bandaId), String(vagaId)] as const,
   minhasEscolasSalas: ['minhas-escolas-salas'] as const,
   adminEscolas: ['admin-escolas'] as const,

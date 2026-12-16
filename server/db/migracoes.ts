@@ -419,5 +419,22 @@ export const MIGRACOES: readonly (readonly string[])[] = [
     )`,
     `CREATE INDEX IF NOT EXISTS ensaios_sala_ativos ON ensaios(sala_id, data_inicio) WHERE sala_id IS NOT NULL AND cancelado_em IS NULL`,
     `CREATE INDEX IF NOT EXISTS ensaio_sugestoes_ensaio ON ensaio_sugestoes_horario(ensaio_id)`
+  ],
+  // v17: Repertório leve da banda (banda_musicas) e vínculo opcional na Pauta (ensaio_notas.musica_id).
+  [
+    `CREATE TABLE IF NOT EXISTS banda_musicas (
+      id BIGSERIAL PRIMARY KEY,
+      anuncio_id BIGINT NOT NULL REFERENCES anuncios(id) ON DELETE CASCADE,
+      autor_id BIGINT NOT NULL REFERENCES usuarios(id),
+      titulo TEXT NOT NULL,
+      artista TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'para_tirar' CHECK (status IN ('para_tirar', 'ensaiando', 'pronta')),
+      tom TEXT NOT NULL DEFAULT '',
+      links TEXT NOT NULL DEFAULT '[]',
+      criada_em BIGINT NOT NULL,
+      atualizada_em BIGINT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS banda_musicas_anuncio ON banda_musicas(anuncio_id, atualizada_em DESC)`,
+    `ALTER TABLE ensaio_notas ADD COLUMN IF NOT EXISTS musica_id BIGINT REFERENCES banda_musicas(id) ON DELETE SET NULL`
   ]
 ];

@@ -5,6 +5,7 @@ import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, or, sq
 import {
   anuncios,
   avisos,
+  bandaMusicas,
   contatos,
   ensaioNotas,
   ensaioParticipantes,
@@ -23,6 +24,7 @@ import type { Integrantes, LinhaBanda, ServicoBanda } from './banda.js';
 import type { ServicoEscola } from './escola.js';
 import { exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
 import { agruparPor, json } from './comum.js';
+import { montarMusicaNaPauta } from './repertorio.js';
 import { inicioDaJanelaDeResposta } from '../../shared/tempo.js';
 import {
   cancelarEnsaioSchema,
@@ -349,10 +351,17 @@ export function criarEnsaios({
           texto: ensaioNotas.texto,
           concluido: ensaioNotas.concluido,
           trazidaDe: ensaioNotas.trazidaDe,
+          musicaId: ensaioNotas.musicaId,
+          musicaTitulo: bandaMusicas.titulo,
+          musicaArtista: bandaMusicas.artista,
+          musicaTom: bandaMusicas.tom,
+          musicaStatus: bandaMusicas.status,
+          musicaLinks: bandaMusicas.links,
           criadoEm: ensaioNotas.criadoEm
         })
           .from(ensaioNotas)
           .innerJoin(usuarios, eq(usuarios.id, ensaioNotas.autorId))
+          .leftJoin(bandaMusicas, eq(bandaMusicas.id, ensaioNotas.musicaId))
           .where(inArray(ensaioNotas.ensaioId, ids))
           .orderBy(asc(ensaioNotas.id)),
         db.orm.select({
@@ -399,6 +408,7 @@ export function criarEnsaios({
         momento: n.momento as MomentoNota,
         texto: n.texto,
         concluido: Boolean(n.concluido),
+        musica: montarMusicaNaPauta(n),
         criadoEm: n.criadoEm
       });
 
@@ -723,7 +733,14 @@ export function criarEnsaios({
       if (jaTrazida) return { id: jaTrazida.id };
       exigir(item, 'Este item não está entre as pendências do último ensaio.');
       const [nova] = await db.orm.insert(ensaioNotas).values({
-        ensaioId: e.id, autorId: ctx.usuario.id, momento: 'pauta', texto: item.texto, concluido: 0, trazidaDe: item.id, criadoEm: agora()
+        ensaioId: e.id,
+        autorId: ctx.usuario.id,
+        momento: 'pauta',
+        texto: item.texto,
+        concluido: 0,
+        trazidaDe: item.id,
+        musicaId: item.musicaId ?? null,
+        criadoEm: agora()
       }).onConflictDoNothing().returning({ id: ensaioNotas.id });
       if (nova) return nova;
       // Outra pessoa trouxe o mesmo item ao mesmo tempo.
@@ -782,12 +799,40 @@ export function criarEnsaios({
       const e = await carregarEnsaio(id);
       await servicoBanda.exigir(ctx, e.anuncioId, 'ensaiar');
       const d = validar(notaEnsaioSchema, entrada);
+      let musicaId: number | null = null;
+      let texto = d.texto;
+
+      if (d.musicaId) {
+        const [m] = await db.orm.select({ id: bandaMusicas.id, titulo: bandaMusicas.titulo, artista: bandaMusicas.artista })
+          .from(bandaMusicas)
+          .where(and(eq(bandaMusicas.id, d.musicaId), eq(bandaMusicas.anuncioId, e.anuncioId)))
+          .limit(1);
+        if (!m) throw naoEncontrado('Música não encontrada no repertório desta banda.');
+
+        const [jaAberta] = await db.orm.select({ id: ensaioNotas.id })
+          .from(ensaioNotas)
+          .where(and(
+            eq(ensaioNotas.ensaioId, e.id),
+            eq(ensaioNotas.momento, 'pauta'),
+            eq(ensaioNotas.musicaId, m.id),
+            eq(ensaioNotas.concluido, 0)
+          ))
+          .limit(1);
+        if (jaAberta) return { id: jaAberta.id, jaExistia: true };
+
+        musicaId = m.id;
+        if (!texto) {
+          texto = (m.artista ? `${m.titulo} — ${m.artista}` : m.titulo).slice(0, 300);
+        }
+      }
+
       const [{ id: notaId }] = await db.orm.insert(ensaioNotas).values({
         ensaioId: e.id,
         autorId: ctx.usuario.id,
         momento: d.momento,
-        texto: d.texto,
+        texto,
         concluido: 0,
+        musicaId,
         criadoEm: agora()
       }).returning({ id: ensaioNotas.id });
       return { id: notaId };
