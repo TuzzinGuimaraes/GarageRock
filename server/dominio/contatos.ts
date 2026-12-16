@@ -98,7 +98,7 @@ export function criarContatos({
     if (!c) throw naoEncontrado('Conversa não encontrada.');
     const a = await servicoAnuncios.carregar(c.anuncioId);
     const eu = ctx.usuario.id;
-    if (eu !== c.interessadoId && eu !== a.autorId) throw naoEncontrado('Conversa não encontrada.');
+    if (c.interessadoId === a.autorId || (eu !== c.interessadoId && eu !== a.autorId)) throw naoEncontrado('Conversa não encontrada.');
     return { c, a, outroId: eu === a.autorId ? c.interessadoId : a.autorId };
   }
 
@@ -417,7 +417,10 @@ export function criarContatos({
       })
         .from(contatos)
         .innerJoin(anuncios, eq(anuncios.id, contatos.anuncioId))
-        .where(or(eq(contatos.interessadoId, eu), eq(anuncios.autorId, eu)));
+        .where(and(
+          ne(contatos.interessadoId, anuncios.autorId),
+          or(eq(contatos.interessadoId, eu), eq(anuncios.autorId, eu))
+        ));
 
       if (!linhas.length) return [];
       const contatoIds = linhas.map(x => x.contato.id);
@@ -481,7 +484,7 @@ export function criarContatos({
       })
         .from(contatos)
         .innerJoin(usuarios, eq(usuarios.id, contatos.interessadoId))
-        .where(eq(contatos.anuncioId, a.id))
+        .where(and(eq(contatos.anuncioId, a.id), ne(contatos.interessadoId, a.autorId)))
         .orderBy(desc(contatos.id));
 
       if (!lista.length) return [];
@@ -555,6 +558,7 @@ export function criarContatos({
           .innerJoin(contatos, eq(contatos.id, mensagens.contatoId))
           .innerJoin(anuncios, eq(anuncios.id, contatos.anuncioId))
           .where(and(
+            ne(contatos.interessadoId, anuncios.autorId),
             or(eq(contatos.interessadoId, eu), eq(anuncios.autorId, eu)),
             ne(mensagens.autorId, eu),
             sql`${mensagens.id} > CASE WHEN ${anuncios.autorId} = ${eu} THEN ${contatos.lidoAutorMsgId} ELSE ${contatos.lidoInteressadoMsgId} END`

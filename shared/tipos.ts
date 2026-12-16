@@ -86,8 +86,15 @@ export interface IntegrantePublico {
   instrumento: string;
   nome: string;
   perfilId?: number;
+  /** Exposto apenas ao Líder para integrantes vinculados (ex.: transferir liderança). */
+  usuarioId?: number;
   estado?: EstadoIntegrante;
   papel?: PapelIntegrante;
+}
+
+export interface RespostaTransferirLideranca {
+  ok: true;
+  novoLider: { id: number; nome: string };
 }
 
 export interface AnuncioResumo {
@@ -282,7 +289,8 @@ export type EventoAviso =
   | 'reserva-aprovada'
   | 'reserva-recusada'
   | 'reserva-sugestao-aceita'
-  | 'banda-criada-escola';
+  | 'banda-criada-escola'
+  | 'lideranca-transferida';
 
 export interface Aviso {
   id: number;

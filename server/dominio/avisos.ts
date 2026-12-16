@@ -38,6 +38,7 @@ interface DadosDoEvento {
   'reserva-recusada': { salaNome: string; justificativa: string; qtdSugestoes: number };
   'reserva-sugestao-aceita': { salaNome: string };
   'banda-criada-escola': { escolaNome: string; instrumento: string; ehLider: boolean };
+  'lideranca-transferida': { novoLiderNome: string; souNovoLider: boolean; escolaNome?: string };
 }
 
 interface Referencias {
@@ -78,7 +79,8 @@ const TIPO: Record<EventoAviso, TipoAviso> = {
   'reserva-aprovada': 'ensaio',
   'reserva-recusada': 'ensaio',
   'reserva-sugestao-aceita': 'ensaio',
-  'banda-criada-escola': 'convite'
+  'banda-criada-escola': 'convite',
+  'lideranca-transferida': 'convite'
 };
 
 /** O que a leitura de um Aviso traz do banco para montar o texto. */
@@ -281,7 +283,26 @@ const TEXTOS: { [E in EventoAviso]: (c: Contexto, d: DadosDoEvento[E]) => Texto 
       corpo: `A ${d.escolaNome} montou a banda "${c.banda}" com você (${d.instrumento}).`,
       url: minhaBanda(c)
     }
-  })
+  }),
+  'lideranca-transferida': (c, d) => {
+    const url = minhaBanda(c);
+    const titulo = d.souNovoLider ? `Você é líder · ${c.banda}` : `Nova liderança · ${c.banda}`;
+    const resumo = d.escolaNome
+      ? (d.souNovoLider
+        ? `definiu você como líder da banda pela ${d.escolaNome}`
+        : `definiu ${d.novoLiderNome} como novo líder da banda pela ${d.escolaNome}`)
+      : (d.souNovoLider
+        ? 'passou a liderança da banda para você'
+        : `passou a liderança da banda para ${d.novoLiderNome}`);
+    const corpo = d.escolaNome
+      ? (d.souNovoLider
+        ? `A ${d.escolaNome} definiu você como líder de "${c.banda}".`
+        : `A ${d.escolaNome} definiu ${d.novoLiderNome} como novo líder de "${c.banda}".`)
+      : (d.souNovoLider
+        ? `${c.de} passou a liderança de "${c.banda}" para você.`
+        : `${c.de} passou a liderança de "${c.banda}" para ${d.novoLiderNome}.`);
+    return { resumo, url, push: { titulo, corpo, url } };
+  }
 };
 
 const EVENTOS = new Set(Object.keys(TIPO));

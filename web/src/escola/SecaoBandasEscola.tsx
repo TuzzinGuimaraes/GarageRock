@@ -1,9 +1,9 @@
 // Seção Bandas do Painel da Escola: acompanha bandas com alunos e monta novas Bandas fechadas (inclusive -18).
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Lock, Plus, Users } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, Lock, Plus, Users } from 'lucide-react';
 import { ESTILOS, INSTRUMENTOS, type Estilo, type Instrumento } from '@shared/catalogo';
-import type { AlunoEscola, BandaEscola, EscolaResumo } from '@shared/tipos';
+import type { AlunoEscola, BandaEscola, EscolaResumo, RespostaTransferirLideranca } from '@shared/tipos';
 import { formatarDataHoraCurta, FUSO_BRASILIA } from '@shared/tempo';
 import { api, erroDe } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
@@ -15,6 +15,7 @@ export function SecaoBandasEscola({ escolas }: { escolas: EscolaResumo[] }) {
   const escolaPrincipal = escolas[0];
   const idsKey = escolas.map(e => e.id).join(',');
   const [modalMontar, setModalMontar] = useState(false);
+  const [bandaTrocarLider, setBandaTrocarLider] = useState<ComEscola<BandaEscola> | null>(null);
   const [busca, setBusca] = useState('');
 
   const bandasQuery = useQuery({
@@ -164,15 +165,27 @@ export function SecaoBandasEscola({ escolas }: { escolas: EscolaResumo[] }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 border-t border-borda pt-2.5 text-[0.82rem] text-suave">
-                <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {b.proximoEnsaio ? (
-                  <span>
-                    Próximo ensaio: <strong className="text-forte">{formatarDataHoraCurta(b.proximoEnsaio.dataInicio, { fuso: FUSO_BRASILIA })}</strong>
-                    {b.proximoEnsaio.salaNome ? ` · ${b.proximoEnsaio.salaNome}` : ''}
-                  </span>
-                ) : (
-                  <span>Nenhum ensaio agendado ainda.</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-borda pt-2.5 text-[0.82rem] text-suave">
+                <div className="flex items-center gap-2">
+                  <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {b.proximoEnsaio ? (
+                    <span>
+                      Próximo ensaio: <strong className="text-forte">{formatarDataHoraCurta(b.proximoEnsaio.dataInicio, { fuso: FUSO_BRASILIA })}</strong>
+                      {b.proximoEnsaio.salaNome ? ` · ${b.proximoEnsaio.salaNome}` : ''}
+                    </span>
+                  ) : (
+                    <span>Nenhum ensaio agendado ainda.</span>
+                  )}
+                </div>
+                {b.integrantesEscola.some(i => i.papel === 'integrante') && (
+                  <button
+                    type="button"
+                    onClick={() => setBandaTrocarLider(b)}
+                    className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-fundo px-3 text-[0.82rem] font-bold text-forte hover:bg-alta"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    Trocar líder
+                  </button>
                 )}
               </div>
             </li>
@@ -187,7 +200,120 @@ export function SecaoBandasEscola({ escolas }: { escolas: EscolaResumo[] }) {
           aoFechar={() => setModalMontar(false)}
         />
       )}
+
+      {bandaTrocarLider && (
+        <ModalTrocarLiderBanda
+          banda={bandaTrocarLider}
+          aoFechar={() => setBandaTrocarLider(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function ModalTrocarLiderBanda({
+  banda,
+  aoFechar
+}: {
+  banda: ComEscola<BandaEscola>;
+  aoFechar: () => void;
+}) {
+  const qc = useQueryClient();
+  const { avisar } = useAppUi();
+  const integrantesElegiveis = banda.integrantesEscola.filter(i => i.papel === 'integrante');
+  const primeiroElegivel = integrantesElegiveis.find(i => banda.fechada || i.faixaEtaria !== 'menor');
+  const [novoLiderId, setNovoLiderId] = useState<number | null>(primeiroElegivel?.usuarioId ?? null);
+
+  const trocarMut = useMutation({
+    mutationFn: (idDestino: number) =>
+      api.post<RespostaTransferirLideranca>(
+        `/api/escola/${banda._escolaId}/bandas/${banda.id}/transferir-lideranca`,
+        { novoLiderId: idDestino }
+      ),
+    onSuccess: res => {
+      avisar(`Liderança de "${banda.titulo}" transferida para ${res.novoLider.nome}.`);
+      qc.invalidateQueries({ queryKey: ['escola'] });
+      aoFechar();
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
+  return (
+    <ModalEscola
+      titulo="Trocar líder da banda"
+      aoFechar={aoFechar}
+      onSubmit={e => {
+        e.preventDefault();
+        if (novoLiderId && !trocarMut.isPending) trocarMut.mutate(novoLiderId);
+      }}
+      rodape={(
+        <>
+          <button
+            type="button"
+            onClick={aoFechar}
+            className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-transparent px-4 text-[0.86rem] font-bold text-forte"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={!novoLiderId || trocarMut.isPending}
+            className="btn-tactil min-h-[44px] rounded-lg bg-marca px-4 text-[0.86rem] font-bold text-sobre-marca hover:bg-marca-forte disabled:opacity-50"
+          >
+            {trocarMut.isPending ? 'Transferindo...' : 'Confirmar troca de líder'}
+          </button>
+        </>
+      )}
+    >
+      <div className="grid gap-4">
+        <p className="m-0 text-[0.88rem] text-suave">
+          Líder atual de <strong className="text-forte">{banda.titulo}</strong>: <strong className="text-forte">{banda.lider.nome}</strong>.
+          Escolha o integrante da escola que assumirá a liderança. O líder atual continuará na banda como integrante e todos serão avisados.
+        </p>
+
+        <fieldset className="m-0 grid gap-2 border-0 p-0">
+          <legend className="mb-1 text-[0.8rem] font-bold uppercase tracking-wider text-suave">Novo líder</legend>
+          {integrantesElegiveis.map(c => {
+            const bloqueadoMenor = !banda.fechada && c.faixaEtaria === 'menor';
+            const selecionado = novoLiderId === c.usuarioId;
+            return (
+              <label
+                key={c.usuarioId}
+                className={`flex min-h-[48px] cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 ${
+                  bloqueadoMenor
+                    ? 'cursor-not-allowed border-borda bg-alta opacity-60'
+                    : selecionado
+                      ? 'border-marca bg-marca-tint'
+                      : 'border-borda bg-fundo hover:bg-alta'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <input
+                    type="radio"
+                    name="novoLiderId"
+                    value={c.usuarioId}
+                    disabled={bloqueadoMenor}
+                    checked={selecionado}
+                    onChange={() => setNovoLiderId(c.usuarioId)}
+                    className="h-4 w-4 accent-marca"
+                  />
+                  <span className="grid min-w-0">
+                    <span className="truncate font-bold text-forte">{c.nome}</span>
+                    <span className="text-[0.78rem] text-suave">
+                      {c.instrumento}
+                      {bloqueadoMenor ? ' · Banda no Mural público (-18 só lidera banda fechada)' : ''}
+                    </span>
+                  </span>
+                </span>
+                {c.faixaEtaria === 'menor' && (
+                  <span className="rounded bg-azul-tint px-1.5 py-0.5 text-[0.75rem] font-bold text-azul">-18</span>
+                )}
+              </label>
+            );
+          })}
+        </fieldset>
+      </div>
+    </ModalEscola>
   );
 }
 

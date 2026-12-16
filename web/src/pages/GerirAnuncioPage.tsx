@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ChevronRight, Link2, MapPin, Pencil, Plus, UserPlus, Users } from 'lucide-react';
 import { INSTRUMENTOS, NIVEL_QUALQUER, type NivelVaga } from '@shared/catalogo';
-import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio, MusicoDisponivel, VagaGestao } from '@shared/tipos';
+import type { AnuncioDetalhe, CandidatoResumo, DecisaoCandidatura, MeuAnuncio, MusicoDisponivel, RespostaTransferirLideranca, VagaGestao } from '@shared/tipos';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { useSessao } from '../lib/sessao.ts';
@@ -90,6 +90,7 @@ export function GerirAnuncioPage() {
   const [novoIntNome, setNovoIntNome] = useState('');
   const [conviteModal, setConviteModal] = useState<{ nome: string; link: string; daBanda?: boolean } | null>(null);
   const [recusarAlvo, setRecusarAlvo] = useState<CandidatoResumo | null>(null);
+  const [transferirAlvo, setTransferirAlvo] = useState<{ usuarioId: number; nome: string } | null>(null);
   const [tryoutAlvo, setTryoutAlvo] = useState<{ contatoId: number; instrumentos: string[] } | null>(null);
   const [abrirEnsaioBanda, setAbrirEnsaioBanda] = useState(false);
 
@@ -199,6 +200,23 @@ export function GerirAnuncioPage() {
       if (ctx?.prev) qc.setQueryData(qk.interessados(id), ctx.prev);
       avisar(erroDe(e), true);
     }
+  });
+
+  const transferirMut = useMutation({
+    mutationFn: (novoLiderId: number) =>
+      api.post<RespostaTransferirLideranca>(`/api/anuncios/${det!.id}/transferir-lideranca`, { novoLiderId }),
+    onSuccess: res => {
+      setTransferirAlvo(null);
+      avisar(`Liderança transferida para ${res.novoLider.nome}. Agora você é integrante.`);
+      qc.invalidateQueries({ queryKey: qk.meusAnuncios });
+      qc.invalidateQueries({ queryKey: qk.anuncio(id) });
+      qc.invalidateQueries({ queryKey: qk.interessados(id) });
+      qc.invalidateQueries({ queryKey: qk.conversas });
+      qc.invalidateQueries({ queryKey: qk.ensaios });
+      qc.invalidateQueries({ queryKey: qk.contagens });
+      qc.invalidateQueries({ queryKey: ['anuncios'] });
+    },
+    onError: e => avisar(erroDe(e), true)
   });
 
   if (meusQuery.isLoading || detQuery.isLoading || (!ehMenor && souLider && candsQuery.isLoading)) return <SkeletonPagina />;
@@ -628,6 +646,12 @@ export function GerirAnuncioPage() {
                         aoEscolher: () => executar(() => api.post(`/api/anuncios/${a.id}/integrantes/${i.id}/confirmar`), 'Vínculo confirmado.')
                       });
                     }
+                    if (i.estado === 'vinculado' && i.usuarioId) {
+                      itensInt.push({
+                        rotulo: 'Transferir liderança',
+                        aoEscolher: () => setTransferirAlvo({ usuarioId: i.usuarioId!, nome: i.nome })
+                      });
+                    }
                     if (i.estado === 'aceito' || i.estado === 'vinculado') {
                       itensInt.push({
                         rotulo: i.estado === 'aceito' ? 'Recusar vínculo' : 'Desfazer vínculo',
@@ -797,6 +821,17 @@ export function GerirAnuncioPage() {
             msg: `${recusarAlvo.usuario.nome} foi avisado que a banda seguiu com outro perfil.`
           })}
           aoCancelar={() => setRecusarAlvo(null)}
+        />
+      )}
+
+      {transferirAlvo && (
+        <FolhaConfirmar
+          titulo={`Transferir liderança para ${transferirAlvo.nome}?`}
+          mensagem={`${transferirAlvo.nome} passará a gerenciar vagas, convites e configurações de "${a.titulo}". Você continuará na banda como integrante e todos serão avisados.`}
+          textoConfirmar={transferirMut.isPending ? 'Transferindo...' : 'Transferir liderança'}
+          carregando={transferirMut.isPending}
+          aoConfirmar={() => transferirMut.mutate(transferirAlvo.usuarioId)}
+          aoCancelar={() => setTransferirAlvo(null)}
         />
       )}
 

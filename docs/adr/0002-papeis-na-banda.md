@@ -16,8 +16,9 @@ Integrante é o Líder mais quem tem vínculo confirmado (`vinculado`). Quem ace
 | Aceitar sugestão de horário de Reserva de sala | Qualquer Integrante |
 | Repertório (listar, adicionar, editar e mudar status) | Qualquer Integrante |
 | Remover música do Repertório | Quem adicionou ou o Líder |
+| Transferir liderança da Banda | Líder (no app) ou Gestor da Escola (no `/escola`, para bandas da escola) |
 
-Não há segundo Líder nem transferência de liderança no piloto. Isso volta junto com a revisão do ADR 0001.
+Não há segundo Líder (co-liderança) no piloto; cada Banda tem sempre exatamente um Líder, transferível de forma imediata para qualquer Integrante vinculado elegível.
 
 ## Consequences
 
@@ -27,3 +28,4 @@ Não há segundo Líder nem transferência de liderança no piloto. Isso volta j
 - Enquete de ensaio: abrir exige ser Integrante; confirmar ou cancelar segue a regra de `criadorId` ou Líder em `server/dominio/banda.ts` (o servidor devolve `podeEncerrar` e a tela oculta os botões para os demais); votar exige ser Integrante atual da Banda ou Candidato chamado. Os casos ficam em `test/api/enquetes.test.ts`.
 - Reserva de sala (Painel da Escola): aceitar uma sugestão de horário enviada pela escola usa a permissão `ensaiar` em `server/dominio/banda.ts` (qualquer Integrante pode aceitar em 1 toque). Os casos positivo e negativo ficam em `test/api/escola-reservas.test.ts`.
 - Repertório leve da Banda: listar, adicionar, editar e mudar status exigem ser Integrante (`repertorio` em `server/dominio/banda.ts`, 403 para Candidatos de Tryout e estranhos); remover música exige quem adicionou (`autorId`) ou o Líder (`remover-musica` em `server/dominio/banda.ts`; o servidor devolve `podeRemover` e a tela oculta "Remover música" para os demais). Candidatos de Tryout veem apenas os links das músicas já incluídas na Pauta do Tryout. Os casos ficam em `test/api/repertorio.test.ts`.
+- Transferência de liderança: imediata e atômica em `server/dominio/banda.ts` (`transferirLideranca`). No app, exige papel `gerir` (Líder atual); em `/escola`, exige Gestor ativo da escola (ou Admin) com banda e novo líder vinculados à escola. O novo Líder deve ser Integrante `vinculado` ativo; se for conta juvenil (`-18`, ADR 0011), a Banda precisa estar fechada (sem vagas abertas nem candidaturas, senão `403 conta-juvenil-restrita`). O antigo Líder continua na Banda como Integrante `vinculado`; o novo Líder herda candidaturas/conversas abertas (saneando eventual auto-contato antigo) e toda a Banda recebe Aviso + Push (`lideranca-transferida`). Os casos ficam em `test/api/transferir-lideranca.test.ts`.

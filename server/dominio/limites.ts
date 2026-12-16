@@ -29,7 +29,8 @@ export type AcaoLimite =
   | 'criarAlunoEscola'
   | 'importarAlunosLote'
   | 'criarBandaEscola'
-  | 'repertorio';
+  | 'repertorio'
+  | 'transferirLideranca';
 
 export type LimitesPersonalizados = Partial<Record<AcaoLimite, number>>;
 
@@ -59,7 +60,8 @@ export const REGRAS_LIMITE: Record<AcaoLimite, RegraLimite> = {
   criarAlunoEscola: { max: 30, janelaMs: 1 * HORA },
   importarAlunosLote: { max: 10, janelaMs: 1 * HORA },
   criarBandaEscola: { max: 30, janelaMs: 1 * HORA },
-  repertorio: { max: 60, janelaMs: 15 * MIN }
+  repertorio: { max: 60, janelaMs: 15 * MIN },
+  transferirLideranca: { max: 10, janelaMs: 15 * MIN }
 };
 
 /** Calcula quantos segundos faltam até a janela expirar (mínimo 1 s) para o cabeçalho Retry-After. */
@@ -85,7 +87,8 @@ const PREFIXO_ACAO: Partial<Record<AcaoLimite, string>> = {
   criarAlunoEscola: 'Muitos cadastros de alunos em pouco tempo.',
   importarAlunosLote: 'Muitas importações em lote em pouco tempo.',
   criarBandaEscola: 'Muitas bandas criadas pela escola em pouco tempo.',
-  repertorio: 'Muitas alterações no repertório em pouco tempo.'
+  repertorio: 'Muitas alterações no repertório em pouco tempo.',
+  transferirLideranca: 'Muitas transferências de liderança em pouco tempo.'
 };
 
 /** Mensagem amigável de 429 indicando espera aproximada sem revelar a cota exata. */

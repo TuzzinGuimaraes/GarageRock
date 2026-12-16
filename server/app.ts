@@ -98,8 +98,8 @@ export function criarApp({
   };
   const notificar = (id: number, carga: Parameters<ServicoPush['notificar']>[1]): void => { aoFundo(push.notificar(id, carga)); };
   const contas = criarContas({ db, agora });
-  const banda = criarBanda({ db });
   const avisos = criarAvisos({ db, agora, notificar });
+  const banda = criarBanda({ db, agora, avisos });
   const alerta = criarAlertaDeVagas({ db, agora, banda, avisos, enviarPush: (id, carga) => push.notificar(id, carga), aoFundo });
   const anuncios = criarAnuncios({ db, agora, banda, alerta, avisos });
   const escola = criarEscola({ db, agora, contas, banda, avisos });
@@ -439,6 +439,11 @@ export function criarApp({
     await anuncios.efetivarCandidato(exigirSessao(c), c.req.param('id'), c.req.param('contatoId'));
     return c.json({ ok: true });
   });
+  app.post('/api/anuncios/:id/transferir-lideranca', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('transferirLideranca', s.usuario.id);
+    return c.json(await anuncios.transferirLideranca(s, c.req.param('id'), c.get('corpo')));
+  });
 
   // ---------------- repertório leve da banda ----------------
   app.get('/api/anuncios/:id/repertorio', async c => c.json(await repertorio.listar(exigirSessao(c), c.req.param('id'))));
@@ -668,6 +673,8 @@ export function criarApp({
     await limites.exigir('criarBandaEscola', s.usuario.id);
     return c.json(await escola.criarBandaEscola(s, c.req.param('id'), c.get('corpo')), 201);
   });
+  app.post('/api/escola/:id/bandas/:bandaId/transferir-lideranca', async c =>
+    c.json(await escola.transferirLiderancaBanda(exigirSessao(c), c.req.param('id'), c.req.param('bandaId'), c.get('corpo'))));
   app.get('/api/escola/:id/agenda', async c =>
     c.json(await escola.agendaSemana(exigirSessao(c), c.req.param('id'), c.req.query('semana'))));
   app.get('/api/escola/:id/visao-geral', async c =>
