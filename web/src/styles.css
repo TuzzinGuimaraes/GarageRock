@@ -216,3 +216,28 @@ html.escuro .cartaz {
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse { animation: none; }
 }
+
+@media print {
+  :root, html.escuro {
+    --cor-fundo: #ffffff;
+    --cor-superficie: #ffffff;
+    --cor-alta: #f4f2ee;
+    --cor-borda: #cfc5b3;
+    --cor-texto: #1c1b1f;
+    --cor-suave: #4a4640;
+    --cor-forte: #111013;
+    --cor-marca: #a8321f;
+    --cor-marca-texto: #a8321f;
+    --cor-ok: #276b43;
+    --cor-aviso: #86550a;
+    --cor-erro: #b3261e;
+    color-scheme: light;
+  }
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #1c1b1f !important;
+  }
+}

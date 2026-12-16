@@ -7,32 +7,36 @@ export function ModalEscola({
   aoFechar,
   rodape,
   children,
-  onSubmit
+  onSubmit,
+  bloquearFecharFora = false
 }: {
   titulo: string;
   aoFechar: () => void;
   rodape: ReactNode;
   children: ReactNode;
   onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void;
+  bloquearFecharFora?: boolean;
 }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') aoFechar(); };
+    const onKey = (e: KeyboardEvent) => { if (!bloquearFecharFora && e.key === 'Escape') aoFechar(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [aoFechar]);
+  }, [aoFechar, bloquearFecharFora]);
 
   const conteudo = (
     <>
       <div className="flex flex-none items-center justify-between gap-3 border-b border-borda px-5 py-3.5">
         <h2 className="font-display text-[1.15rem] font-bold text-forte">{titulo}</h2>
-        <button
-          type="button"
-          onClick={aoFechar}
-          aria-label="Fechar"
-          className="btn-tactil grid h-[44px] w-[44px] flex-none place-items-center rounded-lg border border-borda bg-superficie text-forte hover:bg-alta"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        {!bloquearFecharFora && (
+          <button
+            type="button"
+            onClick={aoFechar}
+            aria-label="Fechar"
+            className="btn-tactil grid h-[44px] w-[44px] flex-none place-items-center rounded-lg border border-borda bg-superficie text-forte hover:bg-alta"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
       <div className="grid flex-1 content-start gap-3.5 overflow-y-auto px-5 py-4">
         {children}
@@ -49,7 +53,7 @@ export function ModalEscola({
       aria-modal="true"
       aria-label={titulo}
       className="fixed inset-0 z-50 grid place-items-center bg-sombra/60 p-3 backdrop-blur-[1px]"
-      onMouseDown={e => { if (e.target === e.currentTarget) aoFechar(); }}
+      onMouseDown={e => { if (!bloquearFecharFora && e.target === e.currentTarget) aoFechar(); }}
     >
       {onSubmit ? (
         <form

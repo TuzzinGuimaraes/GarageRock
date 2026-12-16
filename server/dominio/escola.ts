@@ -1,5 +1,5 @@
 // Escolas parceiras, vínculos multi-escola, contas juvenis (-18, ADR 0011), salas, bloqueios, reservas e métricas.
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import {
   anuncios,
   ensaioParticipantes,
@@ -12,12 +12,13 @@ import {
   estouDisponivel,
   integrantes,
   sessoes,
-  usuarios
+  usuarios,
+  vagas
 } from '../db/schema.js';
 import { agruparPor, exigirAdmin, json, parsearDisponibilidade } from './comum.js';
 import {
   gerarCredencialTemporaria,
-  VALIDADE_SENHA_TEMPORARIA,
+  VALIDADE_SENHA_PRIMEIRO_ACESSO,
   type ContextoSessao,
   type ServicoContas
 } from './contas.js';
@@ -29,15 +30,20 @@ import { conflito, naoEncontrado, proibido, recusar, validar, validarId } from '
 import {
   adicionarGestorEscolaSchema,
   criarAlunoEscolaSchema,
+  criarBandaEscolaSchema,
   criarBloqueioSalaSchema,
   criarEscolaSchema,
   criarSalaEscolaSchema,
   editarEscolaAdminSchema,
   editarSalaEscolaSchema,
+  emailSchema,
+  importarAlunosLoteSchema,
+  mesReferenciaQuerySchema,
   recusarReservaSchema,
   vincularAlunoEscolaSchema
 } from '../../shared/schemas.js';
-import { NIVEIS, REGIOES } from '../../shared/catalogo.js';
+import { CIDADE_PILOTO, NIVEIS, REGIOES } from '../../shared/catalogo.js';
+import { normalizarInstrumentoCsv } from '../../shared/escola-csv.js';
 import {
   conflitaComBloqueio,
   expedientePadraoSemana,
@@ -59,13 +65,18 @@ import type {
   AgendaSemanaEscola,
   AlunoDisponivelEscola,
   AlunoEscola,
+  BandaEscola,
   BloqueioSala,
   EscolaAdmin,
   EscolaResumo,
+  FaixaEtaria,
   GestorEscola,
+  IntegranteBandaEscola,
+  LinhaResultadoImportacao,
   Nivel,
   Regiao,
   ReservaEscola,
+  ResultadoImportacaoLote,
   SalaEscola,
   SalaParaMusico,
   StatusReservaSala,
@@ -75,6 +86,7 @@ import type {
 
 const DIA = 86_400_000;
 const MINUTO = 60_000;
+const DIAS_PRIMEIRO_ACESSO = 7;
 
 type LinhaEscola = typeof escolas.$inferSelect;
 type LinhaSala = typeof escolaSalas.$inferSelect;
@@ -112,12 +124,31 @@ function mapearBloqueio(b: LinhaBloqueio): BloqueioSala {
   };
 }
 
-function limitesMesAtualBrasilia(agoraMs: number): { inicioMesMs: number; fimMesMs: number; rotulo: string } {
-  const p = partesDoInstante(agoraMs, { fuso: FUSO_BRASILIA });
-  const inicioMesMs = instanteDe(chaveDeData(p.ano, p.mes, 1), '00:00', { fuso: FUSO_BRASILIA });
-  const prox = deslocarMes(p.ano, p.mes, 1);
+function limitesMesBrasilia(
+  agoraMs: number,
+  mesIso?: string
+): { inicioMesMs: number; fimMesMs: number; rotulo: string; mesIso: string } {
+  const atual = partesDoInstante(agoraMs, { fuso: FUSO_BRASILIA });
+  let ano = atual.ano;
+  let mes = atual.mes;
+  if (mesIso) {
+    const [aStr, mStr] = mesIso.split('-');
+    ano = Number(aStr);
+    mes = Number(mStr);
+    const diferencaMeses = (atual.ano - ano) * 12 + (atual.mes - mes);
+    if (diferencaMeses < 0 || diferencaMeses > 12) {
+      throw recusar('Escolha o mês atual ou um dos últimos 12 meses.');
+    }
+  }
+  const inicioMesMs = instanteDe(chaveDeData(ano, mes, 1), '00:00', { fuso: FUSO_BRASILIA });
+  const prox = deslocarMes(ano, mes, 1);
   const fimMesMs = instanteDe(chaveDeData(prox.ano, prox.mes, 1), '00:00', { fuso: FUSO_BRASILIA });
-  return { inicioMesMs, fimMesMs, rotulo: `${nomeDoMes(p.mes)} ${p.ano}` };
+  return {
+    inicioMesMs,
+    fimMesMs,
+    rotulo: `${nomeDoMes(mes)} ${ano}`,
+    mesIso: `${ano}-${String(mes).padStart(2, '0')}`
+  };
 }
 
 /** Cria uma Escola parceira (e opcionalmente vincula o primeiro Gestor) — usado pelo Admin API e CLI. */
@@ -404,13 +435,16 @@ export function criarEscola({
     });
   }
 
-  async function montarSalasDaEscola(escolaId: number): Promise<SalaEscola[]> {
+  async function montarSalasDaEscola(
+    escolaId: number,
+    janela?: { inicioMesMs: number; fimMesMs: number }
+  ): Promise<SalaEscola[]> {
     const listaSalas = await db.orm.select().from(escolaSalas)
       .where(eq(escolaSalas.escolaId, escolaId))
       .orderBy(asc(escolaSalas.nome), asc(escolaSalas.id));
     if (!listaSalas.length) return [];
     const salaIds = listaSalas.map(s => s.id);
-    const { inicioMesMs, fimMesMs } = limitesMesAtualBrasilia(agora());
+    const { inicioMesMs, fimMesMs } = janela ?? limitesMesBrasilia(agora());
 
     const [bloqs, usoMes] = await Promise.all([
       db.orm.select().from(escolaSalaBloqueios)
@@ -792,7 +826,7 @@ export function criarEscola({
       return montarAlunosDaEscola(e.id);
     },
 
-    async cadastrarAluno(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<{ aluno: AlunoEscola; senhaTemporaria: string }> {
+    async cadastrarAluno(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<{ aluno: AlunoEscola; senhaTemporaria: string; validadeDias: number }> {
       const e = await exigirGestor(ctx, escolaId);
       const d = validar(criarAlunoEscolaSchema, entrada);
       const emUso = conflito('Já existe uma conta com este e-mail. Use "Vincular existente".', 'email-em-uso');
@@ -808,7 +842,7 @@ export function criarEscola({
           email: d.email,
           senhaHash: null,
           senhaTempHash: hash,
-          senhaTempExpira: t + VALIDADE_SENHA_TEMPORARIA,
+          senhaTempExpira: t + VALIDADE_SENHA_PRIMEIRO_ACESSO,
           nome: d.nome,
           instrumentos: JSON.stringify(d.instrumentos),
           regiao: e.regiao,
@@ -848,7 +882,195 @@ export function criarEscola({
           bandas: [],
           vinculadoEm: t
         },
-        senhaTemporaria: senha
+        senhaTemporaria: senha,
+        validadeDias: DIAS_PRIMEIRO_ACESSO
+      };
+    },
+
+    async importarAlunosLote(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<ResultadoImportacaoLote> {
+      const e = await exigirGestor(ctx, escolaId);
+      const { linhas: brutas } = validar(importarAlunosLoteSchema, entrada);
+      const t = agora();
+      const emailsVistos = new Set<string>();
+      const resultados: LinhaResultadoImportacao[] = [];
+
+      for (let idx = 0; idx < brutas.length; idx++) {
+        const item = brutas[idx];
+        const numLinha = typeof item.linha === 'number' && Number.isInteger(item.linha) && item.linha > 0
+          ? item.linha
+          : idx + 2;
+        const nomeBruto = typeof item.nome === 'string' ? item.nome.trim() : '';
+        const emailBruto = typeof item.email === 'string' ? item.email.trim().toLowerCase() : '';
+        const faixaEntrada = item.faixaEtaria === undefined || item.faixaEtaria === null || item.faixaEtaria === ''
+          ? 'adulto'
+          : item.faixaEtaria;
+        const faixaParaRelatorio: FaixaEtaria = faixaEntrada === 'menor' ? 'menor' : 'adulto';
+
+        const verificacaoEmail = emailSchema.safeParse(emailBruto);
+        if (!verificacaoEmail.success) {
+          resultados.push({
+            linha: numLinha,
+            nome: nomeBruto || '—',
+            email: emailBruto || '—',
+            faixaEtaria: faixaParaRelatorio,
+            status: 'erro',
+            motivo: verificacaoEmail.error.issues[0]?.message || 'Informe um e-mail válido.'
+          });
+          continue;
+        }
+        const emailNorm = verificacaoEmail.data;
+        if (emailsVistos.has(emailNorm)) {
+          resultados.push({
+            linha: numLinha,
+            nome: nomeBruto || '—',
+            email: emailNorm,
+            faixaEtaria: faixaParaRelatorio,
+            status: 'erro',
+            motivo: 'E-mail repetido neste arquivo.'
+          });
+          continue;
+        }
+        emailsVistos.add(emailNorm);
+
+        const [existente] = await db.orm.select({
+          id: usuarios.id,
+          nome: usuarios.nome,
+          email: usuarios.email,
+          faixaEtaria: usuarios.faixaEtaria,
+          suspensoEm: usuarios.suspensoEm
+        }).from(usuarios).where(eq(usuarios.email, emailNorm)).limit(1);
+
+        if (existente) {
+          if (existente.suspensoEm) {
+            resultados.push({
+              linha: numLinha,
+              nome: existente.nome,
+              email: existente.email,
+              faixaEtaria: existente.faixaEtaria === 'menor' ? 'menor' : 'adulto',
+              status: 'erro',
+              motivo: 'Esta conta está suspensa e não pode ser vinculada.'
+            });
+            continue;
+          }
+          const [jaVinculado] = await db.orm.select({ id: escolaVinculos.id }).from(escolaVinculos)
+            .where(and(
+              eq(escolaVinculos.escolaId, e.id),
+              eq(escolaVinculos.usuarioId, existente.id),
+              isNull(escolaVinculos.removidoEm)
+            )).limit(1);
+          if (jaVinculado) {
+            resultados.push({
+              linha: numLinha,
+              nome: existente.nome,
+              email: existente.email,
+              faixaEtaria: existente.faixaEtaria === 'menor' ? 'menor' : 'adulto',
+              status: 'erro',
+              motivo: 'Esta conta já está vinculada a esta escola.'
+            });
+            continue;
+          }
+          await db.orm.insert(escolaVinculos).values({
+            escolaId: e.id,
+            usuarioId: existente.id,
+            papel: 'aluno',
+            criadoPor: ctx.usuario.id,
+            criadoEm: t
+          });
+          resultados.push({
+            linha: numLinha,
+            nome: existente.nome,
+            email: existente.email,
+            faixaEtaria: existente.faixaEtaria === 'menor' ? 'menor' : 'adulto',
+            status: 'vinculado'
+          });
+          continue;
+        }
+
+        const instrumentosNormalizados = Array.isArray(item.instrumentos)
+          ? item.instrumentos.map(x => (typeof x === 'string' ? (normalizarInstrumentoCsv(x) ?? x) : x))
+          : [];
+
+        const validado = criarAlunoEscolaSchema.safeParse({
+          nome: nomeBruto,
+          email: emailNorm,
+          instrumentos: instrumentosNormalizados,
+          faixaEtaria: faixaEntrada,
+          responsavelNome: typeof item.responsavelNome === 'string' ? item.responsavelNome : '',
+          responsavelContato: typeof item.responsavelContato === 'string' ? item.responsavelContato : '',
+          consentimentoResponsavel: item.consentimentoResponsavel === true
+        });
+        if (!validado.success) {
+          resultados.push({
+            linha: numLinha,
+            nome: nomeBruto || '—',
+            email: emailNorm,
+            faixaEtaria: faixaParaRelatorio,
+            status: 'erro',
+            motivo: validado.error.issues[0]?.message || 'Dados inválidos nesta linha.'
+          });
+          continue;
+        }
+
+        const d = validado.data;
+        const ehMenor = d.faixaEtaria === 'menor';
+        const { senha, hash } = await gerarCredencialTemporaria();
+        const criado = await db.transacao(async tx => {
+          const inseridos = await tx.insert(usuarios).values({
+            email: d.email,
+            senhaHash: null,
+            senhaTempHash: hash,
+            senhaTempExpira: t + VALIDADE_SENHA_PRIMEIRO_ACESSO,
+            nome: d.nome,
+            instrumentos: JSON.stringify(d.instrumentos),
+            regiao: e.regiao,
+            maiorIdadeEm: ehMenor ? 0 : t,
+            faixaEtaria: d.faixaEtaria,
+            responsavelNome: ehMenor ? d.responsavelNome : null,
+            responsavelContato: ehMenor ? d.responsavelContato : null,
+            consentimentoResponsavelEm: ehMenor ? t : null,
+            criadoEm: t
+          }).onConflictDoNothing({ target: usuarios.email }).returning({ id: usuarios.id });
+          if (!inseridos.length) return false;
+          await tx.insert(escolaVinculos).values({
+            escolaId: e.id,
+            usuarioId: inseridos[0].id,
+            papel: 'aluno',
+            criadoPor: ctx.usuario.id,
+            criadoEm: t
+          });
+          return true;
+        });
+
+        if (!criado) {
+          resultados.push({
+            linha: numLinha,
+            nome: d.nome,
+            email: d.email,
+            faixaEtaria: d.faixaEtaria,
+            status: 'erro',
+            motivo: 'E-mail cadastrado simultaneamente; tente vincular existente.'
+          });
+          continue;
+        }
+
+        resultados.push({
+          linha: numLinha,
+          nome: d.nome,
+          email: d.email,
+          faixaEtaria: d.faixaEtaria,
+          status: 'criado',
+          senhaTemporaria: senha
+        });
+      }
+
+      const criados = resultados.filter(r => r.status === 'criado').length;
+      const vinculados = resultados.filter(r => r.status === 'vinculado').length;
+      const erros = resultados.filter(r => r.status === 'erro').length;
+
+      return {
+        resumo: { total: resultados.length, criados, vinculados, erros },
+        validadeDias: DIAS_PRIMEIRO_ACESSO,
+        linhas: resultados
       };
     },
 
@@ -936,6 +1158,227 @@ export function criarEscola({
 
       const senhaTemporaria = await contas.gerarSenhaTemporariaPorId(alvoId);
       return { senhaTemporaria };
+    },
+
+    // ---------------- Painel do Gestor: Bandas da escola ----------------
+    async listarBandasEscola(ctx: ContextoSessao, escolaId: unknown): Promise<BandaEscola[]> {
+      const e = await exigirGestor(ctx, escolaId);
+      const alunos = await db.orm.select({
+        usuarioId: usuarios.id,
+        nome: usuarios.nome,
+        faixaEtaria: usuarios.faixaEtaria,
+        instrumentos: usuarios.instrumentos
+      })
+        .from(escolaVinculos)
+        .innerJoin(usuarios, eq(usuarios.id, escolaVinculos.usuarioId))
+        .where(and(
+          eq(escolaVinculos.escolaId, e.id),
+          eq(escolaVinculos.papel, 'aluno'),
+          isNull(escolaVinculos.removidoEm),
+          isNull(usuarios.suspensoEm)
+        ));
+      if (!alunos.length) return [];
+
+      const alunoIds = alunos.map(a => a.usuarioId);
+      const alunoPor = new Map(alunos.map(a => [a.usuarioId, a]));
+
+      const vinculadosDeAlunos = await db.orm.select({ anuncioId: integrantes.anuncioId })
+        .from(integrantes)
+        .where(and(inArray(integrantes.usuarioId, alunoIds), eq(integrantes.estado, 'vinculado')));
+      const bandaIdsPorIntegrante = [...new Set(vinculadosDeAlunos.map(v => v.anuncioId))];
+
+      const condBandas = bandaIdsPorIntegrante.length
+        ? and(isNull(anuncios.removidoEm), or(inArray(anuncios.autorId, alunoIds), inArray(anuncios.id, bandaIdsPorIntegrante)))
+        : and(isNull(anuncios.removidoEm), inArray(anuncios.autorId, alunoIds));
+
+      const listaBandas = await db.orm.select().from(anuncios)
+        .where(condBandas)
+        .orderBy(desc(anuncios.publicadoEm), desc(anuncios.id));
+      if (!listaBandas.length) return [];
+
+      const bandaIds = listaBandas.map(b => b.id);
+      const autorIds = [...new Set(listaBandas.map(b => b.autorId))];
+      const t = agora();
+
+      const [todosIntegrantes, todasVagasAbertas, autores, proximosEnsaios] = await Promise.all([
+        db.orm.select({
+          anuncioId: integrantes.anuncioId,
+          usuarioId: integrantes.usuarioId,
+          nome: integrantes.nome,
+          instrumento: integrantes.instrumento,
+          faixaEtaria: usuarios.faixaEtaria
+        })
+          .from(integrantes)
+          .leftJoin(usuarios, eq(usuarios.id, integrantes.usuarioId))
+          .where(and(inArray(integrantes.anuncioId, bandaIds), eq(integrantes.estado, 'vinculado')))
+          .orderBy(asc(integrantes.ordem), asc(integrantes.id)),
+        db.orm.select({ anuncioId: vagas.anuncioId }).from(vagas)
+          .where(and(inArray(vagas.anuncioId, bandaIds), eq(vagas.aberta, 1))),
+        db.orm.select({
+          id: usuarios.id,
+          nome: usuarios.nome,
+          faixaEtaria: usuarios.faixaEtaria,
+          instrumentos: usuarios.instrumentos
+        }).from(usuarios).where(inArray(usuarios.id, autorIds)),
+        db.orm.select({
+          id: ensaios.id,
+          anuncioId: ensaios.anuncioId,
+          titulo: ensaios.titulo,
+          dataInicio: ensaios.dataInicio,
+          reservaStatus: ensaios.reservaStatus,
+          salaNome: escolaSalas.nome
+        })
+          .from(ensaios)
+          .leftJoin(escolaSalas, eq(escolaSalas.id, ensaios.salaId))
+          .where(and(
+            inArray(ensaios.anuncioId, bandaIds),
+            isNull(ensaios.canceladoEm),
+            gte(ensaios.dataInicio, t - 2 * 60 * MINUTO)
+          ))
+          .orderBy(asc(ensaios.dataInicio), asc(ensaios.id))
+      ]);
+
+      const intsPor = agruparPor(todosIntegrantes, 'anuncioId');
+      const comVagaAberta = new Set(todasVagasAbertas.map(v => v.anuncioId));
+      const autorPor = new Map(autores.map(u => [u.id, u]));
+      const proxPorBanda = new Map<number, (typeof proximosEnsaios)[number]>();
+      for (const ens of proximosEnsaios) {
+        if (!proxPorBanda.has(ens.anuncioId)) proxPorBanda.set(ens.anuncioId, ens);
+      }
+
+      return listaBandas.map(b => {
+        const autor = autorPor.get(b.autorId);
+        const ints = intsPor.get(b.id) || [];
+        const unicos = new Set<number>([b.autorId]);
+        let contemMenores = autor?.faixaEtaria === 'menor';
+        const integrantesEscola: IntegranteBandaEscola[] = [];
+
+        if (alunoPor.has(b.autorId)) {
+          const a = alunoPor.get(b.autorId)!;
+          const insts = json<string[]>(a.instrumentos, []);
+          integrantesEscola.push({
+            usuarioId: a.usuarioId,
+            nome: a.nome,
+            instrumento: insts[0] || 'Outro',
+            faixaEtaria: a.faixaEtaria === 'menor' ? 'menor' : 'adulto',
+            papel: 'lider'
+          });
+        }
+
+        for (const i of ints) {
+          if (i.usuarioId) unicos.add(i.usuarioId);
+          if (i.faixaEtaria === 'menor') contemMenores = true;
+          if (i.usuarioId && i.usuarioId !== b.autorId && alunoPor.has(i.usuarioId)) {
+            const a = alunoPor.get(i.usuarioId)!;
+            integrantesEscola.push({
+              usuarioId: a.usuarioId,
+              nome: a.nome,
+              instrumento: i.instrumento,
+              faixaEtaria: a.faixaEtaria === 'menor' ? 'menor' : 'adulto',
+              papel: 'integrante'
+            });
+          }
+        }
+
+        const prox = proxPorBanda.get(b.id) ?? null;
+        return {
+          id: b.id,
+          titulo: b.titulo,
+          estilos: json<string[]>(b.estilos, []),
+          lider: { usuarioId: b.autorId, nome: autor?.nome || 'Líder' },
+          integrantesEscola,
+          totalIntegrantes: unicos.size,
+          contemMenores,
+          fechada: !b.formacaoAberta && !comVagaAberta.has(b.id),
+          proximoEnsaio: prox ? {
+            id: prox.id,
+            titulo: prox.titulo,
+            dataInicio: prox.dataInicio,
+            salaNome: prox.salaNome ?? null,
+            reservaStatus: (prox.reservaStatus as StatusReservaSala | null) ?? null
+          } : null
+        };
+      });
+    },
+
+    async criarBandaEscola(ctx: ContextoSessao, escolaId: unknown, entrada: unknown): Promise<BandaEscola> {
+      const e = await exigirGestor(ctx, escolaId);
+      const d = validar(criarBandaEscolaSchema, entrada);
+      const ids = d.integrantes.map(i => i.usuarioId);
+
+      const alunosValidos = await db.orm.select({
+        usuarioId: usuarios.id,
+        nome: usuarios.nome,
+        faixaEtaria: usuarios.faixaEtaria
+      })
+        .from(escolaVinculos)
+        .innerJoin(usuarios, eq(usuarios.id, escolaVinculos.usuarioId))
+        .where(and(
+          eq(escolaVinculos.escolaId, e.id),
+          eq(escolaVinculos.papel, 'aluno'),
+          isNull(escolaVinculos.removidoEm),
+          isNull(usuarios.suspensoEm),
+          inArray(escolaVinculos.usuarioId, ids)
+        ));
+      if (alunosValidos.length !== ids.length) {
+        throw proibido('Todos os integrantes precisam ser alunos ativos vinculados a esta escola.');
+      }
+      const alunoPor = new Map(alunosValidos.map(a => [a.usuarioId, a]));
+      const t = agora();
+
+      const bandaId = await db.transacao(async tx => {
+        // Banda montada pela escola nasce sempre como Banda fechada (zero vagas, fora do Mural público, ADR 0011).
+        const [{ id }] = await tx.insert(anuncios).values({
+          autorId: d.liderId,
+          tipo: 'musico',
+          titulo: d.titulo,
+          cidade: CIDADE_PILOTO,
+          cidadeNorm: '',
+          bairro: '',
+          regiao: e.regiao,
+          estilos: JSON.stringify(d.estilos),
+          descricao: `Banda formada pela escola ${e.nome}.`,
+          objetivo: d.objetivo,
+          frequencia: d.frequencia,
+          horarios: 'A combinar',
+          disponibilidade: '[]',
+          referencias: '[]',
+          formacaoAberta: 0,
+          oferece: '[]',
+          pausado: 0,
+          publicadoEm: t,
+          atualizadoEm: t
+        }).returning({ id: anuncios.id });
+
+        const demais = d.integrantes.filter(i => i.usuarioId !== d.liderId);
+        if (demais.length) {
+          await tx.insert(integrantes).values(demais.map((m, ordem) => ({
+            anuncioId: id,
+            instrumento: m.instrumento,
+            nome: alunoPor.get(m.usuarioId)!.nome,
+            usuarioId: m.usuarioId,
+            estado: 'vinculado',
+            papel: 'integrante',
+            aparecer: 1,
+            ordem
+          })));
+        }
+
+        await servicoAvisos.emitir(d.integrantes.map(m => ({
+          evento: 'banda-criada-escola' as const,
+          para: m.usuarioId,
+          de: ctx.usuario.id,
+          anuncioId: id,
+          escolaNome: e.nome,
+          instrumento: m.instrumento,
+          ehLider: m.usuarioId === d.liderId
+        })));
+
+        return id;
+      });
+
+      const todas = await this.listarBandasEscola(ctx, e.id);
+      return todas.find(b => b.id === bandaId)!;
     },
 
     // ---------------- Painel do Gestor: Salas e Bloqueios ----------------
@@ -1247,14 +1690,15 @@ export function criarEscola({
       };
     },
 
-    async visaoGeral(ctx: ContextoSessao, escolaId: unknown): Promise<VisaoGeralEscola> {
+    async visaoGeral(ctx: ContextoSessao, escolaId: unknown, mesRaw?: string): Promise<VisaoGeralEscola> {
       const e = await exigirGestor(ctx, escolaId);
+      const { mes } = validar(mesReferenciaQuerySchema, { mes: mesRaw });
       const t = agora();
-      const { inicioMesMs, fimMesMs, rotulo } = limitesMesAtualBrasilia(t);
+      const { inicioMesMs, fimMesMs, rotulo, mesIso } = limitesMesBrasilia(t, mes);
 
       const [alunos, salas, reservasMes, pendentes] = await Promise.all([
         montarAlunosDaEscola(e.id),
-        montarSalasDaEscola(e.id),
+        montarSalasDaEscola(e.id, { inicioMesMs, fimMesMs }),
         montarReservasDaEscola(e.id, { intervalo: { inicioMs: inicioMesMs, fimMs: fimMesMs } }),
         montarReservasDaEscola(e.id, { status: 'pendente' })
       ]);
@@ -1312,6 +1756,7 @@ export function criarEscola({
 
       return {
         escola: escolaResumo(e),
+        mesIso,
         mesReferencia: rotulo,
         metricas: {
           totalAlunos: alunos.length,
@@ -1336,6 +1781,7 @@ export function criarEscola({
           ensaiosMes: s.ensaiosMes
         })),
         pendentes,
+        reservasMes,
         alunosDisponiveis
       };
     }
