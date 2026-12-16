@@ -2,13 +2,14 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Plus } from 'lucide-react';
+import { Copy, Plus, Upload } from 'lucide-react';
 import { INSTRUMENTOS } from '@shared/catalogo';
-import type { AlunoEscola, EscolaResumo, FaixaEtaria, GestorEscola } from '@shared/tipos';
+import type { AlunoEscola, EscolaResumo, FaixaEtaria, GestorEscola, ResultadoImportacaoLote } from '@shared/tipos';
 import { formatarDataCompleta, FUSO_BRASILIA } from '@shared/tempo';
 import { api, erroDe } from '../lib/api.ts';
 import { useAppUi } from '../lib/toast.tsx';
 import { ModalConfirmacaoEscola, ModalEscola } from './ModalEscola.tsx';
+import { ModalImportarAlunosCsv, ModalResultadoImportacao } from './ModalImportarCsv.tsx';
 import { SeletorEscolaDestino, type ComEscola } from './FiltroMultiEscolas.tsx';
 
 export interface InfoSenhaTemporaria {
@@ -16,6 +17,7 @@ export interface InfoSenhaTemporaria {
   email: string;
   senha: string;
   motivo: string;
+  validadeTexto?: string;
 }
 
 export function ModalSenhaTemporaria({
@@ -23,12 +25,14 @@ export function ModalSenhaTemporaria({
   email,
   motivo,
   senha,
+  validadeTexto = '30 minutos',
   aoFechar
 }: {
   nome: string;
   email: string;
   motivo: string;
   senha: string;
+  validadeTexto?: string;
   aoFechar: () => void;
 }) {
   const { avisar } = useAppUi();
@@ -63,7 +67,7 @@ export function ModalSenhaTemporaria({
         {senha}
       </div>
       <div className="rounded-lg bg-alta px-3.5 py-2.5 text-[0.84rem] text-texto">
-        Vale por <strong>30 minutos</strong> e uma única vez. O aluno definirá uma senha nova no primeiro acesso. Entregue presencialmente ou pelo canal oficial da escola.
+        Vale por <strong>{validadeTexto}</strong> e uma única vez. O aluno definirá uma senha nova no primeiro acesso. Entregue presencialmente ou pelo canal oficial da escola.
       </div>
     </ModalEscola>
   );
@@ -102,7 +106,7 @@ export function ModalCadastrarAluno({
   };
 
   const criarMut = useMutation({
-    mutationFn: () => api.post<{ aluno: AlunoEscola; senhaTemporaria: string }>(`/api/escola/${destinoId}/alunos`, {
+    mutationFn: () => api.post<{ aluno: AlunoEscola; senhaTemporaria: string; validadeDias?: number }>(`/api/escola/${destinoId}/alunos`, {
       nome,
       email,
       instrumentos,
@@ -118,7 +122,8 @@ export function ModalCadastrarAluno({
         nome: res.aluno.nome,
         email: res.aluno.email,
         senha: res.senhaTemporaria,
-        motivo: 'Conta criada e vinculada à escola para'
+        motivo: 'Conta criada e vinculada à escola para',
+        validadeTexto: `${res.validadeDias ?? 7} dias`
       });
     },
     onError: e => avisar(erroDe(e), true)
@@ -253,6 +258,8 @@ export function SecaoAlunosEquipe({ escolas }: { escolas: EscolaResumo[] }) {
   const [confirmarDesv, setConfirmarDesv] = useState<ComEscola<AlunoEscola> | null>(null);
   const [confirmarRemGestor, setConfirmarRemGestor] = useState<ComEscola<GestorEscola> | null>(null);
   const [senhaGerada, setSenhaGerada] = useState<InfoSenhaTemporaria | null>(null);
+  const [modalCsv, setModalCsv] = useState(false);
+  const [resultadoLote, setResultadoLote] = useState<ResultadoImportacaoLote | null>(null);
 
   const alunosQuery = useQuery({
     queryKey: ['escola', 'multi', idsKey, 'alunos'],
@@ -362,6 +369,14 @@ export function SecaoAlunosEquipe({ escolas }: { escolas: EscolaResumo[] }) {
           <p className="mt-1 text-[0.9rem] text-suave">Gerencie vínculos, senhas temporárias, contas juvenis (-18) e gestores da secretaria.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setModalCsv(true)}
+            className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-3.5 text-[0.86rem] font-bold text-forte hover:bg-alta"
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Importar CSV
+          </button>
           <button
             type="button"
             onClick={() => setModalVinc(true)}
@@ -646,7 +661,24 @@ export function SecaoAlunosEquipe({ escolas }: { escolas: EscolaResumo[] }) {
           email={senhaGerada.email}
           motivo={senhaGerada.motivo}
           senha={senhaGerada.senha}
+          validadeTexto={senhaGerada.validadeTexto}
           aoFechar={() => setSenhaGerada(null)}
+        />
+      )}
+
+      {modalCsv && (
+        <ModalImportarAlunosCsv
+          escolaId={escolaPrincipal.id}
+          escolas={escolas}
+          aoFechar={() => setModalCsv(false)}
+          aoConcluir={res => setResultadoLote(res)}
+        />
+      )}
+
+      {resultadoLote && (
+        <ModalResultadoImportacao
+          resultado={resultadoLote}
+          aoFechar={() => setResultadoLote(null)}
         />
       )}
     </div>

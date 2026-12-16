@@ -1,22 +1,26 @@
 // Painel administrativo da Escola parceira (/escola, desktop web, lazy-loaded fora do <Layout>, ADR 0004).
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
   CheckSquare,
   ChevronLeft,
+  Disc3,
+  Download,
   LayoutDashboard,
   LogOut,
   Moon,
   Music2,
   Plus,
+  Printer,
   Shield,
   Sun,
   Users
 } from 'lucide-react';
+import { gerarCsvRelatorioMensal } from '@shared/escola-csv';
 import type { EscolaResumo, ReservaEscola, SalaEscola, VisaoGeralEscola } from '@shared/tipos';
-import { chaveDoDia, FUSO_BRASILIA } from '@shared/tempo';
+import { chaveDoDia, deslocarMes, formatarDataHoraCurta, FUSO_BRASILIA, nomeDoMes, partesDoInstante } from '@shared/tempo';
 import { api, erroDe, qk } from '../lib/api.ts';
 import { useAtualizarSessao, useSessao } from '../lib/sessao.ts';
 import { useTema } from '../lib/tema.tsx';
@@ -24,16 +28,32 @@ import { useAppUi } from '../lib/toast.tsx';
 import { ModalBloqueioSala, ModalFormSala, SecaoSalas } from './SecaoSalas.tsx';
 import { ModalCadastrarAluno, ModalSenhaTemporaria, SecaoAlunosEquipe, type InfoSenhaTemporaria } from './SecaoAlunosEquipe.tsx';
 import { CartaoReservaEscola, ModalRecusarReserva, SecaoAgenda, SecaoReservas } from './SecaoReservasAgenda.tsx';
+import { SecaoBandasEscola } from './SecaoBandasEscola.tsx';
+import { baixarArquivoCsv } from './ModalImportarCsv.tsx';
 import { FiltroMultiEscolas, type ComEscola } from './FiltroMultiEscolas.tsx';
 
-type SecaoId = 'visao' | 'reservas' | 'agenda' | 'salas' | 'alunos';
+type SecaoId = 'visao' | 'reservas' | 'agenda' | 'salas' | 'bandas' | 'alunos';
 
 interface VisaoAgregada {
+  mesIso: string;
   mesReferencia: string;
   metricas: VisaoGeralEscola['metricas'];
   pendentes: ComEscola<ReservaEscola>[];
+  reservasMes: ComEscola<ReservaEscola>[];
   usoPorSala: ComEscola<VisaoGeralEscola['usoPorSala'][number]>[];
   alunosDisponiveis: ComEscola<VisaoGeralEscola['alunosDisponiveis'][number]>[];
+  brutas: { escolaNome: string; visao: VisaoGeralEscola }[];
+}
+
+function ultimos12Meses(): { iso: string; rotulo: string }[] {
+  const atual = partesDoInstante(Date.now(), { fuso: FUSO_BRASILIA });
+  return Array.from({ length: 12 }, (_, i) => {
+    const { ano, mes } = deslocarMes(atual.ano, atual.mes, -i);
+    return {
+      iso: `${ano}-${String(mes).padStart(2, '0')}`,
+      rotulo: `${nomeDoMes(mes)} ${ano}`
+    };
+  });
 }
 
 function agregarVisoes(listas: { escola: EscolaResumo; dados: VisaoGeralEscola }[]): VisaoAgregada {
@@ -70,16 +90,21 @@ function agregarVisoes(listas: { escola: EscolaResumo; dados: VisaoGeralEscola }
     zero.horasReservadasMes = Math.round((zero.horasReservadasMes + m.horasReservadasMes) * 10) / 10;
   }
   return {
+    mesIso: base.mesIso,
     mesReferencia: base.mesReferencia,
     metricas: zero,
     pendentes: listas
       .flatMap(({ escola, dados }) => dados.pendentes.map(r => ({ ...r, _escolaId: escola.id, _escolaNome: escola.nome })))
       .sort((a, b) => a.dataInicio - b.dataInicio),
+    reservasMes: listas
+      .flatMap(({ escola, dados }) => dados.reservasMes.map(r => ({ ...r, _escolaId: escola.id, _escolaNome: escola.nome })))
+      .sort((a, b) => a.dataInicio - b.dataInicio),
     usoPorSala: listas
       .flatMap(({ escola, dados }) => dados.usoPorSala.map(s => ({ ...s, _escolaId: escola.id, _escolaNome: escola.nome })))
       .sort((a, b) => b.horasMes - a.horasMes),
     alunosDisponiveis: listas
-      .flatMap(({ escola, dados }) => dados.alunosDisponiveis.map(a => ({ ...a, _escolaId: escola.id, _escolaNome: escola.nome })))
+      .flatMap(({ escola, dados }) => dados.alunosDisponiveis.map(a => ({ ...a, _escolaId: escola.id, _escolaNome: escola.nome }))),
+    brutas: listas.map(({ escola, dados }) => ({ escolaNome: escola.nome, visao: dados }))
   };
 }
 
@@ -119,12 +144,15 @@ export function EscolaPage() {
   const escolaAtiva = escolasSelecionadas[0] ?? null;
   const idsKey = escolasSelecionadas.map(e => e.id).join(',');
   const secaoParam = params.get('secao') as SecaoId | null;
-  const secao: SecaoId = (['visao', 'reservas', 'agenda', 'salas', 'alunos'] as const).includes(secaoParam as SecaoId)
+  const secao: SecaoId = (['visao', 'reservas', 'agenda', 'salas', 'bandas', 'alunos'] as const).includes(secaoParam as SecaoId)
     ? (secaoParam as SecaoId)
     : 'visao';
   const semanaIso = params.get('semana') || chaveDoDia(Date.now(), { fuso: FUSO_BRASILIA });
+  const opcoesMes = ultimos12Meses();
+  const mesParam = params.get('mes') || '';
+  const mesIso = opcoesMes.some(m => m.iso === mesParam) ? mesParam : opcoesMes[0].iso;
 
-  const irPara = (novaSecao: SecaoId, extras?: { escolaId?: number; escolaIds?: number[]; semana?: string }) => {
+  const irPara = (novaSecao: SecaoId, extras?: { escolaId?: number; escolaIds?: number[]; semana?: string; mes?: string }) => {
     const next = new URLSearchParams(params);
     next.set('secao', novaSecao);
     if (ehAdmin) {
@@ -143,20 +171,25 @@ export function EscolaPage() {
       next.set('escola', String(escolaAtiva.id));
     }
     if (extras?.semana) next.set('semana', extras.semana);
+    if (extras?.mes) {
+      if (extras.mes === opcoesMes[0].iso) next.delete('mes');
+      else next.set('mes', extras.mes);
+    }
     setParams(next);
   };
 
   const visaoQuery = useQuery({
-    queryKey: ['escola', 'multi', idsKey, 'visao-geral'],
+    queryKey: ['escola', 'multi', idsKey, 'visao-geral', mesIso],
     queryFn: async () => {
       const listas = await Promise.all(
         escolasSelecionadas.map(async e => ({
           escola: e,
-          dados: await api.get<VisaoGeralEscola>(`/api/escola/${e.id}/visao-geral`)
+          dados: await api.get<VisaoGeralEscola>(`/api/escola/${e.id}/visao-geral?mes=${mesIso}`)
         }))
       );
       return agregarVisoes(listas);
     },
+    placeholderData: keepPreviousData,
     enabled: escolasSelecionadas.length > 0
   });
 
@@ -229,6 +262,7 @@ export function EscolaPage() {
 
   const qtdPendentes = visaoQuery.data?.pendentes.length ?? 0;
   const totalSalas = visaoQuery.data?.metricas.salasTotal;
+  const totalBandas = visaoQuery.data?.metricas.bandasComAlunos;
   const totalAlunos = visaoQuery.data?.metricas.totalAlunos;
 
   const itensMenu: { id: SecaoId; rotulo: string; icone: React.ReactNode; badge?: number; destaque?: boolean }[] = [
@@ -236,12 +270,13 @@ export function EscolaPage() {
     { id: 'reservas', rotulo: 'Reservas', icone: <CheckSquare className="h-[18px] w-[18px]" aria-hidden="true" />, badge: qtdPendentes, destaque: true },
     { id: 'agenda', rotulo: 'Agenda das salas', icone: <CalendarDays className="h-[18px] w-[18px]" aria-hidden="true" /> },
     { id: 'salas', rotulo: 'Salas', icone: <Music2 className="h-[18px] w-[18px]" aria-hidden="true" />, badge: totalSalas },
+    { id: 'bandas', rotulo: 'Bandas', icone: <Disc3 className="h-[18px] w-[18px]" aria-hidden="true" />, badge: totalBandas },
     { id: 'alunos', rotulo: 'Alunos & Equipe', icone: <Users className="h-[18px] w-[18px]" aria-hidden="true" />, badge: totalAlunos }
   ];
 
   return (
-    <div className="grid min-h-screen bg-fundo text-texto lg:grid-cols-[264px_minmax(0,1fr)]">
-      <aside aria-label="Navegação do painel da escola" className="flex flex-col gap-4 border-b border-borda bg-nav px-4 py-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
+    <div className="grid min-h-screen bg-fundo text-texto lg:grid-cols-[264px_minmax(0,1fr)] print:block">
+      <aside aria-label="Navegação do painel da escola" className="no-print flex flex-col gap-4 border-b border-borda bg-nav px-4 py-5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-marca font-display text-[1rem] font-extrabold text-sobre-marca">
@@ -353,6 +388,9 @@ export function EscolaPage() {
           <SecaoVisaoGeral
             escolas={escolasSelecionadas}
             visaoQuery={visaoQuery}
+            mesIso={mesIso}
+            opcoesMes={opcoesMes}
+            aoMudarMes={novo => irPara('visao', { mes: novo })}
             aoIr={irPara}
             avisar={avisar}
           />
@@ -366,6 +404,7 @@ export function EscolaPage() {
           />
         )}
         {secao === 'salas' && <SecaoSalas escolas={escolasSelecionadas} />}
+        {secao === 'bandas' && <SecaoBandasEscola escolas={escolasSelecionadas} />}
         {secao === 'alunos' && <SecaoAlunosEquipe escolas={escolasSelecionadas} />}
       </main>
     </div>
@@ -375,11 +414,17 @@ export function EscolaPage() {
 function SecaoVisaoGeral({
   escolas,
   visaoQuery,
+  mesIso,
+  opcoesMes,
+  aoMudarMes,
   aoIr,
   avisar
 }: {
   escolas: EscolaResumo[];
   visaoQuery: ReturnType<typeof useQuery<VisaoAgregada>>;
+  mesIso: string;
+  opcoesMes: { iso: string; rotulo: string }[];
+  aoMudarMes: (mes: string) => void;
   aoIr: (secao: SecaoId) => void;
   avisar: (msg: string, erro?: boolean) => void;
 }) {
@@ -456,7 +501,38 @@ function SecaoVisaoGeral({
               : `${escolaPrincipal.nome} · ${escolaPrincipal.regiao} · ${dados.mesReferencia}`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Mês de referência"
+            value={mesIso}
+            onChange={e => aoMudarMes(e.target.value)}
+            className="min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.86rem] font-bold text-forte"
+          >
+            {opcoesMes.map(op => <option key={op.iso} value={op.iso}>{op.rotulo}</option>)}
+          </select>
+          {!escolaVazia && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  baixarArquivoCsv(gerarCsvRelatorioMensal(dados.brutas), `relatorio-escola-${dados.mesIso}.csv`);
+                  avisar('Relatório CSV exportado.');
+                }}
+                className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-3.5 text-[0.86rem] font-bold text-forte hover:bg-alta"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Exportar CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-3.5 text-[0.86rem] font-bold text-forte hover:bg-alta"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                Imprimir / Salvar PDF
+              </button>
+            </>
+          )}
           <button
             type="button"
             disabled={!salas.length}
@@ -522,7 +598,7 @@ function SecaoVisaoGeral({
           </section>
 
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-            <section className="grid gap-3 rounded-xl border border-borda bg-superficie p-4">
+            <section className="no-print grid gap-3 rounded-xl border border-borda bg-superficie p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[1.12rem] font-bold text-forte">Aguardando aprovação ({dados.pendentes.length})</h2>
                 <button type="button" onClick={() => aoIr('reservas')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte hover:bg-alta">
@@ -554,7 +630,7 @@ function SecaoVisaoGeral({
               <section className="grid gap-3 rounded-xl border border-borda bg-superficie p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-[1.12rem] font-bold text-forte">Uso das salas no mês</h2>
-                  <button type="button" onClick={() => aoIr('agenda')} className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte hover:bg-alta">
+                  <button type="button" onClick={() => aoIr('agenda')} className="no-print btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte hover:bg-alta">
                     Grade semanal
                   </button>
                 </div>
@@ -575,7 +651,7 @@ function SecaoVisaoGeral({
                 )) : <p className="m-0 text-[0.84rem] text-suave">Cadastre salas para acompanhar o uso mensal.</p>}
               </section>
 
-              <section className="grid gap-3 rounded-xl border border-borda bg-superficie p-4">
+              <section className="no-print grid gap-3 rounded-xl border border-borda bg-superficie p-4">
                 <h2 className="font-display text-[1.12rem] font-bold text-forte">
                   Alunos disponíveis para banda ({dados.alunosDisponiveis.length})
                 </h2>
@@ -604,6 +680,54 @@ function SecaoVisaoGeral({
               </section>
             </div>
           </div>
+
+          <section aria-label="Reservas do mês" className="grid gap-3 rounded-xl border border-borda bg-superficie p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-[1.12rem] font-bold text-forte">
+                Reservas de {dados.mesReferencia} ({dados.reservasMes.length})
+              </h2>
+            </div>
+            {dados.reservasMes.length > 0 ? (
+              <div className="overflow-x-auto rounded-lg border border-borda">
+                <table className="w-full border-collapse text-left text-[0.84rem]">
+                  <caption className="sr-only">Reservas de sala em {dados.mesReferencia}</caption>
+                  <thead>
+                    <tr className="border-b border-borda bg-alta text-[0.75rem] font-bold uppercase tracking-wider text-suave">
+                      <th scope="col" className="px-3 py-2">Data/Hora</th>
+                      {multi && <th scope="col" className="px-3 py-2">Escola</th>}
+                      <th scope="col" className="px-3 py-2">Sala</th>
+                      <th scope="col" className="px-3 py-2">Banda / Ensaio</th>
+                      <th scope="col" className="px-3 py-2">Duração</th>
+                      <th scope="col" className="px-3 py-2">Situação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dados.reservasMes.map(r => (
+                      <tr key={r.id} className="border-b border-borda/60 last:border-b-0">
+                        <td className="whitespace-nowrap px-3 py-2 font-semibold text-forte">
+                          {formatarDataHoraCurta(r.dataInicio, { fuso: FUSO_BRASILIA })}
+                        </td>
+                        {multi && <td className="px-3 py-2 text-suave">{r._escolaNome}</td>}
+                        <td className="px-3 py-2 text-forte">{r.salaNome}</td>
+                        <td className="px-3 py-2">
+                          <strong className="text-forte">{r.bandaTitulo}</strong>
+                          <span className="text-suave"> · {r.titulo}</span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-suave">{r.duracaoMin} min</td>
+                        <td className="px-3 py-2">
+                          {r.status === 'aprovada' && <span className="rounded-full bg-ok-tint px-2 py-0.5 text-[0.75rem] font-bold text-ok">Aprovada</span>}
+                          {r.status === 'pendente' && <span className="rounded-full bg-aviso-tint px-2 py-0.5 text-[0.75rem] font-bold text-aviso">Aguardando aprovação</span>}
+                          {r.status === 'recusada' && <span className="rounded-full bg-erro-tint px-2 py-0.5 text-[0.75rem] font-bold text-erro">Recusada</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="m-0 text-[0.84rem] text-suave">Nenhuma reserva registrada neste mês.</p>
+            )}
+          </section>
         </>
       )}
 
@@ -637,6 +761,7 @@ function SecaoVisaoGeral({
           email={senhaGerada.email}
           motivo={senhaGerada.motivo}
           senha={senhaGerada.senha}
+          validadeTexto={senhaGerada.validadeTexto}
           aoFechar={() => setSenhaGerada(null)}
         />
       )}

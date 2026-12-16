@@ -1,6 +1,6 @@
 # Recuperação de acesso por Senha temporária gerada pelo Admin ou Gestor da escola
 
-O app não envia e-mail e não dá código de recuperação no cadastro. Quem perde a senha pede ajuda, e o Admin — ou, para Alunos vinculados, um Gestor da própria Escola parceira no painel `/escola` — gera uma Senha temporária: vale uma vez e por 30 minutos, encerra as outras sessões e só permite definir uma senha nova. A mesma Senha temporária também serve como credencial de primeiro acesso quando a secretaria cadastra um novo aluno.
+O app não envia e-mail e não dá código de recuperação no cadastro. Quem perde a senha pede ajuda, e o Admin — ou, para Alunos vinculados, um Gestor da própria Escola parceira no painel `/escola` — gera uma Senha temporária: vale uma única vez, encerra as outras sessões e só permite definir uma senha nova. Para **recuperação de conta existente**, a validade é de **30 minutos**; para **primeiro acesso de aluno recém-cadastrado pela escola** (individual ou em lote CSV, sem senha anterior), a validade é de **7 dias**, para que a secretaria consiga entregar os códigos ao longo da semana sem que expirem antes da aula.
 
 Para evitar abuso, o Gestor da escola só consegue gerar Senha temporária para contas vinculadas como aluno à própria escola (nunca para contas de Admin nem para contas externas) e fica sujeito a limite de tentativas (`20` por hora por gestor). Confirmar que quem pede é o dono da conta fica com quem atende o pedido; a secretaria conhece os alunos presencialmente.
 

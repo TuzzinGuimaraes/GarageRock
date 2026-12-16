@@ -606,6 +606,11 @@ export function criarApp({
     await limites.exigir('criarAlunoEscola', s.usuario.id);
     return c.json(await escola.cadastrarAluno(s, c.req.param('id'), c.get('corpo')), 201);
   });
+  app.post('/api/escola/:id/alunos/lote', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('importarAlunosLote', s.usuario.id);
+    return c.json(await escola.importarAlunosLote(s, c.req.param('id'), c.get('corpo')), 201);
+  });
   app.post('/api/escola/:id/alunos/vincular', async c =>
     c.json(await escola.vincularAluno(exigirSessao(c), c.req.param('id'), c.get('corpo')), 201));
   app.delete('/api/escola/:id/alunos/:usuarioId', async c => {
@@ -638,10 +643,16 @@ export function criarApp({
     await escola.recusarReserva(exigirSessao(c), c.req.param('id'), c.req.param('ensaioId'), c.get('corpo'));
     return c.json({ ok: true });
   });
+  app.get('/api/escola/:id/bandas', async c => c.json(await escola.listarBandasEscola(exigirSessao(c), c.req.param('id'))));
+  app.post('/api/escola/:id/bandas', async c => {
+    const s = exigirSessao(c);
+    await limites.exigir('criarBandaEscola', s.usuario.id);
+    return c.json(await escola.criarBandaEscola(s, c.req.param('id'), c.get('corpo')), 201);
+  });
   app.get('/api/escola/:id/agenda', async c =>
     c.json(await escola.agendaSemana(exigirSessao(c), c.req.param('id'), c.req.query('semana'))));
   app.get('/api/escola/:id/visao-geral', async c =>
-    c.json(await escola.visaoGeral(exigirSessao(c), c.req.param('id'))));
+    c.json(await escola.visaoGeral(exigirSessao(c), c.req.param('id'), c.req.query('mes'))));
 
   // Salas das escolas vinculadas e aceite de sugestão de horário no app do músico
   app.get('/api/minhas-escolas/salas', async c => c.json(await escola.salasDasMinhasEscolas(exigirSessao(c))));

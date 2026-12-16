@@ -14,6 +14,7 @@ const scrypt = promisify(crypto.scrypt);
 const DIA = 86_400_000;
 export const DURACAO_SESSAO = 60 * DIA;
 export const VALIDADE_SENHA_TEMPORARIA = 30 * 60_000;
+export const VALIDADE_SENHA_PRIMEIRO_ACESSO = 7 * DIA;
 // Sem 0/O, 1/I/L: a Senha temporária é lida em voz alta ou digitada de um papel.
 const ALFABETO_TEMPORARIA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const normalizarTemporaria = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();

@@ -486,3 +486,46 @@ export const recusarReservaSchema = z.object({
   justificativa: campoTexto('Justificativa', { min: 8, max: 500 }),
   sugestoes: z.array(sugestaoHorarioInputSchema).max(3, 'Informe no máximo 3 sugestões de horário.').optional().default([])
 });
+
+export const MAX_ALUNOS_LOTE = 100;
+
+export const importarAlunosLoteSchema = z.object({
+  linhas: z.array(z.record(z.unknown()), {
+    invalid_type_error: 'Envie uma lista válida de alunos.',
+    required_error: 'Envie pelo menos um aluno para importar.'
+  })
+    .min(1, 'Envie pelo menos 1 linha para importar.')
+    .max(MAX_ALUNOS_LOTE, `Importe no máximo ${MAX_ALUNOS_LOTE} alunos por envio.`)
+});
+
+export const criarBandaEscolaSchema = z.object({
+  titulo: campoTexto('Nome da banda', { min: 3, max: 80 }),
+  estilos: listaEstilos(1, 5),
+  objetivo: campoTexto('Objetivo', { min: 2, max: 120 }).optional().default('Banda da escola'),
+  frequencia: campoTexto('Frequência', { min: 2, max: 60 }).optional().default('Semanal'),
+  liderId: z.coerce.number().int().positive('Escolha o líder da banda.'),
+  integrantes: z.array(z.object({
+    usuarioId: z.coerce.number().int().positive('Aluno inválido.'),
+    instrumento: instrumentoSchema
+  }), {
+    invalid_type_error: 'Selecione os alunos da banda.',
+    required_error: 'Selecione os alunos da banda.'
+  })
+    .min(2, 'Escolha pelo menos 2 alunos da escola.')
+    .max(12, 'No máximo 12 alunos por banda.')
+}).superRefine((d, ctx) => {
+  const ids = new Set(d.integrantes.map(i => i.usuarioId));
+  if (ids.size !== d.integrantes.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['integrantes'], message: 'Não repita o mesmo aluno na formação.' });
+  }
+  if (!ids.has(d.liderId)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['liderId'], message: 'O líder precisa estar entre os alunos selecionados.' });
+  }
+});
+
+export const mesReferenciaQuerySchema = z.object({
+  mes: z.preprocess(
+    v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Informe o mês no formato AAAA-MM.').optional()
+  )
+});

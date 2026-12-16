@@ -281,7 +281,8 @@ export type EventoAviso =
   | 'reserva-solicitada'
   | 'reserva-aprovada'
   | 'reserva-recusada'
-  | 'reserva-sugestao-aceita';
+  | 'reserva-sugestao-aceita'
+  | 'banda-criada-escola';
 
 export interface Aviso {
   id: number;
@@ -565,6 +566,7 @@ export interface AlunoDisponivelEscola {
 
 export interface VisaoGeralEscola {
   escola: EscolaResumo;
+  mesIso: string;
   mesReferencia: string;
   metricas: {
     totalAlunos: number;
@@ -583,7 +585,57 @@ export interface VisaoGeralEscola {
   };
   usoPorSala: { salaId: number; nome: string; ativa: boolean; horasMes: number; ensaiosMes: number }[];
   pendentes: ReservaEscola[];
+  reservasMes: ReservaEscola[];
   alunosDisponiveis: AlunoDisponivelEscola[];
+}
+
+export type StatusImportacaoLinha = 'criado' | 'vinculado' | 'erro';
+
+export interface LinhaResultadoImportacao {
+  linha: number;
+  nome: string;
+  email: string;
+  faixaEtaria: FaixaEtaria;
+  status: StatusImportacaoLinha;
+  senhaTemporaria?: string;
+  motivo?: string;
+}
+
+export interface ResultadoImportacaoLote {
+  resumo: {
+    total: number;
+    criados: number;
+    vinculados: number;
+    erros: number;
+  };
+  validadeDias: number;
+  linhas: LinhaResultadoImportacao[];
+}
+
+export interface IntegranteBandaEscola {
+  usuarioId: number;
+  nome: string;
+  instrumento: string;
+  faixaEtaria: FaixaEtaria;
+  papel: PapelIntegrante;
+}
+
+export interface BandaEscola {
+  id: number;
+  titulo: string;
+  estilos: string[];
+  lider: { usuarioId: number; nome: string };
+  integrantesEscola: IntegranteBandaEscola[];
+  totalIntegrantes: number;
+  contemMenores: boolean;
+  fechada: boolean;
+  proximoEnsaio: {
+    id: number;
+    titulo: string;
+    dataInicio: number;
+    salaNome: string | null;
+    reservaStatus: StatusReservaSala | null;
+  } | null;
 }
 
 export interface AgendaSemanaEscola {

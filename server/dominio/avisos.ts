@@ -37,6 +37,7 @@ interface DadosDoEvento {
   'reserva-aprovada': { salaNome: string };
   'reserva-recusada': { salaNome: string; justificativa: string; qtdSugestoes: number };
   'reserva-sugestao-aceita': { salaNome: string };
+  'banda-criada-escola': { escolaNome: string; instrumento: string; ehLider: boolean };
 }
 
 interface Referencias {
@@ -76,7 +77,8 @@ const TIPO: Record<EventoAviso, TipoAviso> = {
   'reserva-solicitada': 'ensaio',
   'reserva-aprovada': 'ensaio',
   'reserva-recusada': 'ensaio',
-  'reserva-sugestao-aceita': 'ensaio'
+  'reserva-sugestao-aceita': 'ensaio',
+  'banda-criada-escola': 'convite'
 };
 
 /** O que a leitura de um Aviso traz do banco para montar o texto. */
@@ -268,7 +270,18 @@ const TEXTOS: { [E in EventoAviso]: (c: Contexto, d: DadosDoEvento[E]) => Texto 
       corpo: `${c.banda} confirmou ${d.salaNome} para ${quando(e.dataInicio)}.`,
       url: '/escola?secao=agenda'
     }
-  } : null)
+  } : null),
+  'banda-criada-escola': (c, d) => ({
+    resumo: d.ehLider
+      ? `montou a banda "${c.banda}" pela ${d.escolaNome} com você na liderança (${d.instrumento})`
+      : `adicionou você à banda "${c.banda}" pela ${d.escolaNome} (${d.instrumento})`,
+    url: minhaBanda(c),
+    push: {
+      titulo: `Nova banda · ${c.banda}`,
+      corpo: `A ${d.escolaNome} montou a banda "${c.banda}" com você (${d.instrumento}).`,
+      url: minhaBanda(c)
+    }
+  })
 };
 
 const EVENTOS = new Set(Object.keys(TIPO));

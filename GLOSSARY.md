@@ -144,14 +144,14 @@ Relato de um perfil, Anúncio ou mensagem para o Admin analisar. Sozinha, não p
 Impede que outra conta entre em contato com quem bloqueou, em qualquer Anúncio.
 
 **Senha temporária**:
-Senha que o Admin ou um Gestor da escola (apenas para Alunos vinculados à sua escola) gera para primeiro acesso ou recuperação. Vale uma vez e por pouco tempo, encerra as outras sessões e obriga a definir uma senha nova.
+Senha que o Admin ou um Gestor da escola (apenas para Alunos vinculados à sua escola) gera para primeiro acesso ou recuperação. Vale uma vez, encerra as outras sessões e obriga a definir uma senha nova: 7 dias no primeiro acesso cadastrado pela escola e 30 minutos na recuperação de conta existente.
 
 **Escola parceira**:
 Escola de música parceira do Garage Rock, cadastrada pelo Admin, com equipe própria de Gestores, Alunos vinculados, Salas de ensaio e painel web dedicado (`/escola`).
 _Avoid_: cliente, organização
 
 **Gestor da escola**:
-Pessoa da secretaria ou coordenação pedagógica vinculada a uma Escola parceira com permissão de gestão no painel `/escola`: cadastra e desvincula Alunos vinculados, gera Senha temporária para alunos da própria escola, configura Salas de ensaio e Bloqueios de sala, aprova ou recusa Reservas de sala e acompanha métricas.
+Pessoa da secretaria ou coordenação pedagógica vinculada a uma Escola parceira com permissão de gestão no painel `/escola`: cadastra (individual ou em lote CSV) e desvincula Alunos vinculados, gera Senha temporária para alunos da própria escola, monta Bandas fechadas com alunos, configura Salas de ensaio e Bloqueios de sala, aprova ou recusa Reservas de sala e acompanha/exporta métricas mensais.
 
 **Aluno vinculado**:
 Músico adulto (18+) ou Conta juvenil (-18) vinculado a uma Escola parceira. Enxerga e pode solicitar Reserva de sala nas Salas de ensaio ativas da escola.
