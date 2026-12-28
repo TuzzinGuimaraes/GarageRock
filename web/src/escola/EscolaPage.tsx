@@ -25,6 +25,7 @@ import { api, erroDe, qk } from '../lib/api.ts';
 import { useAtualizarSessao, useSessao } from '../lib/sessao.ts';
 import { useTema } from '../lib/tema.tsx';
 import { useAppUi } from '../lib/toast.tsx';
+import { Rodape } from '../components/Rodape.tsx';
 import { ModalBloqueioSala, ModalFormSala, SecaoSalas } from './SecaoSalas.tsx';
 import { ModalCadastrarAluno, ModalSenhaTemporaria, SecaoAlunosEquipe, type InfoSenhaTemporaria } from './SecaoAlunosEquipe.tsx';
 import { CartaoReservaEscola, ModalRecusarReserva, SecaoAgenda, SecaoReservas } from './SecaoReservasAgenda.tsx';
@@ -383,30 +384,33 @@ export function EscolaPage() {
         </div>
       </aside>
 
-      <main className="mx-auto w-full max-w-[1200px] px-4 py-6 lg:px-8">
-        {secao === 'visao' && (
-          <SecaoVisaoGeral
-            escolas={escolasSelecionadas}
-            visaoQuery={visaoQuery}
-            mesIso={mesIso}
-            opcoesMes={opcoesMes}
-            aoMudarMes={novo => irPara('visao', { mes: novo })}
-            aoIr={irPara}
-            avisar={avisar}
-          />
-        )}
-        {secao === 'reservas' && <SecaoReservas escolas={escolasSelecionadas} />}
-        {secao === 'agenda' && (
-          <SecaoAgenda
-            escolas={escolasSelecionadas}
-            semanaIso={semanaIso}
-            aoMudarSemana={nova => irPara('agenda', { semana: nova })}
-          />
-        )}
-        {secao === 'salas' && <SecaoSalas escolas={escolasSelecionadas} />}
-        {secao === 'bandas' && <SecaoBandasEscola escolas={escolasSelecionadas} />}
-        {secao === 'alunos' && <SecaoAlunosEquipe escolas={escolasSelecionadas} />}
-      </main>
+      <div className="flex min-h-screen min-w-0 flex-col">
+        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 lg:px-8">
+          {secao === 'visao' && (
+            <SecaoVisaoGeral
+              escolas={escolasSelecionadas}
+              visaoQuery={visaoQuery}
+              mesIso={mesIso}
+              opcoesMes={opcoesMes}
+              aoMudarMes={novo => irPara('visao', { mes: novo })}
+              aoIr={irPara}
+              avisar={avisar}
+            />
+          )}
+          {secao === 'reservas' && <SecaoReservas escolas={escolasSelecionadas} />}
+          {secao === 'agenda' && (
+            <SecaoAgenda
+              escolas={escolasSelecionadas}
+              semanaIso={semanaIso}
+              aoMudarSemana={nova => irPara('agenda', { semana: nova })}
+            />
+          )}
+          {secao === 'salas' && <SecaoSalas escolas={escolasSelecionadas} />}
+          {secao === 'bandas' && <SecaoBandasEscola escolas={escolasSelecionadas} />}
+          {secao === 'alunos' && <SecaoAlunosEquipe escolas={escolasSelecionadas} />}
+        </main>
+        <Rodape />
+      </div>
     </div>
   );
 }

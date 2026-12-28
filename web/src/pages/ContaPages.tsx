@@ -12,6 +12,7 @@ import { useAppUi } from '../lib/toast.tsx';
 import { ehAppInstalado } from '../lib/formato.ts';
 import { destinoDepoisDoCadastro, destinoSeguro } from '../lib/volta.ts';
 import { ativarPush, desativarPush, pushAtivoNesteAparelho, suportePush } from '../lib/push.ts';
+import { BannerPortfolio } from '../components/BannerPortfolio.tsx';
 import { SeletorTema } from '../components/SeletorTema.tsx';
 import { RodapeAcao } from '../components/RodapeAcao.tsx';
 import { FolhaConfirmar } from '../components/Folha.tsx';
@@ -117,6 +118,8 @@ export function EntrarPage() {
           </div>
         )}
       </section>
+
+      <BannerPortfolio />
 
       <RodapeAcao>
         <button type="submit" form="form-entrar" disabled={enviando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">
@@ -341,6 +344,8 @@ export function CadastroPage() {
 
         <Link to={`/entrar${voltaQuery}`} className="flex min-h-[44px] items-center justify-center text-[0.88rem] font-semibold text-marca-texto underline">Já tenho conta</Link>
       </form>
+
+      <BannerPortfolio />
 
       <RodapeAcao>
         <button type="submit" form="form-cadastro" disabled={enviando} className="btn-tactil min-h-12 rounded-xl bg-marca px-4 font-bold text-sobre-marca disabled:opacity-50">

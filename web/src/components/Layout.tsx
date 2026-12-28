@@ -8,6 +8,7 @@ import { lerSecaoAdmin, SUBMENU_ADMIN, type AbaGestaoId } from '../lib/admin-nav
 import { useSessao } from '../lib/sessao.ts';
 import { Avatar } from './Avatar.tsx';
 import { Folha } from './Folha.tsx';
+import { Rodape } from './Rodape.tsx';
 import { SkeletonPagina } from './Skeleton.tsx';
 import type { Contagens } from '@shared/tipos';
 
@@ -77,7 +78,8 @@ export function Layout() {
     <>
       <a href="#conteudo" className="sr-only focus:not-sr-only">Ir para o conteúdo</a>
 
-      <header className={`sticky top-0 z-20 border-b ${trocaDeSenhaObrigatoria ? '' : 'lg:hidden'} border-borda bg-nav/95 pb-2 pl-4 pr-3 pt-[max(8px,env(safe-area-inset-top))] backdrop-blur`}>
+      <div className={`flex min-h-dvh flex-col ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}>
+        <header className={`sticky top-0 z-20 border-b ${trocaDeSenhaObrigatoria ? '' : 'lg:hidden'} border-borda bg-nav/95 pb-2 pl-4 pr-3 pt-[max(8px,env(safe-area-inset-top))] backdrop-blur`}>
         <div className="mx-auto flex max-w-[520px] items-center justify-between gap-2">
           <Link to="/" className="flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-forte no-underline">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-marca text-[0.78rem] font-extrabold tracking-tight text-sobre-marca">
@@ -192,15 +194,18 @@ export function Layout() {
         </Folha>
       )}
 
-      <main
-        id="conteudo"
-        tabIndex={-1}
-        className={`px-4 ${semAbas ? 'pb-[calc(136px+env(safe-area-inset-bottom))]' : 'pb-[calc(var(--abas)+36px+env(safe-area-inset-bottom))] lg:pb-10'} lg:px-8 ${trocaDeSenhaObrigatoria ? '' : 'lg:ml-[var(--lateral)]'}`}
-      >
-        <div className={`mx-auto max-w-[520px] ${largo ? 'lg:max-w-[1200px]' : 'lg:max-w-[760px]'}`}>
-          <Outlet />
-        </div>
-      </main>
+        <main
+          id="conteudo"
+          tabIndex={-1}
+          className={`flex-1 px-4 ${semAbas ? 'pb-[calc(136px+env(safe-area-inset-bottom))]' : 'pb-10'} lg:px-8`}
+        >
+          <div className={`mx-auto max-w-[520px] ${largo ? 'lg:max-w-[1200px]' : 'lg:max-w-[760px]'}`}>
+            <Outlet />
+          </div>
+        </main>
+
+        {!trocaDeSenhaObrigatoria && !semAbas && <Rodape comAbasMoveis />}
+      </div>
 
       {!trocaDeSenhaObrigatoria && <BarraLateral
         abaAtiva={abaAtiva}
