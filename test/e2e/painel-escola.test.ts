@@ -269,7 +269,7 @@ test('jornada completa: /admin cria escola -> /escola configura sala e alunos ->
   await enzoPage.locator('input[name=senha2]').fill('nova-senha-enzo');
   await enzoPage.getByRole('button', { name: 'Salvar senha' }).click();
   await enzoPage.waitForURL(u => !u.pathname.endsWith('/nova-senha'));
-  await enzoPage.getByRole('link', { name: 'Ensaios' }).waitFor();
+  await enzoPage.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Ensaios' }).waitFor();
   assert.equal(await enzoPage.getByRole('link', { name: 'Mural' }).count(), 0);
   assert.equal(await enzoPage.getByRole('link', { name: 'Conversas' }).count(), 0);
   assert.equal(await enzoPage.getByRole('button', { name: 'Gestão' }).count(), 0);
