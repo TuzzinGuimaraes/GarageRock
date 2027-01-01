@@ -193,13 +193,26 @@ export function gerarCsvCredenciaisLote(linhas: LinhaResultadoImportacao[]): str
 
 /** Gera CSV completo do relatório mensal do /escola (resumo + uso por sala + reservas do mês). */
 export function gerarCsvRelatorioMensal(
-  itens: { escolaNome: string; visao: VisaoGeralEscola }[]
+  itens: { escolaNome: string; visao: VisaoGeralEscola }[],
+  agoraMs = Date.now()
 ): string {
   const linhas: (string | number)[][] = [];
   const mes = itens[0]?.visao.mesReferencia ?? '';
 
-  linhas.push(['RELATÓRIO MENSAL DA ESCOLA', mes, '', '', '', '', '']);
-  linhas.push(['Escola', 'Alunos totais', 'Adultos (18+)', 'Juvenis (-18)', 'Em bandas', 'Horas reservadas', 'Ensaios aprovados / pendentes / recusados']);
+  linhas.push(['RELATÓRIO MENSAL DA ESCOLA', mes, '', '', '', '', '', '', '', '', '']);
+  linhas.push([
+    'Escola',
+    'Alunos totais',
+    'Adultos (18+)',
+    'Juvenis (-18)',
+    'Em bandas',
+    'Horas reservadas',
+    'Horas efetivas',
+    'Ensaios aprovados / pendentes / recusados',
+    'Compareceram / Faltas / Sem registro',
+    'Taxa de comparecimento',
+    ''
+  ]);
   for (const { escolaNome, visao } of itens) {
     const m = visao.metricas;
     linhas.push([
@@ -209,28 +222,51 @@ export function gerarCsvRelatorioMensal(
       m.alunosMenores,
       m.alunosEmBandas,
       `${m.horasReservadasMes}h`,
-      `${m.ensaiosAprovadosMes} / ${m.ensaiosPendentesMes} / ${m.ensaiosRecusadosMes}`
+      `${m.horasEfetivasMes}h`,
+      `${m.ensaiosAprovadosMes} / ${m.ensaiosPendentesMes} / ${m.ensaiosRecusadosMes}`,
+      `${m.ensaiosCompareceramMes} / ${m.ensaiosNaoCompareceramMes} / ${m.ensaiosSemRegistroMes}`,
+      m.taxaComparecimentoMes !== null ? `${m.taxaComparecimentoMes}%` : '—',
+      ''
     ]);
   }
 
-  linhas.push(['', '', '', '', '', '', '']);
-  linhas.push(['USO POR SALA', '', '', '', '', '', '']);
-  linhas.push(['Escola', 'Sala', 'Situação', 'Ensaios aprovados', 'Horas reservadas', '', '']);
+  linhas.push(['', '', '', '', '', '', '', '', '', '', '']);
+  linhas.push(['USO POR SALA', '', '', '', '', '', '', '', '', '', '']);
+  linhas.push(['Escola', 'Sala', 'Situação', 'Ensaios aprovados', 'Horas reservadas', 'Horas efetivas', 'Compareceram', 'Faltas', '', '', '']);
   for (const { escolaNome, visao } of itens) {
     for (const s of visao.usoPorSala) {
-      linhas.push([escolaNome, s.nome, s.ativa ? 'Ativa' : 'Inativa', s.ensaiosMes, `${s.horasMes}h`, '', '']);
+      linhas.push([
+        escolaNome,
+        s.nome,
+        s.ativa ? 'Ativa' : 'Inativa',
+        s.ensaiosMes,
+        `${s.horasMes}h`,
+        `${s.horasEfetivasMes}h`,
+        s.compareceramMes,
+        s.faltasMes,
+        '',
+        '',
+        ''
+      ]);
     }
   }
 
-  linhas.push(['', '', '', '', '', '', '']);
-  linhas.push(['RESERVAS DO MÊS', '', '', '', '', '', '']);
-  linhas.push(['Escola', 'Data/Hora (Brasília)', 'Sala', 'Banda', 'Ensaio', 'Duração (min)', 'Situação']);
+  linhas.push(['', '', '', '', '', '', '', '', '', '', '']);
+  linhas.push(['RESERVAS DO MÊS', '', '', '', '', '', '', '', '', '', '']);
+  linhas.push(['Escola', 'Data/Hora (Brasília)', 'Sala', 'Banda', 'Ensaio', 'Duração (min)', 'Situação', 'Comparecimento', 'Observação', '', '']);
   const todasReservas: { escolaNome: string; r: ReservaEscola }[] = itens
     .flatMap(({ escolaNome, visao }) => visao.reservasMes.map(r => ({ escolaNome, r })))
     .sort((a, b) => a.r.dataInicio - b.r.dataInicio);
 
   for (const { escolaNome, r } of todasReservas) {
     const rotuloStatus = r.status === 'aprovada' ? 'Aprovada' : r.status === 'recusada' ? 'Recusada' : 'Aguardando aprovação';
+    const rotuloComp = r.comparecimento === 'compareceu'
+      ? 'Compareceu'
+      : r.comparecimento === 'nao_compareceu'
+        ? 'Não compareceu'
+        : r.status !== 'aprovada'
+          ? '—'
+          : (r.dataInicio + r.duracaoMin * 60_000 <= agoraMs ? 'Sem registro' : 'Previsto');
     linhas.push([
       escolaNome,
       formatarDataHoraCurta(r.dataInicio, { fuso: FUSO_BRASILIA }),
@@ -238,7 +274,11 @@ export function gerarCsvRelatorioMensal(
       r.bandaTitulo,
       r.titulo,
       r.duracaoMin,
-      rotuloStatus
+      rotuloStatus,
+      rotuloComp,
+      r.comparecimentoObs ?? '',
+      '',
+      ''
     ]);
   }
 

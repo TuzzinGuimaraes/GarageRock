@@ -395,7 +395,9 @@ export function SecaoSalas({ escolas }: { escolas: EscolaResumo[] }) {
               </div>
               <p className="m-0 text-[0.82rem] text-suave"><strong className="text-forte">Expediente:</strong> {resumirExpediente(s.expediente)}</p>
               <p className="m-0 text-[0.82rem] text-suave">
-                <strong className="text-forte">Capacidade:</strong> {s.capacidade ? `até ${s.capacidade} pessoas` : 'Não informada'} · <strong className="text-forte">Uso no mês:</strong> {s.horasMes} h
+                <strong className="text-forte">Capacidade:</strong> {s.capacidade ? `até ${s.capacidade} pessoas` : 'Não informada'} ·{' '}
+                <strong className="text-forte">Uso no mês:</strong>{' '}
+                {s.faltasMes > 0 ? `${s.horasEfetivasMes} h efetivas / ${s.horasMes} h` : `${s.horasMes} h`}
               </p>
               {s.equipamentos && <p className="m-0 text-[0.86rem] text-texto">{s.equipamentos}</p>}
 

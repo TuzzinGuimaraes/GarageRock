@@ -21,7 +21,7 @@ import type { Banco } from '../db/index.js';
 import type { ContextoSessao } from './contas.js';
 import type { Emissao, ServicoAvisos } from './avisos.js';
 import type { Integrantes, LinhaBanda, ServicoBanda } from './banda.js';
-import type { ServicoEscola } from './escola.js';
+import { LIMPAR_COMPARECIMENTO, type ServicoEscola } from './escola.js';
 import { exigir, naoEncontrado, proibido, validar, validarId } from '../erros.js';
 import { agruparPor, json } from './comum.js';
 import { montarMusicaNaPauta } from './repertorio.js';
@@ -663,7 +663,8 @@ export function criarEnsaios({
             reservaStatus: 'pendente',
             reservaJustificativa: null,
             reservaDecididaPor: null,
-            reservaDecididaEm: null
+            reservaDecididaEm: null,
+            ...LIMPAR_COMPARECIMENTO
           }).where(eq(ensaios.id, e.id));
           await tx.delete(ensaioSugestoesHorario).where(eq(ensaioSugestoesHorario.ensaioId, e.id));
           await servicoAvisos.emitir(
@@ -694,7 +695,14 @@ export function criarEnsaios({
           localTexto: d.localTexto ?? e.localTexto,
           observacoes: d.observacoes ?? e.observacoes,
           ...(mudouSala && !proxSalaId
-            ? { salaId: null, reservaStatus: null, reservaJustificativa: null, reservaDecididaPor: null, reservaDecididaEm: null }
+            ? {
+                salaId: null,
+                reservaStatus: null,
+                reservaJustificativa: null,
+                reservaDecididaPor: null,
+                reservaDecididaEm: null,
+                ...LIMPAR_COMPARECIMENTO
+              }
             : {})
         }).where(eq(ensaios.id, e.id));
       });

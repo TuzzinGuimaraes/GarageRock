@@ -436,5 +436,13 @@ export const MIGRACOES: readonly (readonly string[])[] = [
     )`,
     `CREATE INDEX IF NOT EXISTS banda_musicas_anuncio ON banda_musicas(anuncio_id, atualizada_em DESC)`,
     `ALTER TABLE ensaio_notas ADD COLUMN IF NOT EXISTS musica_id BIGINT REFERENCES banda_musicas(id) ON DELETE SET NULL`
+  ],
+  // v18: Controle de comparecimento / no-show em Reservas de sala (/escola).
+  [
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS reserva_comparecimento TEXT CHECK (reserva_comparecimento IN ('compareceu', 'nao_compareceu'))`,
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS reserva_comparecimento_obs TEXT`,
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS reserva_comparecimento_por BIGINT REFERENCES usuarios(id) ON DELETE SET NULL`,
+    `ALTER TABLE ensaios ADD COLUMN IF NOT EXISTS reserva_comparecimento_em BIGINT`,
+    `CREATE INDEX IF NOT EXISTS ensaios_comparecimento_anuncio ON ensaios(anuncio_id, data_inicio) WHERE sala_id IS NOT NULL AND cancelado_em IS NULL AND reserva_comparecimento = 'nao_compareceu'`
   ]
 ];

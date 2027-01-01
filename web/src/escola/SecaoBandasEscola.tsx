@@ -133,6 +133,11 @@ export function SecaoBandasEscola({ escolas }: { escolas: EscolaResumo[] }) {
                         {b.repertorio.total} música(s) · {b.repertorio.prontas} pronta(s)
                       </span>
                     )}
+                    {b.faltasRecentes90d > 0 && (
+                      <span className="rounded-full bg-aviso-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-aviso">
+                        {b.faltasRecentes90d} {b.faltasRecentes90d === 1 ? 'falta' : 'faltas'} (90d)
+                      </span>
+                    )}
                     {b.estilos.map(est => (
                       <span key={est} className="rounded-full bg-marca-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-marca-texto">
                         {est}

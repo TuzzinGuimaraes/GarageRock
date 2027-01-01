@@ -155,7 +155,7 @@ Escola de música parceira do Garage Rock, cadastrada pelo Admin, com equipe pr�
 _Avoid_: cliente, organização
 
 **Gestor da escola**:
-Pessoa da secretaria ou coordenação pedagógica vinculada a uma Escola parceira com permissão de gestão no painel `/escola`: cadastra (individual ou em lote CSV) e desvincula Alunos vinculados, gera Senha temporária para alunos da própria escola, monta Bandas fechadas com alunos, configura Salas de ensaio e Bloqueios de sala, aprova ou recusa Reservas de sala e acompanha/exporta métricas mensais.
+Pessoa da secretaria ou coordenação pedagógica vinculada a uma Escola parceira com permissão de gestão no painel `/escola`: cadastra (individual ou em lote CSV) e desvincula Alunos vinculados, gera Senha temporária para alunos da própria escola, monta Bandas fechadas com alunos, configura Salas de ensaio e Bloqueios de sala, aprova ou recusa Reservas de sala, registra Comparecimento nas reservas aprovadas e acompanha/exporta métricas mensais.
 
 **Aluno vinculado**:
 Músico adulto (18+) ou Conta juvenil (-18) vinculado a uma Escola parceira. Enxerga e pode solicitar Reserva de sala nas Salas de ensaio ativas da escola.
@@ -170,7 +170,11 @@ Espaço físico cadastrado por uma Escola parceira (com nome, capacidade opciona
 Intervalo reservado pela secretaria numa Sala de ensaio — recorrente semanal (ex.: aula fixa) ou pontual (ex.: manutenção) — que impede novas Reservas de sala no mesmo horário.
 
 **Reserva de sala**:
-Pedido de uso de uma Sala de ensaio associado a um Ensaio avulso da Banda. Nasce `Aguardando aprovação` (`pendente`) e é decidida pelo Gestor da escola como `Aprovada` ou `Recusada` (com justificativa obrigatória e 0 a 3 sugestões de horários alternativos aceitáveis em 1 toque pela Banda).
+Pedido de uso de uma Sala de ensaio associado a um Ensaio avulso da Banda. Nasce `Aguardando aprovação` (`pendente`) e é decidida pelo Gestor da escola como `Aprovada` ou `Recusada` (com justificativa obrigatória e 0 a 3 sugestões de horários alternativos aceitáveis em 1 toque pela Banda). Em reservas aprovadas, o Gestor pode registrar o Comparecimento da Banda.
+
+**Comparecimento**:
+Registro interno feito pelo Gestor da escola numa Reserva de sala aprovada indicando se a Banda `Compareceu` ou `Não compareceu` (com observação opcional e correção permitida). Não gera penalidade automática nem Aviso à Banda; alimenta a taxa de comparecimento, as horas efetivas de uso das salas e o histórico recente (90 dias) visível na secretaria.
+_Avoid_: presença da sala (Presença é a resposta individual do músico no app), falta punitiva
 
 **Banda ativa na semana**:
 Banda com dois ou mais Integrantes que teve pelo menos um Ensaio ou uma anotação na semana. É o número que mede se o produto funciona.

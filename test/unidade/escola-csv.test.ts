@@ -4,10 +4,13 @@ import {
   escaparCelulaCsv,
   gerarCsv,
   gerarCsvCredenciaisLote,
+  gerarCsvRelatorioMensal,
   MODELO_CSV_ALUNOS,
   normalizarInstrumentoCsv,
   parsearCsvAlunos
 } from '../../shared/escola-csv.js';
+import type { VisaoGeralEscola } from '../../shared/tipos.js';
+import { FUSO_BRASILIA, instanteDe } from '../../shared/tempo.js';
 
 describe('escola-csv', () => {
   it('normaliza instrumentos tolerando caixa e acentos', () => {
@@ -74,5 +77,75 @@ describe('escola-csv', () => {
     expect(cred).toContain('ABCD-2345-EFGH');
     expect(cred).not.toContain('rui@e.com');
     expect(cred).not.toContain('Bad');
+  });
+
+  it('exporta relatório mensal CSV com comparecimento, taxa real e horas efetivas', () => {
+    const agoraMs = instanteDe('2026-12-20', '18:00', { fuso: FUSO_BRASILIA });
+    const visao: VisaoGeralEscola = {
+      escola: { id: 1, nome: 'Escola Teste', regiao: 'Plano Piloto', endereco: '', contato: '', ativa: true, criadaEm: 1000 },
+      mesIso: '2026-12',
+      mesReferencia: 'Dezembro 2026',
+      metricas: {
+        totalAlunos: 10,
+        alunosAdultos: 7,
+        alunosMenores: 3,
+        alunosEmBandas: 6,
+        bandasComAlunos: 2,
+        ensaiosMesTotal: 3,
+        ensaiosRealizadosMes: 2,
+        ensaiosAprovadosMes: 3,
+        ensaiosPendentesMes: 0,
+        ensaiosRecusadosMes: 0,
+        ensaiosCompareceramMes: 1,
+        ensaiosNaoCompareceramMes: 1,
+        ensaiosSemRegistroMes: 0,
+        taxaComparecimentoMes: 50,
+        salasAtivas: 1,
+        salasTotal: 1,
+        horasReservadasMes: 6,
+        horasEfetivasMes: 4
+      },
+      usoPorSala: [
+        { salaId: 1, nome: 'Sala 1', ativa: true, horasMes: 6, horasEfetivasMes: 4, ensaiosMes: 3, compareceramMes: 1, faltasMes: 1 }
+      ],
+      pendentes: [],
+      pendentesComparecimento: 0,
+      reservasMes: [
+        {
+          id: 10, bandaId: 1, bandaTitulo: 'Banda A', titulo: 'Ensaio 1', salaId: 1, salaNome: 'Sala 1',
+          dataInicio: instanteDe('2026-12-10', '14:00', { fuso: FUSO_BRASILIA }), duracaoMin: 120,
+          solicitanteId: 2, solicitanteNome: 'Lia', alunosEscola: 3, externos: 0, contemMenores: false,
+          status: 'aprovada', justificativa: null, sugestoes: [], conflitos: [],
+          comparecimento: 'compareceu', comparecimentoObs: 'No horário', comparecimentoEm: agoraMs,
+          faltasRecentesBanda: 1, criadoEm: 1000
+        },
+        {
+          id: 11, bandaId: 1, bandaTitulo: 'Banda A', titulo: 'Ensaio 2', salaId: 1, salaNome: 'Sala 1',
+          dataInicio: instanteDe('2026-12-15', '14:00', { fuso: FUSO_BRASILIA }), duracaoMin: 120,
+          solicitanteId: 2, solicitanteNome: 'Lia', alunosEscola: 3, externos: 0, contemMenores: false,
+          status: 'aprovada', justificativa: null, sugestoes: [], conflitos: [],
+          comparecimento: 'nao_compareceu', comparecimentoObs: '=nao-injetar', comparecimentoEm: agoraMs,
+          faltasRecentesBanda: 1, criadoEm: 1000
+        },
+        {
+          id: 12, bandaId: 1, bandaTitulo: 'Banda A', titulo: 'Ensaio Futuro', salaId: 1, salaNome: 'Sala 1',
+          dataInicio: instanteDe('2026-12-28', '14:00', { fuso: FUSO_BRASILIA }), duracaoMin: 120,
+          solicitanteId: 2, solicitanteNome: 'Lia', alunosEscola: 3, externos: 0, contemMenores: false,
+          status: 'aprovada', justificativa: null, sugestoes: [], conflitos: [],
+          comparecimento: null, comparecimentoObs: null, comparecimentoEm: null,
+          faltasRecentesBanda: 1, criadoEm: 1000
+        }
+      ],
+      alunosDisponiveis: []
+    };
+
+    const csv = gerarCsvRelatorioMensal([{ escolaNome: 'Escola Teste', visao }], agoraMs);
+    expect(csv).toContain('Horas efetivas');
+    expect(csv).toContain('Taxa de comparecimento');
+    expect(csv).toContain('6h,4h');
+    expect(csv).toContain('50%');
+    expect(csv).toContain('Compareceu,No horário');
+    expect(csv).toContain("Não compareceu,'=nao-injetar");
+    expect(csv).toContain('Previsto,');
   });
 });

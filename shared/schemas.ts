@@ -536,6 +536,16 @@ export const recusarReservaSchema = z.object({
   sugestoes: z.array(sugestaoHorarioInputSchema).max(3, 'Informe no máximo 3 sugestões de horário.').optional().default([])
 });
 
+export const COMPARECIMENTOS_RESERVA = ['compareceu', 'nao_compareceu'] as const;
+export const JANELA_COMPARECIMENTO_ANTES_MIN = 30;
+
+export const registrarComparecimentoSchema = z.object({
+  comparecimento: z.enum(COMPARECIMENTOS_RESERVA, {
+    errorMap: () => ({ message: 'Escolha Compareceu ou Não compareceu.' })
+  }).nullable(),
+  observacao: campoTexto('Observação', { max: 200 }).optional().default('')
+});
+
 export const MAX_ALUNOS_LOTE = 100;
 
 export const importarAlunosLoteSchema = z.object({
