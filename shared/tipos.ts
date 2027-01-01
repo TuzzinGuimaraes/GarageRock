@@ -1,7 +1,7 @@
 // Tipos de resposta da API compartilhados entre servidor e cliente React.
 import type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade } from './catalogo.js';
 import type { ExpedienteDia } from './escola-agenda.js';
-import type { FILTROS_CONTAS_ADMIN, ORIGENS_ERRO, STATUS_MUSICA } from './schemas.js';
+import type { COMPARECIMENTOS_RESERVA, FILTROS_CONTAS_ADMIN, ORIGENS_ERRO, STATUS_MUSICA } from './schemas.js';
 export type { DecisaoCandidatura, EstadoCandidatura, EstadoIntegrante, Intencao, Nivel, NivelVaga, Regiao, SituacaoAnuncio, TipoReferencia, TurnoDisponibilidade, ExpedienteDia };
 
 export interface Referencia {
@@ -552,6 +552,15 @@ export interface BloqueioSala {
   criadoEm: number;
 }
 
+export type ComparecimentoReserva = (typeof COMPARECIMENTOS_RESERVA)[number];
+
+export interface RespostaComparecimentoReserva {
+  id: number;
+  comparecimento: ComparecimentoReserva | null;
+  comparecimentoObs: string | null;
+  comparecimentoEm: number | null;
+}
+
 export interface SalaEscola {
   id: number;
   escolaId: number;
@@ -561,7 +570,10 @@ export interface SalaEscola {
   expediente: ExpedienteDia[];
   ativa: boolean;
   horasMes: number;
+  horasEfetivasMes: number;
   ensaiosMes: number;
+  compareceramMes: number;
+  faltasMes: number;
   bloqueios: BloqueioSala[];
   criadaEm: number;
 }
@@ -596,6 +608,10 @@ export interface ReservaEscola {
   justificativa: string | null;
   sugestoes: SugestaoHorarioReserva[];
   conflitos: string[];
+  comparecimento: ComparecimentoReserva | null;
+  comparecimentoObs: string | null;
+  comparecimentoEm: number | null;
+  faltasRecentesBanda: number;
   criadoEm: number;
 }
 
@@ -623,12 +639,27 @@ export interface VisaoGeralEscola {
     ensaiosAprovadosMes: number;
     ensaiosPendentesMes: number;
     ensaiosRecusadosMes: number;
+    ensaiosCompareceramMes: number;
+    ensaiosNaoCompareceramMes: number;
+    ensaiosSemRegistroMes: number;
+    taxaComparecimentoMes: number | null;
     salasAtivas: number;
     salasTotal: number;
     horasReservadasMes: number;
+    horasEfetivasMes: number;
   };
-  usoPorSala: { salaId: number; nome: string; ativa: boolean; horasMes: number; ensaiosMes: number }[];
+  usoPorSala: {
+    salaId: number;
+    nome: string;
+    ativa: boolean;
+    horasMes: number;
+    horasEfetivasMes: number;
+    ensaiosMes: number;
+    compareceramMes: number;
+    faltasMes: number;
+  }[];
   pendentes: ReservaEscola[];
+  pendentesComparecimento: number;
   reservasMes: ReservaEscola[];
   alunosDisponiveis: AlunoDisponivelEscola[];
 }
@@ -677,6 +708,7 @@ export interface BandaEscola {
     total: number;
     prontas: number;
   };
+  faltasRecentes90d: number;
   proximoEnsaio: {
     id: number;
     titulo: string;

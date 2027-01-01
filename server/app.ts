@@ -667,6 +667,8 @@ export function criarApp({
     await escola.recusarReserva(exigirSessao(c), c.req.param('id'), c.req.param('ensaioId'), c.get('corpo'));
     return c.json({ ok: true });
   });
+  app.patch('/api/escola/:id/reservas/:ensaioId/comparecimento', async c =>
+    c.json(await escola.registrarComparecimento(exigirSessao(c), c.req.param('id'), c.req.param('ensaioId'), c.get('corpo'))));
   app.get('/api/escola/:id/bandas', async c => c.json(await escola.listarBandasEscola(exigirSessao(c), c.req.param('id'))));
   app.post('/api/escola/:id/bandas', async c => {
     const s = exigirSessao(c);

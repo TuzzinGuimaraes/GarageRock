@@ -39,8 +39,10 @@ import {
   editarSalaEscolaSchema,
   emailSchema,
   importarAlunosLoteSchema,
+  JANELA_COMPARECIMENTO_ANTES_MIN,
   mesReferenciaQuerySchema,
   recusarReservaSchema,
+  registrarComparecimentoSchema,
   transferirLiderancaSchema,
   vincularAlunoEscolaSchema
 } from '../../shared/schemas.js';
@@ -69,6 +71,7 @@ import type {
   AlunoEscola,
   BandaEscola,
   BloqueioSala,
+  ComparecimentoReserva,
   EscolaAdmin,
   EscolaResumo,
   FaixaEtaria,
@@ -78,6 +81,7 @@ import type {
   Nivel,
   Regiao,
   ReservaEscola,
+  RespostaComparecimentoReserva,
   ResultadoImportacaoLote,
   SalaEscola,
   SalaParaMusico,
@@ -88,6 +92,13 @@ import type {
 
 const DIA = 86_400_000;
 const MINUTO = 60_000;
+
+export const LIMPAR_COMPARECIMENTO = {
+  reservaComparecimento: null,
+  reservaComparecimentoObs: null,
+  reservaComparecimentoPor: null,
+  reservaComparecimentoEm: null
+} as const;
 const DIAS_PRIMEIRO_ACESSO = 7;
 
 type LinhaEscola = typeof escolas.$inferSelect;
@@ -437,6 +448,31 @@ export function criarEscola({
     });
   }
 
+  async function contarFaltasRecentesPorBanda(
+    escolaId: number,
+    bandaIds: number[],
+    t: number
+  ): Promise<Map<number, number>> {
+    if (!bandaIds.length) return new Map();
+    const limite90d = t - 90 * DIA;
+    const rows = await db.orm.select({
+      anuncioId: ensaios.anuncioId,
+      faltas: sql<number>`COUNT(*)::int`
+    })
+      .from(ensaios)
+      .innerJoin(escolaSalas, eq(escolaSalas.id, ensaios.salaId))
+      .where(and(
+        eq(escolaSalas.escolaId, escolaId),
+        inArray(ensaios.anuncioId, bandaIds),
+        eq(ensaios.reservaStatus, 'aprovada'),
+        eq(ensaios.reservaComparecimento, 'nao_compareceu'),
+        isNull(ensaios.canceladoEm),
+        gte(ensaios.dataInicio, limite90d)
+      ))
+      .groupBy(ensaios.anuncioId);
+    return new Map(rows.map(r => [r.anuncioId, r.faltas]));
+  }
+
   async function montarSalasDaEscola(
     escolaId: number,
     janela?: { inicioMesMs: number; fimMesMs: number }
@@ -454,30 +490,36 @@ export function criarEscola({
         .orderBy(asc(escolaSalaBloqueios.tipo), asc(escolaSalaBloqueios.diaSemana), asc(escolaSalaBloqueios.inicioEm)),
       db.orm.select({
         salaId: ensaios.salaId,
-        duracaoMin: ensaios.duracaoMin
+        duracaoMin: ensaios.duracaoMin,
+        comparecimento: ensaios.reservaComparecimento
       })
         .from(ensaios)
+        .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
         .where(and(
           inArray(ensaios.salaId, salaIds),
           eq(ensaios.reservaStatus, 'aprovada'),
           isNull(ensaios.canceladoEm),
+          isNull(anuncios.removidoEm),
           gte(ensaios.dataInicio, inicioMesMs),
           lt(ensaios.dataInicio, fimMesMs)
         ))
     ]);
 
     const bloqPor = agruparPor(bloqs, 'salaId');
-    const minutosPor = new Map<number, { min: number; n: number }>();
+    const minutosPor = new Map<number, { min: number; minEfetivo: number; n: number; compareceram: number; faltas: number }>();
     for (const u of usoMes) {
       if (!u.salaId) continue;
-      const cur = minutosPor.get(u.salaId) ?? { min: 0, n: 0 };
+      const cur = minutosPor.get(u.salaId) ?? { min: 0, minEfetivo: 0, n: 0, compareceram: 0, faltas: 0 };
       cur.min += u.duracaoMin;
+      if (u.comparecimento !== 'nao_compareceu') cur.minEfetivo += u.duracaoMin;
       cur.n += 1;
+      if (u.comparecimento === 'compareceu') cur.compareceram += 1;
+      else if (u.comparecimento === 'nao_compareceu') cur.faltas += 1;
       minutosPor.set(u.salaId, cur);
     }
 
     return listaSalas.map(s => {
-      const uso = minutosPor.get(s.id) ?? { min: 0, n: 0 };
+      const uso = minutosPor.get(s.id) ?? { min: 0, minEfetivo: 0, n: 0, compareceram: 0, faltas: 0 };
       return {
         id: s.id,
         escolaId: s.escolaId,
@@ -487,7 +529,10 @@ export function criarEscola({
         expediente: parsearExpediente(s.expediente),
         ativa: Boolean(s.ativa),
         horasMes: Math.round((uso.min / 60) * 10) / 10,
+        horasEfetivasMes: Math.round((uso.minEfetivo / 60) * 10) / 10,
         ensaiosMes: uso.n,
+        compareceramMes: uso.compareceram,
+        faltasMes: uso.faltas,
         bloqueios: (bloqPor.get(s.id) || []).map(mapearBloqueio),
         criadaEm: s.criadaEm
       };
@@ -526,8 +571,10 @@ export function criarEscola({
 
     if (!linhas.length) return [];
     const ensaioIds = linhas.map(l => l.ensaio.id);
+    const bandaIds = [...new Set(linhas.map(l => l.ensaio.anuncioId))];
+    const t = agora();
 
-    const [parts, sugs, vinculosEscola, bloqs] = await Promise.all([
+    const [parts, sugs, vinculosEscola, bloqs, faltasPorBanda] = await Promise.all([
       db.orm.select({
         ensaioId: ensaioParticipantes.ensaioId,
         usuarioId: ensaioParticipantes.usuarioId,
@@ -542,7 +589,8 @@ export function criarEscola({
       db.orm.select({ usuarioId: escolaVinculos.usuarioId })
         .from(escolaVinculos)
         .where(and(eq(escolaVinculos.escolaId, escolaId), isNull(escolaVinculos.removidoEm))),
-      db.orm.select().from(escolaSalaBloqueios).where(inArray(escolaSalaBloqueios.salaId, salaIds))
+      db.orm.select().from(escolaSalaBloqueios).where(inArray(escolaSalaBloqueios.salaId, salaIds)),
+      contarFaltasRecentesPorBanda(escolaId, bandaIds, t)
     ]);
 
     const vinculadosSet = new Set(vinculosEscola.map(v => v.usuarioId));
@@ -605,6 +653,10 @@ export function criarEscola({
           aceitaEm: s.aceitaEm ?? null
         })),
         conflitos,
+        comparecimento: (e.reservaComparecimento as ComparecimentoReserva | null) ?? null,
+        comparecimentoObs: e.reservaComparecimentoObs ?? null,
+        comparecimentoEm: e.reservaComparecimentoEm ?? null,
+        faltasRecentesBanda: faltasPorBanda.get(e.anuncioId) ?? 0,
         criadoEm: e.criadoEm
       };
     });
@@ -1202,7 +1254,7 @@ export function criarEscola({
       const autorIds = [...new Set(listaBandas.map(b => b.autorId))];
       const t = agora();
 
-      const [todosIntegrantes, todasVagasAbertas, autores, proximosEnsaios, contagensRepertorio] = await Promise.all([
+      const [todosIntegrantes, todasVagasAbertas, autores, proximosEnsaios, contagensRepertorio, faltasPorBanda] = await Promise.all([
         db.orm.select({
           anuncioId: integrantes.anuncioId,
           usuarioId: integrantes.usuarioId,
@@ -1245,7 +1297,8 @@ export function criarEscola({
         })
           .from(bandaMusicas)
           .where(inArray(bandaMusicas.anuncioId, bandaIds))
-          .groupBy(bandaMusicas.anuncioId)
+          .groupBy(bandaMusicas.anuncioId),
+        contarFaltasRecentesPorBanda(e.id, bandaIds, t)
       ]);
 
       const intsPor = agruparPor(todosIntegrantes, 'anuncioId');
@@ -1302,6 +1355,7 @@ export function criarEscola({
           contemMenores,
           fechada: !b.formacaoAberta && !comVagaAberta.has(b.id),
           repertorio: repertorioPor.get(b.id) ?? { total: 0, prontas: 0 },
+          faltasRecentes90d: faltasPorBanda.get(b.id) ?? 0,
           proximoEnsaio: prox ? {
             id: prox.id,
             titulo: prox.titulo,
@@ -1458,7 +1512,10 @@ export function criarEscola({
         expediente: d.expediente,
         ativa: true,
         horasMes: 0,
+        horasEfetivasMes: 0,
         ensaiosMes: 0,
+        compareceramMes: 0,
+        faltasMes: 0,
         bloqueios: [],
         criadaEm: t
       };
@@ -1608,7 +1665,8 @@ export function criarEscola({
           reservaStatus: 'recusada',
           reservaJustificativa: d.justificativa,
           reservaDecididaPor: ctx.usuario.id,
-          reservaDecididaEm: t
+          reservaDecididaEm: t,
+          ...LIMPAR_COMPARECIMENTO
         }).where(eq(ensaios.id, ensaio.id));
 
         await tx.delete(ensaioSugestoesHorario).where(eq(ensaioSugestoesHorario.ensaioId, ensaio.id));
@@ -1674,7 +1732,8 @@ export function criarEscola({
           lembreteEnviadoEm: null,
           reservaStatus: 'aprovada',
           reservaJustificativa: null,
-          reservaDecididaEm: t
+          reservaDecididaEm: t,
+          ...LIMPAR_COMPARECIMENTO
         }).where(eq(ensaios.id, ensaio.id));
 
         await tx.update(ensaioSugestoesHorario).set({ aceitaEm: t }).where(eq(ensaioSugestoesHorario.id, sug.id));
@@ -1708,6 +1767,62 @@ export function criarEscola({
 
         return { id: ensaio.id };
       });
+    },
+
+    /** Registra ou limpa o Comparecimento de uma Reserva de sala aprovada (uso interno da escola, sem Aviso à banda). */
+    async registrarComparecimento(
+      ctx: ContextoSessao,
+      escolaId: unknown,
+      ensaioId: unknown,
+      entrada: unknown
+    ): Promise<RespostaComparecimentoReserva> {
+      const e = await exigirGestor(ctx, escolaId);
+      const eid = validarId(ensaioId, 'Reserva');
+      const d = validar(registrarComparecimentoSchema, entrada);
+      const t = agora();
+
+      const [linha] = await db.orm.select({
+        ensaio: ensaios
+      })
+        .from(ensaios)
+        .innerJoin(escolaSalas, eq(escolaSalas.id, ensaios.salaId))
+        .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
+        .where(and(
+          eq(ensaios.id, eid),
+          eq(escolaSalas.escolaId, e.id),
+          isNull(ensaios.canceladoEm),
+          isNull(anuncios.removidoEm)
+        ))
+        .limit(1);
+
+      if (!linha) throw naoEncontrado('Reserva de sala não encontrada nesta escola.');
+      const ensaio = linha.ensaio;
+      if (ensaio.reservaStatus !== 'aprovada') {
+        throw recusar('Só é possível registrar comparecimento em reservas aprovadas.');
+      }
+
+      if (d.comparecimento === 'compareceu' && t < ensaio.dataInicio - JANELA_COMPARECIMENTO_ANTES_MIN * MINUTO) {
+        throw recusar(`O comparecimento só pode ser marcado a partir de ${JANELA_COMPARECIMENTO_ANTES_MIN} minutos antes do início da reserva.`);
+      }
+      if (d.comparecimento === 'nao_compareceu' && t < ensaio.dataInicio) {
+        throw recusar('A falta só pode ser registrada a partir do horário de início da reserva.');
+      }
+
+      const obs = d.comparecimento && d.observacao ? d.observacao : null;
+
+      await db.orm.update(ensaios).set({
+        reservaComparecimento: d.comparecimento,
+        reservaComparecimentoObs: obs,
+        reservaComparecimentoPor: ctx.usuario.id,
+        reservaComparecimentoEm: t
+      }).where(eq(ensaios.id, ensaio.id));
+
+      return {
+        id: ensaio.id,
+        comparecimento: d.comparecimento,
+        comparecimentoObs: obs,
+        comparecimentoEm: t
+      };
     },
 
     // ---------------- Painel do Gestor: Agenda semanal e Visão geral / Métricas ----------------
@@ -1745,11 +1860,23 @@ export function criarEscola({
       const t = agora();
       const { inicioMesMs, fimMesMs, rotulo, mesIso } = limitesMesBrasilia(t, mes);
 
-      const [alunos, salas, reservasMes, pendentes] = await Promise.all([
+      const [alunos, salas, reservasMes, pendentes, [pendCompRow]] = await Promise.all([
         montarAlunosDaEscola(e.id),
         montarSalasDaEscola(e.id, { inicioMesMs, fimMesMs }),
         montarReservasDaEscola(e.id, { intervalo: { inicioMs: inicioMesMs, fimMs: fimMesMs } }),
-        montarReservasDaEscola(e.id, { status: 'pendente' })
+        montarReservasDaEscola(e.id, { status: 'pendente' }),
+        db.orm.select({ total: sql<number>`COUNT(*)::int` })
+          .from(ensaios)
+          .innerJoin(escolaSalas, eq(escolaSalas.id, ensaios.salaId))
+          .innerJoin(anuncios, eq(anuncios.id, ensaios.anuncioId))
+          .where(and(
+            eq(escolaSalas.escolaId, e.id),
+            eq(ensaios.reservaStatus, 'aprovada'),
+            isNull(ensaios.reservaComparecimento),
+            isNull(ensaios.canceladoEm),
+            isNull(anuncios.removidoEm),
+            sql`${ensaios.dataInicio} + (${ensaios.duracaoMin}::bigint * ${MINUTO}) <= ${t}`
+          ))
       ]);
 
       const alunosAdultos = alunos.filter(a => a.faixaEtaria === 'adulto').length;
@@ -1761,16 +1888,27 @@ export function criarEscola({
       let ensaiosAprovadosMes = 0;
       let ensaiosPendentesMes = 0;
       let ensaiosRecusadosMes = 0;
+      let ensaiosCompareceramMes = 0;
+      let ensaiosNaoCompareceramMes = 0;
+      let ensaiosSemRegistroMes = 0;
       for (const r of reservasMes) {
         if (r.status === 'aprovada') {
           ensaiosAprovadosMes += 1;
-          if (r.dataInicio + r.duracaoMin * MINUTO <= t) ensaiosRealizadosMes += 1;
+          const encerrado = r.dataInicio + r.duracaoMin * MINUTO <= t;
+          if (encerrado) ensaiosRealizadosMes += 1;
+          if (r.comparecimento === 'compareceu') ensaiosCompareceramMes += 1;
+          else if (r.comparecimento === 'nao_compareceu') ensaiosNaoCompareceramMes += 1;
+          else if (encerrado) ensaiosSemRegistroMes += 1;
         } else if (r.status === 'pendente') {
           ensaiosPendentesMes += 1;
         } else if (r.status === 'recusada') {
           ensaiosRecusadosMes += 1;
         }
       }
+      const totalRegistrados = ensaiosCompareceramMes + ensaiosNaoCompareceramMes;
+      const taxaComparecimentoMes = totalRegistrados > 0
+        ? Math.round((ensaiosCompareceramMes / totalRegistrados) * 100)
+        : null;
 
       // Alunos adultos da escola que ativaram "Estou disponível" (ADR 0006)
       const idsAdultos = alunos.filter(a => a.faixaEtaria === 'adulto').map(a => a.usuarioId);
@@ -1818,18 +1956,27 @@ export function criarEscola({
           ensaiosAprovadosMes,
           ensaiosPendentesMes,
           ensaiosRecusadosMes,
+          ensaiosCompareceramMes,
+          ensaiosNaoCompareceramMes,
+          ensaiosSemRegistroMes,
+          taxaComparecimentoMes,
           salasAtivas: salas.filter(s => s.ativa).length,
           salasTotal: salas.length,
-          horasReservadasMes: Math.round(salas.reduce((s, x) => s + x.horasMes, 0) * 10) / 10
+          horasReservadasMes: Math.round(salas.reduce((s, x) => s + x.horasMes, 0) * 10) / 10,
+          horasEfetivasMes: Math.round(salas.reduce((s, x) => s + x.horasEfetivasMes, 0) * 10) / 10
         },
         usoPorSala: salas.map(s => ({
           salaId: s.id,
           nome: s.nome,
           ativa: s.ativa,
           horasMes: s.horasMes,
-          ensaiosMes: s.ensaiosMes
+          horasEfetivasMes: s.horasEfetivasMes,
+          ensaiosMes: s.ensaiosMes,
+          compareceramMes: s.compareceramMes,
+          faltasMes: s.faltasMes
         })),
         pendentes,
+        pendentesComparecimento: pendCompRow?.total ?? 0,
         reservasMes,
         alunosDisponiveis
       };

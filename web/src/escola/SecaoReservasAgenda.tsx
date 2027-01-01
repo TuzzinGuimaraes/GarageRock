@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Lock, Plus, X } from 'lucide-react';
-import type { AgendaSemanaEscola, EscolaResumo, ExpedienteDia, ReservaEscola, SalaEscola } from '@shared/tipos';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Lock, MessageSquare, Plus, RotateCcw, UserCheck, UserX, X } from 'lucide-react';
+import { JANELA_COMPARECIMENTO_ANTES_MIN } from '@shared/schemas';
+import type { AgendaSemanaEscola, ComparecimentoReserva, EscolaResumo, ExpedienteDia, ReservaEscola, RespostaComparecimentoReserva, SalaEscola } from '@shared/tipos';
 import { formatarMinutosHora, intervalosSobrepoem } from '@shared/escola-agenda';
 import {
   chaveDoDia,
@@ -223,14 +224,177 @@ export function ModalRecusarReserva({
   );
 }
 
+function AlertaFaltasRecentes({ faltas }: { faltas: number }) {
+  if (faltas <= 0) return null;
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-aviso/35 bg-aviso-tint px-3 py-2 text-[0.82rem] font-semibold text-aviso">
+      <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
+      <span>
+        Histórico da escola: esta banda teve {faltas} {faltas === 1 ? 'falta' : 'faltas'} nos últimos 90 dias.
+      </span>
+    </div>
+  );
+}
+
+export function ControlesComparecimento({
+  escolaId,
+  reserva,
+  aoAtualizar
+}: {
+  escolaId: number;
+  reserva: ReservaEscola;
+  aoAtualizar?: (res: RespostaComparecimentoReserva) => void;
+}) {
+  const qc = useQueryClient();
+  const { avisar } = useAppUi();
+  const [editandoObs, setEditandoObs] = useState(false);
+  const [obsRascunho, setObsRascunho] = useState(reserva.comparecimentoObs ?? '');
+
+  const agoraMs = Date.now();
+  const podeCompareceu = agoraMs >= reserva.dataInicio - JANELA_COMPARECIMENTO_ANTES_MIN * MINUTO;
+  const podeFalta = agoraMs >= reserva.dataInicio;
+
+  const mut = useMutation({
+    mutationFn: (dados: { comparecimento: ComparecimentoReserva | null; observacao?: string }) =>
+      api.patch<RespostaComparecimentoReserva>(`/api/escola/${escolaId}/reservas/${reserva.id}/comparecimento`, dados),
+    onSuccess: res => {
+      if (res.comparecimento === 'compareceu') avisar('Comparecimento registrado: banda compareceu.');
+      else if (res.comparecimento === 'nao_compareceu') avisar('Falta registrada no histórico interno da escola.');
+      else avisar('Registro de comparecimento limpo.');
+      setEditandoObs(false);
+      setObsRascunho(res.comparecimentoObs ?? '');
+      aoAtualizar?.(res);
+      qc.invalidateQueries({ queryKey: ['escola'] });
+    },
+    onError: e => avisar(erroDe(e), true)
+  });
+
+  if (reserva.status !== 'aprovada') return null;
+
+  if (!podeCompareceu && reserva.comparecimento === null) {
+    return (
+      <p className="m-0 text-[0.8rem] text-suave">
+        Comparecimento libera {JANELA_COMPARECIMENTO_ANTES_MIN} min antes do início da reserva.
+      </p>
+    );
+  }
+
+  return (
+    <div className="grid gap-2 border-t border-borda pt-2.5">
+      {reserva.comparecimentoObs && !editandoObs && (
+        <div className="rounded-lg bg-alta px-3 py-2 text-[0.82rem] text-texto">
+          <strong className="text-forte">Observação do comparecimento:</strong> {reserva.comparecimentoObs}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={mut.isPending || !podeCompareceu}
+          aria-pressed={reserva.comparecimento === 'compareceu'}
+          onClick={() => mut.mutate({ comparecimento: 'compareceu', observacao: reserva.comparecimentoObs ?? '' })}
+          className={`btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[0.82rem] font-bold disabled:opacity-50 ${
+            reserva.comparecimento === 'compareceu'
+              ? 'border-ok bg-ok-tint text-ok'
+              : 'border-borda bg-fundo text-forte hover:border-ok/50 hover:bg-ok-tint hover:text-ok'
+          }`}
+        >
+          <UserCheck className="h-4 w-4" aria-hidden="true" />
+          Compareceu
+        </button>
+
+        <button
+          type="button"
+          disabled={mut.isPending || !podeFalta}
+          title={!podeFalta ? 'A falta só pode ser registrada a partir do horário de início.' : undefined}
+          aria-pressed={reserva.comparecimento === 'nao_compareceu'}
+          onClick={() => mut.mutate({ comparecimento: 'nao_compareceu', observacao: reserva.comparecimentoObs ?? '' })}
+          className={`btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[0.82rem] font-bold disabled:opacity-50 ${
+            reserva.comparecimento === 'nao_compareceu'
+              ? 'border-erro bg-erro-tint text-erro'
+              : 'border-borda bg-fundo text-forte hover:border-erro/50 hover:bg-erro-tint hover:text-erro'
+          }`}
+        >
+          <UserX className="h-4 w-4" aria-hidden="true" />
+          Não compareceu
+        </button>
+
+        {reserva.comparecimento !== null && (
+          <>
+            <button
+              type="button"
+              disabled={mut.isPending}
+              onClick={() => {
+                setObsRascunho(reserva.comparecimentoObs ?? '');
+                setEditandoObs(v => !v);
+              }}
+              className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte hover:bg-alta"
+            >
+              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+              {reserva.comparecimentoObs ? 'Editar obs.' : 'Observação'}
+            </button>
+
+            <button
+              type="button"
+              disabled={mut.isPending}
+              onClick={() => mut.mutate({ comparecimento: null, observacao: '' })}
+              className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-semibold text-suave hover:bg-alta hover:text-forte"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Limpar registro
+            </button>
+          </>
+        )}
+      </div>
+
+      {editandoObs && reserva.comparecimento !== null && (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={e => {
+            e.preventDefault();
+            mut.mutate({ comparecimento: reserva.comparecimento, observacao: obsRascunho });
+          }}
+        >
+          <label className="sr-only" htmlFor={`obs-comp-${reserva.id}`}>Observação do comparecimento</label>
+          <input
+            id={`obs-comp-${reserva.id}`}
+            type="text"
+            maxLength={200}
+            value={obsRascunho}
+            onChange={e => setObsRascunho(e.target.value)}
+            placeholder="Ex.: chegaram 20 min atrasados ou avisaram no WhatsApp..."
+            className="min-h-[44px] min-w-[220px] flex-1 rounded-lg border border-borda bg-fundo px-3 text-[0.86rem] text-forte"
+          />
+          <button
+            type="submit"
+            disabled={mut.isPending}
+            className="btn-tactil min-h-[44px] rounded-lg bg-marca px-3.5 text-[0.82rem] font-bold text-sobre-marca hover:bg-marca-forte disabled:opacity-50"
+          >
+            Salvar obs.
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditandoObs(false)}
+            className="btn-tactil min-h-[44px] rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte hover:bg-alta"
+          >
+            Cancelar
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 export function CartaoReservaEscola({
   r,
+  escolaId,
   escolaNome,
   aprovando,
   aoAprovar,
   aoRecusar
 }: {
   r: ReservaEscola;
+  escolaId?: number;
   escolaNome?: string;
   aprovando?: boolean;
   aoAprovar: (id: number) => void;
@@ -238,6 +402,7 @@ export function CartaoReservaEscola({
 }) {
   const temConflito = r.status === 'pendente' && r.conflitos.length > 0;
   const fimMs = r.dataInicio + r.duracaoMin * MINUTO;
+  const encerradaSemRegistro = r.status === 'aprovada' && r.comparecimento === null && fimMs <= Date.now();
   return (
     <article className={`grid gap-2.5 rounded-xl border p-4 ${
       temConflito ? 'border-erro bg-erro-tint' : 'border-borda bg-superficie'
@@ -255,15 +420,32 @@ export function CartaoReservaEscola({
             <span className="rounded-full bg-azul-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-azul">Turma -18</span>
           )}
         </div>
-        <span className={`flex-none whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
-          r.status === 'aprovada'
-            ? 'bg-ok-tint text-ok'
-            : r.status === 'recusada'
-              ? 'bg-erro-tint text-erro'
-              : 'bg-aviso-tint text-aviso'
-        }`}>
-          {r.status === 'aprovada' ? 'Aprovada' : r.status === 'recusada' ? 'Recusada' : 'Aguardando aprovação'}
-        </span>
+        <div className="flex flex-none flex-wrap items-center justify-end gap-1.5">
+          {r.status === 'aprovada' && r.comparecimento === 'compareceu' && (
+            <span className="whitespace-nowrap rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-ok">
+              Compareceu
+            </span>
+          )}
+          {r.status === 'aprovada' && r.comparecimento === 'nao_compareceu' && (
+            <span className="whitespace-nowrap rounded-full bg-erro-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-erro">
+              Não compareceu
+            </span>
+          )}
+          {encerradaSemRegistro && (
+            <span className="whitespace-nowrap rounded-full bg-aviso-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-aviso">
+              Sem registro
+            </span>
+          )}
+          <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.75rem] font-bold ${
+            r.status === 'aprovada'
+              ? 'bg-ok-tint text-ok'
+              : r.status === 'recusada'
+                ? 'bg-erro-tint text-erro'
+                : 'bg-aviso-tint text-aviso'
+          }`}>
+            {r.status === 'aprovada' ? 'Aprovada' : r.status === 'recusada' ? 'Recusada' : 'Aguardando aprovação'}
+          </span>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[0.84rem] text-suave">
@@ -276,6 +458,8 @@ export function CartaoReservaEscola({
           <strong className="text-forte">Participantes:</strong> {r.alunosEscola} aluno(s) da escola{r.externos > 0 ? ` + ${r.externos} externo(s)` : ' (100% escola)'}
         </span>
       </div>
+
+      {r.status === 'pendente' && <AlertaFaltasRecentes faltas={r.faltasRecentesBanda} />}
 
       {r.conflitos.map((c, idx) => (
         <div key={idx} className="flex items-start gap-2 rounded-lg border border-erro/35 bg-erro-tint px-3 py-2 text-[0.82rem] font-semibold text-erro">
@@ -317,6 +501,10 @@ export function CartaoReservaEscola({
           </button>
         </div>
       )}
+
+      {r.status === 'aprovada' && escolaId !== undefined && (
+        <ControlesComparecimento escolaId={escolaId} reserva={r} />
+      )}
     </article>
   );
 }
@@ -328,11 +516,27 @@ export function SecaoReservas({ escolas }: { escolas: EscolaResumo[] }) {
   const idsKey = escolas.map(e => e.id).join(',');
   const [params, setParams] = useSearchParams();
   const statusUrl = params.get('status');
+  const pedindoSemRegistro = params.get('comparecimento') === 'sem-registro';
   const filtroStatus: 'pendente' | 'aprovada' | 'recusada' | 'todas' =
-    statusUrl === 'aprovada' || statusUrl === 'recusada' || statusUrl === 'todas' ? statusUrl : 'pendente';
+    statusUrl === 'aprovada' || statusUrl === 'recusada' || statusUrl === 'todas'
+      ? statusUrl
+      : statusUrl === 'pendente'
+        ? 'pendente'
+        : pedindoSemRegistro
+          ? 'aprovada'
+          : 'pendente';
+  const somenteSemRegistro = filtroStatus === 'aprovada' && pedindoSemRegistro;
   const mudarFiltroStatus = (novo: 'pendente' | 'aprovada' | 'recusada' | 'todas') => {
     const next = new URLSearchParams(params);
     next.set('status', novo);
+    if (novo !== 'aprovada') next.delete('comparecimento');
+    setParams(next);
+  };
+  const alternarSemRegistro = () => {
+    const next = new URLSearchParams(params);
+    next.set('status', 'aprovada');
+    if (somenteSemRegistro) next.delete('comparecimento');
+    else next.set('comparecimento', 'sem-registro');
     setParams(next);
   };
   const [filtroSala, setFiltroSala] = useState<string>('todas');
@@ -378,10 +582,18 @@ export function SecaoReservas({ escolas }: { escolas: EscolaResumo[] }) {
 
   const todas = reservasQuery.data || [];
   const salas = salasQuery.data || [];
+  const agoraMs = Date.now();
   const filtroSalaAtivo = filtroSala !== 'todas' && salas.some(s => String(s.id) === filtroSala) ? filtroSala : 'todas';
+  const encerradasSemRegistro = todas.filter(r =>
+    r.status === 'aprovada'
+    && r.comparecimento === null
+    && r.dataInicio + r.duracaoMin * MINUTO <= agoraMs
+    && (filtroSalaAtivo === 'todas' || String(r.salaId) === filtroSalaAtivo)
+  ).length;
   const filtradas = todas.filter(r =>
     (filtroStatus === 'todas' || r.status === filtroStatus) &&
-    (filtroSalaAtivo === 'todas' || String(r.salaId) === filtroSalaAtivo)
+    (filtroSalaAtivo === 'todas' || String(r.salaId) === filtroSalaAtivo) &&
+    (!somenteSemRegistro || (r.comparecimento === null && r.dataInicio + r.duracaoMin * MINUTO <= agoraMs))
   );
 
   return (
@@ -406,24 +618,41 @@ export function SecaoReservas({ escolas }: { escolas: EscolaResumo[] }) {
         </select>
       </div>
 
-      <div role="tablist" aria-label="Filtrar reservas por situação" className="inline-flex w-fit flex-wrap gap-1 rounded-lg bg-alta p-1">
-        {([
-          ['pendente', `Aguardando (${todas.filter(r => r.status === 'pendente').length})`],
-          ['aprovada', `Aprovadas (${todas.filter(r => r.status === 'aprovada').length})`],
-          ['recusada', `Recusadas (${todas.filter(r => r.status === 'recusada').length})`],
-          ['todas', `Todas (${todas.length})`]
-        ] as const).map(([k, lbl]) => (
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div role="tablist" aria-label="Filtrar reservas por situação" className="inline-flex w-fit flex-wrap gap-1 rounded-lg bg-alta p-1">
+          {([
+            ['pendente', `Aguardando (${todas.filter(r => r.status === 'pendente').length})`],
+            ['aprovada', `Aprovadas (${todas.filter(r => r.status === 'aprovada').length})`],
+            ['recusada', `Recusadas (${todas.filter(r => r.status === 'recusada').length})`],
+            ['todas', `Todas (${todas.length})`]
+          ] as const).map(([k, lbl]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={filtroStatus === k}
+              onClick={() => mudarFiltroStatus(k)}
+              className={`min-h-[44px] rounded-md px-3.5 text-[0.84rem] font-bold ${filtroStatus === k ? 'bg-superficie text-forte shadow-xs' : 'text-suave'}`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        {filtroStatus === 'aprovada' && (
           <button
-            key={k}
             type="button"
-            role="tab"
-            aria-selected={filtroStatus === k}
-            onClick={() => mudarFiltroStatus(k)}
-            className={`min-h-[44px] rounded-md px-3.5 text-[0.84rem] font-bold ${filtroStatus === k ? 'bg-superficie text-forte shadow-xs' : 'text-suave'}`}
+            aria-pressed={somenteSemRegistro}
+            onClick={alternarSemRegistro}
+            className={`btn-tactil min-h-[44px] rounded-lg border px-3.5 text-[0.84rem] font-bold ${
+              somenteSemRegistro
+                ? 'border-aviso bg-aviso-tint text-aviso'
+                : 'border-borda bg-superficie text-forte hover:bg-alta'
+            }`}
           >
-            {lbl}
+            Somente sem registro ({encerradasSemRegistro})
           </button>
-        ))}
+        )}
       </div>
 
       {reservasQuery.isLoading ? (
@@ -436,6 +665,7 @@ export function SecaoReservas({ escolas }: { escolas: EscolaResumo[] }) {
             <CartaoReservaEscola
               key={r.id}
               r={r}
+              escolaId={r._escolaId}
               escolaNome={multi ? r._escolaNome : undefined}
               aprovando={aprovarMut.isPending}
               aoAprovar={id => aprovarMut.mutate({ escolaId: r._escolaId, ensaioId: id })}
@@ -574,6 +804,7 @@ export function SecaoAgenda({ escolas, semanaIso, aoMudarSemana }: { escolas: Es
 
       <div className="flex flex-wrap items-center gap-2 text-[0.8rem] text-suave">
         <span className="rounded-full bg-ok-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-ok">Aprovada</span>
+        <span className="rounded-full bg-erro-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-erro">Não compareceu</span>
         <span className="rounded-full bg-aviso-tint px-2.5 py-0.5 text-[0.75rem] font-bold text-aviso">Aguardando</span>
         <span className="rounded-full bg-alta px-2.5 py-0.5 text-[0.75rem] font-bold text-suave">Bloqueio (aula / manutenção)</span>
         <span>· Clique em uma célula livre para bloquear horário</span>
@@ -646,9 +877,11 @@ export function SecaoAgenda({ escolas, semanaIso, aoMudarSemana }: { escolas: Es
                               type="button"
                               onClick={() => setDetalheRes(r)}
                               className={`min-h-[44px] w-full rounded-md border-l-[3px] px-2 py-1.5 text-left text-[0.75rem] font-semibold leading-snug ${
-                                r.status === 'aprovada'
-                                  ? 'border-ok bg-ok-tint text-ok'
-                                  : 'border-aviso bg-aviso-tint text-aviso'
+                                r.comparecimento === 'nao_compareceu'
+                                  ? 'border-erro bg-erro-tint text-erro'
+                                  : r.status === 'aprovada'
+                                    ? 'border-ok bg-ok-tint text-ok'
+                                    : 'border-aviso bg-aviso-tint text-aviso'
                               }`}
                             >
                               <span className="block">
@@ -656,6 +889,7 @@ export function SecaoAgenda({ escolas, semanaIso, aoMudarSemana }: { escolas: Es
                               </span>
                               <span className="block truncate font-normal opacity-90">
                                 {multi ? `${r.salaNome} · ${r._escolaNome}` : r.salaNome}
+                                {r.comparecimento === 'compareceu' ? ' · Compareceu' : r.comparecimento === 'nao_compareceu' ? ' · Falta' : ''}
                               </span>
                             </button>
                           ))}
@@ -746,6 +980,14 @@ export function SecaoAgenda({ escolas, semanaIso, aoMudarSemana }: { escolas: Es
               <span>{c}</span>
             </div>
           ))}
+          {detalheRes.status === 'pendente' && <AlertaFaltasRecentes faltas={detalheRes.faltasRecentesBanda} />}
+          {detalheRes.status === 'aprovada' && (
+            <ControlesComparecimento
+              escolaId={detalheRes._escolaId}
+              reserva={detalheRes}
+              aoAtualizar={res => setDetalheRes(prev => (prev ? { ...prev, ...res } : null))}
+            />
+          )}
         </ModalEscola>
       )}
 

@@ -246,6 +246,10 @@ export const ensaios = pgTable('ensaios', {
   reservaJustificativa: text('reserva_justificativa'),
   reservaDecididaPor: bigint('reserva_decidida_por', { mode: 'number' }).references(() => usuarios.id, { onDelete: 'set null' }),
   reservaDecididaEm: bigint('reserva_decidida_em', { mode: 'number' }),
+  reservaComparecimento: text('reserva_comparecimento'),
+  reservaComparecimentoObs: text('reserva_comparecimento_obs'),
+  reservaComparecimentoPor: bigint('reserva_comparecimento_por', { mode: 'number' }).references(() => usuarios.id, { onDelete: 'set null' }),
+  reservaComparecimentoEm: bigint('reserva_comparecimento_em', { mode: 'number' }),
   criadoEm: bigint('criado_em', { mode: 'number' }).notNull()
 });
 

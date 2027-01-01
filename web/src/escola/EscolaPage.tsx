@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   CalendarDays,
   CheckSquare,
   ChevronLeft,
@@ -33,6 +34,18 @@ import { SecaoBandasEscola } from './SecaoBandasEscola.tsx';
 import { baixarArquivoCsv } from './ModalImportarCsv.tsx';
 import { FiltroMultiEscolas, type ComEscola } from './FiltroMultiEscolas.tsx';
 
+type FiltroStatusReservaUrl = 'pendente' | 'aprovada' | 'recusada' | 'todas';
+type FiltroComparecimentoUrl = 'sem-registro';
+
+interface ExtrasNavegacaoEscola {
+  escolaId?: number;
+  escolaIds?: number[];
+  semana?: string;
+  mes?: string;
+  status?: FiltroStatusReservaUrl;
+  comparecimento?: FiltroComparecimentoUrl;
+}
+
 type SecaoId = 'visao' | 'reservas' | 'agenda' | 'salas' | 'bandas' | 'alunos';
 
 interface VisaoAgregada {
@@ -40,6 +53,7 @@ interface VisaoAgregada {
   mesReferencia: string;
   metricas: VisaoGeralEscola['metricas'];
   pendentes: ComEscola<ReservaEscola>[];
+  pendentesComparecimento: number;
   reservasMes: ComEscola<ReservaEscola>[];
   usoPorSala: ComEscola<VisaoGeralEscola['usoPorSala'][number]>[];
   alunosDisponiveis: ComEscola<VisaoGeralEscola['alunosDisponiveis'][number]>[];
@@ -70,10 +84,16 @@ function agregarVisoes(listas: { escola: EscolaResumo; dados: VisaoGeralEscola }
     ensaiosRealizadosMes: 0,
     ensaiosPendentesMes: 0,
     ensaiosRecusadosMes: 0,
+    ensaiosCompareceramMes: 0,
+    ensaiosNaoCompareceramMes: 0,
+    ensaiosSemRegistroMes: 0,
+    taxaComparecimentoMes: null,
     salasAtivas: 0,
     salasTotal: 0,
-    horasReservadasMes: 0
+    horasReservadasMes: 0,
+    horasEfetivasMes: 0
   };
+  let pendentesComparecimento = 0;
   for (const { dados } of listas) {
     const m = dados.metricas;
     zero.totalAlunos += m.totalAlunos;
@@ -86,10 +106,17 @@ function agregarVisoes(listas: { escola: EscolaResumo; dados: VisaoGeralEscola }
     zero.ensaiosRealizadosMes += m.ensaiosRealizadosMes;
     zero.ensaiosPendentesMes += m.ensaiosPendentesMes;
     zero.ensaiosRecusadosMes += m.ensaiosRecusadosMes;
+    zero.ensaiosCompareceramMes += m.ensaiosCompareceramMes;
+    zero.ensaiosNaoCompareceramMes += m.ensaiosNaoCompareceramMes;
+    zero.ensaiosSemRegistroMes += m.ensaiosSemRegistroMes;
     zero.salasAtivas += m.salasAtivas;
     zero.salasTotal += m.salasTotal;
     zero.horasReservadasMes = Math.round((zero.horasReservadasMes + m.horasReservadasMes) * 10) / 10;
+    zero.horasEfetivasMes = Math.round((zero.horasEfetivasMes + m.horasEfetivasMes) * 10) / 10;
+    pendentesComparecimento += dados.pendentesComparecimento;
   }
+  const totalComp = zero.ensaiosCompareceramMes + zero.ensaiosNaoCompareceramMes;
+  zero.taxaComparecimentoMes = totalComp > 0 ? Math.round((zero.ensaiosCompareceramMes / totalComp) * 100) : null;
   return {
     mesIso: base.mesIso,
     mesReferencia: base.mesReferencia,
@@ -97,6 +124,7 @@ function agregarVisoes(listas: { escola: EscolaResumo; dados: VisaoGeralEscola }
     pendentes: listas
       .flatMap(({ escola, dados }) => dados.pendentes.map(r => ({ ...r, _escolaId: escola.id, _escolaNome: escola.nome })))
       .sort((a, b) => a.dataInicio - b.dataInicio),
+    pendentesComparecimento,
     reservasMes: listas
       .flatMap(({ escola, dados }) => dados.reservasMes.map(r => ({ ...r, _escolaId: escola.id, _escolaNome: escola.nome })))
       .sort((a, b) => a.dataInicio - b.dataInicio),
@@ -153,7 +181,7 @@ export function EscolaPage() {
   const mesParam = params.get('mes') || '';
   const mesIso = opcoesMes.some(m => m.iso === mesParam) ? mesParam : opcoesMes[0].iso;
 
-  const irPara = (novaSecao: SecaoId, extras?: { escolaId?: number; escolaIds?: number[]; semana?: string; mes?: string }) => {
+  const irPara = (novaSecao: SecaoId, extras?: ExtrasNavegacaoEscola) => {
     const next = new URLSearchParams(params);
     next.set('secao', novaSecao);
     if (ehAdmin) {
@@ -176,6 +204,10 @@ export function EscolaPage() {
       if (extras.mes === opcoesMes[0].iso) next.delete('mes');
       else next.set('mes', extras.mes);
     }
+    if (extras?.status) next.set('status', extras.status);
+    else if (novaSecao !== 'reservas') next.delete('status');
+    if (extras?.comparecimento) next.set('comparecimento', extras.comparecimento);
+    else if (novaSecao !== 'reservas') next.delete('comparecimento');
     setParams(next);
   };
 
@@ -429,7 +461,7 @@ function SecaoVisaoGeral({
   mesIso: string;
   opcoesMes: { iso: string; rotulo: string }[];
   aoMudarMes: (mes: string) => void;
-  aoIr: (secao: SecaoId) => void;
+  aoIr: (secao: SecaoId, extras?: Pick<ExtrasNavegacaoEscola, 'status' | 'comparecimento'>) => void;
   avisar: (msg: string, erro?: boolean) => void;
 }) {
   const qc = useQueryClient();
@@ -589,17 +621,49 @@ function SecaoVisaoGeral({
             </div>
             <div className="rounded-xl border border-borda bg-superficie p-4">
               <div className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Ensaios no mês</div>
-              <div className="my-1 font-display text-[1.8rem] font-bold text-forte">{m.ensaiosMesTotal}</div>
+              <div className="my-1 flex flex-wrap items-baseline gap-2">
+                <span className="font-display text-[1.8rem] font-bold text-forte">{m.ensaiosMesTotal}</span>
+                {m.taxaComparecimentoMes !== null && (
+                  <span className="rounded-full bg-ok-tint px-2 py-0.5 text-[0.75rem] font-bold text-ok">
+                    {m.taxaComparecimentoMes}% comparecimento
+                  </span>
+                )}
+              </div>
               <div className="text-[0.82rem] text-suave">
-                {m.ensaiosAprovadosMes} aprovados ({m.ensaiosRealizadosMes} realizados) · {m.ensaiosPendentesMes} aguardando · {m.ensaiosRecusadosMes} recusado(s)
+                {m.ensaiosCompareceramMes} compareceram · {m.ensaiosNaoCompareceramMes} falta(s) · {m.ensaiosSemRegistroMes} sem registro
+              </div>
+              <div className="mt-0.5 text-[0.78rem] text-suave">
+                {m.ensaiosAprovadosMes} aprovados · {m.ensaiosPendentesMes} aguardando · {m.ensaiosRecusadosMes} recusado(s)
               </div>
             </div>
             <div className="rounded-xl border border-borda bg-superficie p-4">
               <div className="text-[0.75rem] font-bold uppercase tracking-wider text-suave">Salas ativas</div>
               <div className="my-1 font-display text-[1.8rem] font-bold text-forte">{m.salasAtivas}/{m.salasTotal}</div>
-              <div className="text-[0.82rem] text-suave">{m.horasReservadasMes} h reservadas no mês</div>
+              <div className="text-[0.82rem] text-suave">
+                {m.horasEfetivasMes !== m.horasReservadasMes
+                  ? `${m.horasEfetivasMes} h efetivas / ${m.horasReservadasMes} h reservadas`
+                  : `${m.horasReservadasMes} h reservadas no mês`}
+              </div>
             </div>
           </section>
+
+          {dados.pendentesComparecimento > 0 && (
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-aviso/35 bg-aviso-tint px-4 py-3 text-[0.86rem]">
+              <div className="flex items-center gap-2 font-semibold text-aviso">
+                <AlertTriangle className="h-4 w-4 flex-none" aria-hidden="true" />
+                <span>
+                  {dados.pendentesComparecimento} {dados.pendentesComparecimento === 1 ? 'reserva encerrada aguarda' : 'reservas encerradas aguardam'} registro de comparecimento.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => aoIr('reservas', { status: 'aprovada', comparecimento: 'sem-registro' })}
+                className="btn-tactil min-h-[44px] rounded-lg border border-aviso/40 bg-superficie px-3.5 text-[0.82rem] font-bold text-forte hover:bg-alta"
+              >
+                Registrar agora
+              </button>
+            </div>
+          )}
 
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
             <section className="no-print grid gap-3 rounded-xl border border-borda bg-superficie p-4">
@@ -615,6 +679,7 @@ function SecaoVisaoGeral({
                     <CartaoReservaEscola
                       key={r.id}
                       r={r}
+                      escolaId={r._escolaId}
                       escolaNome={multi ? r._escolaNome : undefined}
                       aprovando={aprovarMut.isPending}
                       aoAprovar={id => aprovarMut.mutate({ escolaId: r._escolaId, ensaioId: id })}
@@ -640,16 +705,26 @@ function SecaoVisaoGeral({
                 </div>
                 {dados.usoPorSala.length > 0 ? dados.usoPorSala.map(s => (
                   <div key={`${s._escolaId}-${s.salaId}`} className="grid gap-1">
-                    <div className="flex items-center justify-between gap-2 text-[0.84rem]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[0.84rem]">
                       <span className="font-bold text-forte">
                         {s.nome}{' '}
                         {multi && <span className="rounded-full bg-azul-tint px-2 py-0.5 text-[0.75rem] text-azul">{s._escolaNome}</span>}{' '}
                         {!s.ativa && <span className="rounded-full bg-alta px-2 py-0.5 text-[0.75rem] text-suave">Inativa</span>}
                       </span>
-                      <span className="text-suave">{s.horasMes} h ({s.ensaiosMes})</span>
+                      <span className="text-suave">
+                        {s.faltasMes > 0 ? (
+                          <>
+                            <strong className="text-forte">{s.horasEfetivasMes} h efetivas</strong> / {s.horasMes} h ({s.ensaiosMes}) ·{' '}
+                            <span className="font-semibold text-erro">{s.faltasMes} {s.faltasMes === 1 ? 'falta' : 'faltas'}</span>
+                          </>
+                        ) : (
+                          `${s.horasMes} h (${s.ensaiosMes})`
+                        )}
+                      </span>
                     </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-alta">
-                      <div className="h-full rounded-full bg-marca" style={{ width: `${Math.round((s.horasMes / maxHoras) * 100)}%` }} />
+                    <div className="relative h-2.5 overflow-hidden rounded-full bg-alta">
+                      <div className="absolute inset-y-0 left-0 rounded-full bg-marca/30" style={{ width: `${Math.round((s.horasMes / maxHoras) * 100)}%` }} />
+                      <div className="relative h-full rounded-full bg-marca" style={{ width: `${Math.round((s.horasEfetivasMes / maxHoras) * 100)}%` }} />
                     </div>
                   </div>
                 )) : <p className="m-0 text-[0.84rem] text-suave">Cadastre salas para acompanhar o uso mensal.</p>}
@@ -703,28 +778,50 @@ function SecaoVisaoGeral({
                       <th scope="col" className="px-3 py-2">Banda / Ensaio</th>
                       <th scope="col" className="px-3 py-2">Duração</th>
                       <th scope="col" className="px-3 py-2">Situação</th>
+                      <th scope="col" className="px-3 py-2">Comparecimento</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {dados.reservasMes.map(r => (
-                      <tr key={r.id} className="border-b border-borda/60 last:border-b-0">
-                        <td className="whitespace-nowrap px-3 py-2 font-semibold text-forte">
-                          {formatarDataHoraCurta(r.dataInicio, { fuso: FUSO_BRASILIA })}
-                        </td>
-                        {multi && <td className="px-3 py-2 text-suave">{r._escolaNome}</td>}
-                        <td className="px-3 py-2 text-forte">{r.salaNome}</td>
-                        <td className="px-3 py-2">
-                          <strong className="text-forte">{r.bandaTitulo}</strong>
-                          <span className="text-suave"> · {r.titulo}</span>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-suave">{r.duracaoMin} min</td>
-                        <td className="px-3 py-2">
-                          {r.status === 'aprovada' && <span className="rounded-full bg-ok-tint px-2 py-0.5 text-[0.75rem] font-bold text-ok">Aprovada</span>}
-                          {r.status === 'pendente' && <span className="rounded-full bg-aviso-tint px-2 py-0.5 text-[0.75rem] font-bold text-aviso">Aguardando aprovação</span>}
-                          {r.status === 'recusada' && <span className="rounded-full bg-erro-tint px-2 py-0.5 text-[0.75rem] font-bold text-erro">Recusada</span>}
-                        </td>
-                      </tr>
-                    ))}
+                    {dados.reservasMes.map(r => {
+                      const encerrada = r.dataInicio + r.duracaoMin * 60_000 <= Date.now();
+                      return (
+                        <tr key={r.id} className="border-b border-borda/60 last:border-b-0">
+                          <td className="whitespace-nowrap px-3 py-2 font-semibold text-forte">
+                            {formatarDataHoraCurta(r.dataInicio, { fuso: FUSO_BRASILIA })}
+                          </td>
+                          {multi && <td className="px-3 py-2 text-suave">{r._escolaNome}</td>}
+                          <td className="px-3 py-2 text-forte">{r.salaNome}</td>
+                          <td className="px-3 py-2">
+                            <strong className="text-forte">{r.bandaTitulo}</strong>
+                            <span className="text-suave"> · {r.titulo}</span>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-suave">{r.duracaoMin} min</td>
+                          <td className="px-3 py-2">
+                            {r.status === 'aprovada' && <span className="rounded-full bg-ok-tint px-2 py-0.5 text-[0.75rem] font-bold text-ok">Aprovada</span>}
+                            {r.status === 'pendente' && <span className="rounded-full bg-aviso-tint px-2 py-0.5 text-[0.75rem] font-bold text-aviso">Aguardando aprovação</span>}
+                            {r.status === 'recusada' && <span className="rounded-full bg-erro-tint px-2 py-0.5 text-[0.75rem] font-bold text-erro">Recusada</span>}
+                          </td>
+                          <td className="px-3 py-2">
+                            {r.comparecimento === 'compareceu' && (
+                              <span className="rounded-full bg-ok-tint px-2 py-0.5 text-[0.75rem] font-bold text-ok">Compareceu</span>
+                            )}
+                            {r.comparecimento === 'nao_compareceu' && (
+                              <span className="rounded-full bg-erro-tint px-2 py-0.5 text-[0.75rem] font-bold text-erro">Não compareceu</span>
+                            )}
+                            {r.comparecimento === null && r.status === 'aprovada' && encerrada && (
+                              <span className="rounded-full bg-aviso-tint px-2 py-0.5 text-[0.75rem] font-bold text-aviso">Sem registro</span>
+                            )}
+                            {r.comparecimento === null && r.status === 'aprovada' && !encerrada && (
+                              <span className="text-[0.8rem] text-suave">Previsto</span>
+                            )}
+                            {r.status !== 'aprovada' && <span className="text-suave">—</span>}
+                            {r.comparecimentoObs && (
+                              <span className="mt-0.5 block text-[0.76rem] text-suave">{r.comparecimentoObs}</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
