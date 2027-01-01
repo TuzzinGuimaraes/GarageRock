@@ -283,7 +283,7 @@ export function EscolaPage() {
           <span className="rounded-full bg-erro-tint px-3 py-1 text-[0.78rem] font-bold text-erro">403 · Acesso restrito</span>
           <h1 className="font-display text-[1.45rem] font-bold text-forte">Painel exclusivo da gestão da escola</h1>
           <p className="m-0 text-[0.88rem] text-suave">
-            Sua conta não possui permissão de Gestor em nenhuma Escola parceira. Se você trabalha na secretaria, peça acesso ao responsável pelo Garage Rock.
+            Sua conta não possui permissão de Gestor em nenhuma Escola parceira. Se você trabalha na secretaria, peça acesso ao responsável pelo Bandify.
           </p>
           <Link to="/" className="btn-tactil inline-flex min-h-[44px] items-center rounded-lg bg-marca px-4 text-[0.88rem] font-bold text-sobre-marca no-underline">
             Voltar ao app do músico
@@ -313,10 +313,10 @@ export function EscolaPage() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-marca font-display text-[1rem] font-extrabold text-sobre-marca">
-              GR
+              B
             </span>
             <div>
-              <span className="block text-[1rem] font-extrabold leading-tight text-forte">Garage Rock</span>
+              <span className="block text-[1rem] font-extrabold leading-tight text-forte">Bandify</span>
               <span className="block text-[0.78rem] text-suave">{ehAdmin ? 'Painel das escolas' : 'Painel da Escola'}</span>
             </div>
           </div>

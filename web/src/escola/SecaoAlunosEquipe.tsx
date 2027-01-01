@@ -584,7 +584,7 @@ export function SecaoAlunosEquipe({ escolas }: { escolas: EscolaResumo[] }) {
             </>
           }
         >
-          <p className="m-0 text-[0.84rem] text-suave">Use quando o músico já tem conta no Garage Rock. Ele passa a enxergar as salas desta escola imediatamente.</p>
+          <p className="m-0 text-[0.84rem] text-suave">Use quando o músico já tem conta no Bandify. Ele passa a enxergar as salas desta escola imediatamente.</p>
           {multi && <SeletorEscolaDestino escolas={escolas} valor={escolaDestinoModal} aoMudar={setEscolaDestinoModal} />}
           <label className="grid gap-1.5 text-[0.84rem] font-bold text-forte">
             <span>E-mail da conta existente</span>
@@ -607,7 +607,7 @@ export function SecaoAlunosEquipe({ escolas }: { escolas: EscolaResumo[] }) {
             </>
           }
         >
-          <p className="m-0 text-[0.84rem] text-suave">Informe o e-mail de uma conta adulta (18+) já cadastrada no Garage Rock.</p>
+          <p className="m-0 text-[0.84rem] text-suave">Informe o e-mail de uma conta adulta (18+) já cadastrada no Bandify.</p>
           {multi && <SeletorEscolaDestino escolas={escolas} valor={escolaDestinoModal} aoMudar={setEscolaDestinoModal} />}
           <label className="grid gap-1.5 text-[0.84rem] font-bold text-forte">
             <span>E-mail da conta</span>

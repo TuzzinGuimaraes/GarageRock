@@ -1,10 +1,10 @@
-// Informações de autoria, recursos do app e link do portfólio do Garage Rock.
+// Informações de autoria, recursos do app e link do portfólio do Bandify.
 
 export const URL_PORTFOLIO = 'https://artport-theta.vercel.app/';
 
 export const AUTORIA = {
   autor: 'Artur Guimarães',
-  convite: 'Está gostando do Garage Rock?',
+  convite: 'Está gostando do Bandify?',
   descricao:
     'Desenvolvido por Artur Guimarães. Conheça outros projetos, minha trajetória e meu currículo completo.',
   sobreProjeto:
@@ -12,7 +12,7 @@ export const AUTORIA = {
   cta: 'Ver portfólio'
 } as const;
 
-export const NOTA_RODAPE = 'Garage Rock · Formação de bandas presenciais e gestão de ensaios.';
+export const NOTA_RODAPE = 'Bandify · Formação de bandas presenciais e gestão de ensaios.';
 
 export interface RecursoRodape {
   readonly nome: string;
@@ -22,7 +22,7 @@ export interface RecursoRodape {
   readonly soAdulto: boolean;
 }
 
-// O Garage Rock não consome APIs externas de catálogo; a 2ª coluna reúne atalhos reais do próprio app.
+// O Bandify não consome APIs externas de catálogo; a 2ª coluna reúne atalhos reais do próprio app.
 export const RECURSOS_APP: readonly RecursoRodape[] = [
   { nome: 'Mural de vagas', para: '/mural', uso: 'Bandas buscando músicos por região', soAdulto: true },
   { nome: 'Agenda de ensaios', para: '/ensaios', uso: 'Presenças, pauta e lembretes', soAdulto: false },

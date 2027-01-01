@@ -1,8 +1,8 @@
 {
   "packageId": "{{PACOTE}}",
   "host": "{{DOMINIO}}",
-  "name": "Garage Rock",
-  "launcherName": "Garage Rock",
+  "name": "Bandify",
+  "launcherName": "Bandify",
   "display": "standalone",
   "orientation": "default",
   "themeColor": "#FAF6EF",

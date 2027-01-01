@@ -90,7 +90,7 @@ export function MuralPage() {
       <h1 className="sr-only" tabIndex={-1} data-foco="">Mural</h1>
 
       {!usuario && (
-        <section aria-label="Sobre o Garage Rock" className="cartaz grid gap-1 rounded-lg p-4">
+        <section aria-label="Sobre o Bandify" className="cartaz grid gap-1 rounded-lg p-4">
           <p className="font-display text-[1.15rem] font-semibold leading-snug text-forte">Ache ou forme uma banda para tocar junto, ao vivo.</p>
           <p className="text-[0.86rem] text-suave">O Mural abaixo é aberto a todos. Com uma conta você se candidata, conversa com a banda e marca ensaios.</p>
         </section>

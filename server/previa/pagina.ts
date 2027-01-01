@@ -18,10 +18,10 @@ const DESCRICAO_DO_APP = 'Ache ou forme uma banda para tocar junto, ao vivo, em 
 /** Metatags do app, para Banda removida, Líder suspenso, link inválido ou Anúncio fora do Mural. */
 export function metasDoApp(origem: string, url: string): Metas {
   return {
-    titulo: 'Garage Rock',
+    titulo: 'Bandify',
     descricao: DESCRICAO_DO_APP,
     imagem: `${origem}/previa-padrao.png`,
-    textoDaImagem: 'Garage Rock',
+    textoDaImagem: 'Bandify',
     url
   };
 }
@@ -47,7 +47,7 @@ const meta = (atributo: 'name' | 'property', chave: string, valor: string) =>
 export function comMetas(modelo: string, m: Metas): string {
   const tags = [
     meta('name', 'description', m.descricao),
-    meta('property', 'og:site_name', 'Garage Rock'),
+    meta('property', 'og:site_name', 'Bandify'),
     meta('property', 'og:locale', 'pt_BR'),
     meta('property', 'og:type', 'website'),
     meta('property', 'og:title', m.titulo),
@@ -70,7 +70,7 @@ export function comMetas(modelo: string, m: Metas): string {
 
 // Sem o index.html no pacote (erro de configuração), a pessoa ainda acha o caminho para o app.
 const MODELO_MINIMO = '<!doctype html>\n<html lang="pt-BR">\n<head>\n  <meta charset="utf-8" />\n</head>\n' +
-  '<body>\n  <div id="root"></div>\n  <p><a href="/">Abrir o Garage Rock</a></p>\n</body>\n</html>\n';
+  '<body>\n  <div id="root"></div>\n  <p><a href="/">Abrir o Bandify</a></p>\n</body>\n</html>\n';
 
 let modeloDaCdn: string | undefined;
 const modelosDoDisco = new Map<string, string>();

@@ -1,4 +1,4 @@
-# Garage Rock
+# Bandify
 
 Mural público para formar ou completar bandas presenciais, sem match.
 
@@ -27,8 +27,8 @@ npm run build                                     # build da PWA em dist/
 npm test                                          # testes de API (PGlite em memória; exige `npm run build` antes)
 TEST_DATABASE_URL=postgres://… npm test           # a mesma suíte num Postgres real (APAGA o schema public)
 # Postgres descartável para a linha acima (o CI usa postgres:18):
-#   docker run -d --rm --name gr-pg -p 54400:5432 -e POSTGRES_PASSWORD=teste postgres:18
-#   TEST_DATABASE_URL=postgres://postgres:teste@127.0.0.1:54400/postgres npm test; docker stop gr-pg
+#   docker run -d --rm --name bandify-pg -p 54400:5432 -e POSTGRES_PASSWORD=teste postgres:18
+#   TEST_DATABASE_URL=postgres://postgres:teste@127.0.0.1:54400/postgres npm test; docker stop bandify-pg
 CHROMIUM_PATH=/caminho/chrome npm run test:e2e    # jornadas pela interface React, em 390 e 1366 px
 ```
 
@@ -54,7 +54,7 @@ npx vercel deploy --prod
 - **Chamada:** o cron-job.org chama a rota toda hora, no minuto 0, com o cabeçalho `Authorization: Bearer <ROTINA_SEGREDO>`. Segredo errado ou ausente dá 401. A rota não lê corpo nem cookie.
 
 ```bash
-curl --max-time 30 -X POST -H "Authorization: Bearer $ROTINA_SEGREDO" https://garage-rock.vercel.app/api/rotina
+curl --max-time 30 -X POST -H "Authorization: Bearer $ROTINA_SEGREDO" https://bandify.vercel.app/api/rotina
 ```
 
 ## APK Android (sem lojas)
@@ -63,4 +63,4 @@ curl --max-time 30 -X POST -H "Authorization: Bearer $ROTINA_SEGREDO" https://ga
 DOMINIO=<projeto>.vercel.app APK_VERSAO=1 npm run apk
 ```
 
-Requer Docker. Gera `web/public/downloads/garage-rock.apk` (copiado para `dist/downloads/` no build e oferecido em `/instalar`) e guarda a chave de assinatura em `android/chave/` (fora do Git).
+Requer Docker. Gera `web/public/downloads/garage-rock.apk` (copiado para `dist/downloads/` no build e oferecido em `/instalar`) e guarda a chave de assinatura em `android/chave/` (fora do Git). Para concluir a virada de domínio, repositório e APK para `bandify`, rode `./scripts/virada-bandify.sh`.

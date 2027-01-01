@@ -9,11 +9,11 @@ describe('constantes de autoria e portfólio', () => {
 
   it('usa o nome do projeto e mantém copy natural de produto', () => {
     expect(AUTORIA.autor).toBe('Artur Guimarães');
-    expect(AUTORIA.convite).toContain('Garage Rock');
+    expect(AUTORIA.convite).toContain('Bandify');
     expect(AUTORIA.descricao).toContain('Artur Guimarães');
     expect(AUTORIA.sobreProjeto.length).toBeGreaterThan(20);
     expect(AUTORIA.cta).toBe('Ver portfólio');
-    expect(NOTA_RODAPE).toContain('Garage Rock');
+    expect(NOTA_RODAPE).toContain('Bandify');
 
     const textos = Object.values(AUTORIA).join(' ').toLowerCase();
     expect(textos).not.toContain('projeto full stack de portfólio');

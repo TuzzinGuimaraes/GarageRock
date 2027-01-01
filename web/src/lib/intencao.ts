@@ -1,7 +1,7 @@
 // Para onde a intenção leva depois do cadastro (ticket 10) e a marca de "Agora não", de cada conta neste aparelho.
 import type { Intencao } from '@shared/catalogo';
 
-const chaveAdiada = (usuarioId: number) => `gr_intencao_adiada:${usuarioId}`;
+const chaveAdiada = (usuarioId: number) => `bandify_intencao_adiada:${usuarioId}`;
 
 export function destinoDaIntencao(intencao: Intencao): string {
   if (intencao === 'achar') return '/mural';

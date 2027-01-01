@@ -1,6 +1,6 @@
 # Contas juvenis (-18) isoladas sob guarda da Escola parceira
 
-Evolui o ADR 0007 (`Somente maiores de 18 no piloto`). Grande parte dos alunos das escolas de música parceiras tem menos de 18 anos e quer organizar Bandas e Ensaios nas salas da escola. Em vez de manter dois aplicativos separados ou abrir o Mural público adulto para menores, o Garage Rock passa a suportar **Contas juvenis (`faixa_etaria = 'menor'`)** dentro do mesmo aplicativo, com isolamento estrito garantido no servidor e cadastro exclusivo pela Escola parceira.
+Evolui o ADR 0007 (`Somente maiores de 18 no piloto`). Grande parte dos alunos das escolas de música parceiras tem menos de 18 anos e quer organizar Bandas e Ensaios nas salas da escola. Em vez de manter dois aplicativos separados ou abrir o Mural público adulto para menores, o Bandify passa a suportar **Contas juvenis (`faixa_etaria = 'menor'`)** dentro do mesmo aplicativo, com isolamento estrito garantido no servidor e cadastro exclusivo pela Escola parceira.
 
 ## Decision
 

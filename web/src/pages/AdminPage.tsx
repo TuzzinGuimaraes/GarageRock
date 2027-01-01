@@ -17,7 +17,7 @@ export function AdminPage() {
     return (
       <div className="grid gap-3 pt-6">
         <h1 tabIndex={-1} data-foco="" className="text-[1.45rem] font-bold text-forte">Administração</h1>
-        <p className="text-suave">Área restrita. Apenas a equipe do Garage Rock pode acessar este painel.</p>
+        <p className="text-suave">Área restrita. Apenas a equipe do Bandify pode acessar este painel.</p>
         <Link
           to="/"
           className="btn-tactil inline-flex min-h-[44px] w-fit items-center rounded-xl border border-borda bg-superficie px-4 text-[0.88rem] font-bold text-forte no-underline hover:bg-alta"

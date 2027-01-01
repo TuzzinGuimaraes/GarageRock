@@ -1,6 +1,6 @@
 // Service worker v3 (Vite React PWA): cache leve da casca + notificações push com renotify e badge monocromático.
 // A API nunca é servida do cache: o cache reativo vive no TanStack Query.
-const VERSAO = 'garage-rock-v3';
+const VERSAO = 'bandify-v4';
 const CASCA = ['/', '/manifest.webmanifest', '/icones/icone.svg', '/icones/icone-192.png', '/icones/badge-96.png'];
 
 self.addEventListener('install', e => {
@@ -37,14 +37,14 @@ self.addEventListener('fetch', e => {
 
 self.addEventListener('push', e => {
   let dados = {};
-  try { dados = e.data?.json() ?? {}; } catch { dados = { titulo: 'Garage Rock', corpo: e.data?.text() }; }
-  e.waitUntil(self.registration.showNotification(dados.titulo || 'Garage Rock', {
+  try { dados = e.data?.json() ?? {}; } catch { dados = { titulo: 'Bandify', corpo: e.data?.text() }; }
+  e.waitUntil(self.registration.showNotification(dados.titulo || 'Bandify', {
     body: dados.corpo || '',
     icon: '/icones/icone-192.png',
     badge: '/icones/badge-96.png',
     renotify: true,
     data: { url: typeof dados.url === 'string' && dados.url.startsWith('/') ? dados.url : '/avisos' },
-    tag: dados.url || 'garage-rock'
+    tag: dados.url || 'bandify'
   }));
 });
 

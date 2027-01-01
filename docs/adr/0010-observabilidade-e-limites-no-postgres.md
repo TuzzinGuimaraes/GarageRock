@@ -1,6 +1,6 @@
 # Observabilidade e limite de tentativas no próprio Postgres
 
-No piloto, o Garage Rock roda na Vercel Hobby (funções serverless com logs efêmeros e sem serviço de log persistente) com Postgres no Neon em produção e PGlite em desenvolvimento e testes (ADR 0009), mantendo CSP estrita (`connect-src 'self'`). Precisamos conter abuso nas rotas públicas e autenticadas e saber quando algo falha em produção — inclusive no navegador do músico — sem introduzir serviços pagos nem dependências pesadas no pacote serverless.
+No piloto, o Bandify roda na Vercel Hobby (funções serverless com logs efêmeros e sem serviço de log persistente) com Postgres no Neon em produção e PGlite em desenvolvimento e testes (ADR 0009), mantendo CSP estrita (`connect-src 'self'`). Precisamos conter abuso nas rotas públicas e autenticadas e saber quando algo falha em produção — inclusive no navegador do músico — sem introduzir serviços pagos nem dependências pesadas no pacote serverless.
 
 Escolhemos manter os dois mecanismos no próprio Postgres:
 

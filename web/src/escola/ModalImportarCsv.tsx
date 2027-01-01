@@ -113,7 +113,7 @@ export function ModalImportarAlunosCsv({
         </p>
         <button
           type="button"
-          onClick={() => baixarArquivoCsv(MODELO_CSV_ALUNOS, 'modelo-alunos-garage-rock.csv')}
+          onClick={() => baixarArquivoCsv(MODELO_CSV_ALUNOS, 'modelo-alunos-bandify.csv')}
           className="btn-tactil inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-borda bg-superficie px-3 text-[0.82rem] font-bold text-forte hover:bg-fundo"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
@@ -177,7 +177,7 @@ export function ModalResultadoImportacao({
 
   const baixarCredenciais = () => {
     const csv = gerarCsvCredenciaisLote(linhas);
-    baixarArquivoCsv(csv, 'credenciais-alunos-garage-rock.csv');
+    baixarArquivoCsv(csv, 'credenciais-alunos-bandify.csv');
     avisar('CSV de credenciais baixado.');
   };
 

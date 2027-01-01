@@ -1,4 +1,4 @@
-// Rodapé padrão full-width do Garage Rock: sobre o produto, recursos reais do app e destaque de autoria/portfólio.
+// Rodapé padrão full-width do Bandify: sobre o produto, recursos reais do app e destaque de autoria/portfólio.
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { AUTORIA, NOTA_RODAPE, RECURSOS_APP, URL_PORTFOLIO } from '@shared/autoria';
@@ -50,9 +50,9 @@ export function Rodape({ comAbasMoveis = false }: { comAbasMoveis?: boolean }) {
               className="flex min-h-[44px] w-fit items-center gap-2 rounded-md text-forte no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marca-texto"
             >
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-marca text-[0.78rem] font-extrabold tracking-tight text-sobre-marca">
-                GR
+                B
               </span>
-              <span className="font-display text-[1.05rem] font-bold tracking-tight">Garage Rock</span>
+              <span className="font-display text-[1.05rem] font-bold tracking-tight">Bandify</span>
             </Link>
             <p className="max-w-md text-[0.84rem] leading-snug text-suave">{AUTORIA.sobreProjeto}</p>
             <nav aria-label="Links do rodapé" className="flex flex-wrap gap-x-4 gap-y-0 text-[0.82rem] font-semibold">

@@ -6,7 +6,7 @@ const ehIOS = () =>
   /iphone|ipad|ipod/i.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-export const chavePerguntado = (usuarioId?: number) => `garage-rock.push.perguntado.${usuarioId || 'anon'}`;
+export const chavePerguntado = (usuarioId?: number) => `bandify.push.perguntado.${usuarioId || 'anon'}`;
 
 export function suportePush(): { ok: true } | { ok: false; motivo: string } {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {

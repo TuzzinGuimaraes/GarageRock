@@ -1,4 +1,4 @@
-// Moldura principal identidade Disco & Capa: cabeçalho com monograma GR + sino de Avisos + perfil, e 5 abas inferiores.
+// Moldura principal identidade Disco & Capa: cabeçalho com monograma B + sino de Avisos + perfil, e 5 abas inferiores.
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -83,9 +83,9 @@ export function Layout() {
         <div className="mx-auto flex max-w-[520px] items-center justify-between gap-2">
           <Link to="/" className="flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-forte no-underline">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-marca text-[0.78rem] font-extrabold tracking-tight text-sobre-marca">
-              GR
+              B
             </span>
-            <span className="text-[1.08rem] font-bold tracking-tight">Garage Rock</span>
+            <span className="text-[1.08rem] font-bold tracking-tight">Bandify</span>
           </Link>
 
           {trocaDeSenhaObrigatoria ? null : usuario ? (
@@ -270,8 +270,8 @@ function BarraLateral({ abaAtiva, contagens }: { abaAtiva: string | null; contag
   return (
     <aside className="fixed bottom-0 left-0 top-0 z-20 hidden w-[var(--lateral)] flex-col gap-1 overflow-y-auto border-r border-borda bg-nav px-3 py-4 lg:flex">
       <Link to="/" className="mb-4 flex min-h-[44px] shrink-0 items-center gap-2 px-2 text-forte no-underline">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-marca text-[0.8rem] font-extrabold tracking-tight text-sobre-marca">GR</span>
-        <span className="text-[1.1rem] font-bold tracking-tight">Garage Rock</span>
+        <span className="grid h-8 w-8 place-items-center rounded-lg bg-marca text-[0.8rem] font-extrabold tracking-tight text-sobre-marca">B</span>
+        <span className="text-[1.1rem] font-bold tracking-tight">Bandify</span>
       </Link>
       <nav aria-label="Navegação lateral" className="grid gap-1">
         {itens.filter(i => (!i.logado || usuario) && (!i.soAdulto || !ehMenor)).map(i => (

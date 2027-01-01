@@ -106,14 +106,14 @@ export function EntrarPage() {
         </button>
         {perdi && (
           <div className="grid gap-1.5 rounded-xl border border-borda bg-superficie p-4 text-[0.86rem] text-texto">
-            <p>Não enviamos e-mail de recuperação. Peça ajuda a quem cuida do Garage Rock: depois de confirmar que a conta é sua, ela gera uma Senha temporária.</p>
+            <p>Não enviamos e-mail de recuperação. Peça ajuda a quem cuida do Bandify: depois de confirmar que a conta é sua, ela gera uma Senha temporária.</p>
             <p>A Senha temporária vale uma vez e por 30 minutos. Ao entrar com ela, você define uma senha nova.</p>
             {suporte.data?.email ? (
               <p className="font-semibold text-forte">
                 Contato de suporte: <a href={`mailto:${suporte.data.email}`} className="text-marca-texto underline">{suporte.data.email}</a>
               </p>
             ) : suporte.isLoading ? null : (
-              <p className="font-semibold text-forte">Fale com a escola de música ou com quem convidou você para o Garage Rock.</p>
+              <p className="font-semibold text-forte">Fale com a escola de música ou com quem convidou você para o Bandify.</p>
             )}
           </div>
         )}
@@ -278,7 +278,7 @@ export function CadastroPage() {
             const r = await api.post<{ usuario: UsuarioPublico }>('/api/cadastro', corpo);
             setCriada(true);
             await atualizarSessao(r.usuario);
-            avisar('Conta criada! Bem-vindo ao Garage Rock.');
+            avisar('Conta criada! Bem-vindo ao Bandify.');
           } catch (ex) {
             setErro(erroDe(ex));
             setEnviando(false);
@@ -464,7 +464,7 @@ export function ContaPage() {
       {!ehAppInstalado() && (
         <section className="grid gap-2.5 rounded-xl border border-borda bg-superficie p-4">
           <h2 className="text-[0.88rem] font-bold text-forte">Aplicativo</h2>
-          <p className="text-[0.84rem] text-suave">Adicione o Garage Rock na tela inicial para abrir mais rápido e receber notificações.</p>
+          <p className="text-[0.84rem] text-suave">Adicione o Bandify na tela inicial para abrir mais rápido e receber notificações.</p>
           <Link to="/instalar" className="btn-tactil flex min-h-[44px] w-full items-center justify-center rounded-xl border border-borda bg-fundo px-4 text-[0.86rem] font-bold text-forte no-underline">
             Instalar no celular
           </Link>

@@ -28,7 +28,7 @@ test('/api/ping e assetlinks respondem sem sessão', async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(r.dados, { ok: true, banco: true });
   const links = (await app.cliente().get('/.well-known/assetlinks.json')).dados;
-  assert.equal(links[0].target.package_name, 'br.app.garagerock.twa');
+  assert.equal(links[0].target.package_name, 'br.app.bandify.twa');
 });
 
 test('Origin nula e corpo que não é objeto são recusados sem erro 500', async () => {

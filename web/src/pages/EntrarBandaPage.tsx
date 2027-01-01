@@ -167,7 +167,7 @@ function LinkSemEfeito({ bloqueado, mensagem }: { bloqueado: boolean; mensagem: 
         {bloqueado ? 'Não é possível entrar nesta banda' : 'Este link não funciona mais'}
       </h1>
       <p className="max-w-[44ch] text-[0.9rem] text-texto">
-        {bloqueado ? mensagem : 'O Líder pode ter gerado um link novo, ou a banda saiu do Garage Rock. Peça o link de novo a quem mandou para você.'}
+        {bloqueado ? mensagem : 'O Líder pode ter gerado um link novo, ou a banda saiu do Bandify. Peça o link de novo a quem mandou para você.'}
       </p>
       <Link to="/mural" className="btn-tactil mt-2 flex min-h-[44px] items-center rounded-xl bg-marca px-5 font-bold text-sobre-marca no-underline">
         Ver o Mural

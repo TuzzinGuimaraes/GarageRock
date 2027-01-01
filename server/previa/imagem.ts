@@ -117,8 +117,8 @@ function discoECapa(quadrado: string): string {
 
 const rodape = () =>
   `<rect x="${TEXTO_X}" y="500" width="48" height="48" rx="6" fill="${MARCA}"/>` +
-  texto(TEXTO_X + 24, 533, 'GR', `text-anchor="middle" font-family="DM Sans" font-size="22" font-weight="800" fill="${CREME}"`) +
-  texto(TEXTO_X + 64, 534, 'Garage Rock', `font-family="DM Sans" font-size="30" fill="${GRAFITE}"`);
+  texto(TEXTO_X + 24, 533, 'B', `text-anchor="middle" font-family="DM Sans" font-size="26" font-weight="800" fill="${CREME}"`) +
+  texto(TEXTO_X + 64, 534, 'Bandify', `font-family="DM Sans" font-size="30" fill="${GRAFITE}"`);
 
 const moldura = (conteudo: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${LARGURA}" height="${ALTURA}" viewBox="0 0 ${LARGURA} ${ALTURA}">` +
@@ -130,7 +130,7 @@ export function svgDaBanda(b: { titulo: string; estilos: readonly string[]; regi
   const entre = Math.round(tamanho * 1.05);
   let y = 205 + tamanho * 0.75;
   if (linhas.length === 1) y += 30;
-  let partes = texto(TEXTO_X, 150, 'BANDA NO GARAGE ROCK', `font-family="DM Sans" font-size="22" letter-spacing="3" fill="${MARCA}"`);
+  let partes = texto(TEXTO_X, 150, 'BANDA NO BANDIFY', `font-family="DM Sans" font-size="22" letter-spacing="3" fill="${MARCA}"`);
   for (const linha of linhas) {
     partes += texto(TEXTO_X, Math.round(y), linha, `font-family="Fraunces" font-size="${tamanho}" fill="${GRAFITE}"`);
     y += entre;
@@ -149,8 +149,8 @@ export function svgDaBanda(b: { titulo: string; estilos: readonly string[]; regi
 /** SVG da imagem padrão do app, usada quando não há Banda para mostrar ou a geração falha. */
 export function svgPadrao(): string {
   const quadrado = `<rect width="100" height="100" fill="${MARCA}"/>` +
-    `<text x="50" y="64" text-anchor="middle" font-family="Fraunces" font-size="44" fill="${CREME}">GR</text>`;
-  const partes = texto(TEXTO_X, 150, 'GARAGE ROCK', `font-family="DM Sans" font-size="22" letter-spacing="3" fill="${MARCA}"`) +
+    `<text x="50" y="66" text-anchor="middle" font-family="Fraunces" font-size="52" fill="${CREME}">B</text>`;
+  const partes = texto(TEXTO_X, 150, 'BANDIFY', `font-family="DM Sans" font-size="22" letter-spacing="3" fill="${MARCA}"`) +
     texto(TEXTO_X, 262, 'Ache ou forme', `font-family="Fraunces" font-size="64" fill="${GRAFITE}"`) +
     texto(TEXTO_X, 334, 'uma banda', `font-family="Fraunces" font-size="64" fill="${GRAFITE}"`) +
     texto(TEXTO_X, 410, 'Para tocar junto, ao vivo,', `font-family="DM Sans" font-size="30" fill="${SUAVE}"`) +

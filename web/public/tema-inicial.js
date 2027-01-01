@@ -1,7 +1,7 @@
 // Aplica o tema identidade Disco & Capa antes do primeiro paint (evita flash claro/escuro), compatível com CSP script-src 'self'.
 (function () {
   try {
-    var pref = localStorage.getItem('gr_tema') || 'sistema';
+    var pref = localStorage.getItem('bandify_tema') || 'sistema';
     var escuro = pref === 'escuro' || (pref !== 'claro' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     var root = document.documentElement;
     root.classList.toggle('escuro', escuro);

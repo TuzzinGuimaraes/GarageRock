@@ -1,4 +1,4 @@
-# Regras do workspace Garage Rock
+# Regras do workspace Bandify
 
 ## Commits e PRs (exceção à regra global, autorizada pelo usuário em 2026-12-07)
 

@@ -6,7 +6,7 @@ cd /trabalho
 CHAVE=/projeto/android/chave/garage-rock.keystore
 if [[ ! -f "$CHAVE" ]]; then
   keytool -genkeypair -keystore "$CHAVE" -alias garage-rock -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass "$BUBBLEWRAP_KEYSTORE_PASSWORD" -keypass "$BUBBLEWRAP_KEY_PASSWORD" -dname "CN=Garage Rock, O=Piloto" > /dev/null 2>&1
+    -storepass "$BUBBLEWRAP_KEYSTORE_PASSWORD" -keypass "$BUBBLEWRAP_KEY_PASSWORD" -dname "CN=Bandify, O=Piloto" > /dev/null 2>&1
   echo "Chave de assinatura criada em android/chave/garage-rock.keystore (guarde-a: atualizações exigem a mesma chave)."
 fi
 
