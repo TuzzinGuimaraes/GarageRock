@@ -6,7 +6,7 @@ const config = lerConfig();
 const { servidor, db } = await montarApp(config);
 
 servidor.listen(config.porta, config.host, () => {
-  console.log(`Garage Rock em http://${config.host}:${config.porta}` + (config.bancoUrl ? '' : ' (banco local PGlite em ' + config.pastaPglite + ')'));
+  console.log(`Bandify em http://${config.host}:${config.porta}` + (config.bancoUrl ? '' : ' (banco local PGlite em ' + config.pastaPglite + ')'));
 });
 
 for (const sinal of ['SIGINT', 'SIGTERM']) {

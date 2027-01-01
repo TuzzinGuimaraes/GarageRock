@@ -1,7 +1,7 @@
 // Região na tela: lista em ordem alfabética e a Região que o visitante escolheu, guardada só neste aparelho (ADR 0005).
 import { REGIOES, type Regiao } from '@shared/catalogo';
 
-const CHAVE_REGIAO_VISITANTE = 'gr_regiao_visitante';
+const CHAVE_REGIAO_VISITANTE = 'bandify_regiao_visitante';
 
 export const REGIOES_ALFABETICAS: Regiao[] = [...REGIOES].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 

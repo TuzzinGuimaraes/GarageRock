@@ -110,7 +110,7 @@ export function montarEnvioAlerta(url: string, registro: RegistroErro): EnvioAle
     return {
       url,
       headers: { 'content-type': 'application/json' },
-      corpo: JSON.stringify({ content: `**Garage Rock** · ${resumo}`.slice(0, 1800) })
+      corpo: JSON.stringify({ content: `**Bandify** · ${resumo}`.slice(0, 1800) })
     };
   }
   if (host === 'ntfy.sh' || host.endsWith('.ntfy.sh')) {
@@ -118,7 +118,7 @@ export function montarEnvioAlerta(url: string, registro: RegistroErro): EnvioAle
       url,
       headers: {
         'content-type': 'text/plain; charset=utf-8',
-        Title: `Garage Rock · [${registro.origem}]`,
+        Title: `Bandify · [${registro.origem}]`,
         Priority: 'high'
       },
       corpo: resumo
@@ -128,7 +128,7 @@ export function montarEnvioAlerta(url: string, registro: RegistroErro): EnvioAle
     url,
     headers: { 'content-type': 'application/json' },
     corpo: JSON.stringify({
-      app: 'garage-rock',
+      app: 'bandify',
       origem: registro.origem,
       assinatura: registro.assinatura,
       rota: registro.rota,

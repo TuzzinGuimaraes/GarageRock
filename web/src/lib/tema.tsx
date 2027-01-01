@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 export type PreferenciaTema = 'sistema' | 'claro' | 'escuro';
 export type TemaEfetivo = 'claro' | 'escuro';
 
-const CHAVE = 'gr_tema';
+const CHAVE = 'bandify_tema';
 
 function lerPreferencia(): PreferenciaTema {
   try {

@@ -448,7 +448,7 @@ export function registrarJornadas(desktop: boolean) {
     const duda = await pessoa();
     await publicarPelaApi({ email: 'caio@exemplo.com', nome: 'Caio', titulo: 'Jazz de Ceilândia', regiao: 'Ceilândia' });
     await duda.goto(base + '/mural');
-    await duda.getByRole('region', { name: 'Sobre o Garage Rock' }).waitFor();
+    await duda.getByRole('region', { name: 'Sobre o Bandify' }).waitFor();
 
     // visitante: sem Região, a Banda mais nova vem primeiro; escolhendo a Região, a da mesma Região sobe e nada some
     const primeiroCartao = async () => (await duda.locator('a[href^="/anuncio/"]').first().textContent())!;
@@ -1300,7 +1300,7 @@ export function registrarJornadas(desktop: boolean) {
       assert.ok(caminho, 'arquivo .ics baixado deve ter caminho em disco');
       const conteudoIcs = readFileSync(caminho, 'utf8');
       assert.match(conteudoIcs, /BEGIN:VCALENDAR\r\n/);
-      assert.match(conteudoIcs, /UID:ensaio-\d+@garage-rock\r\n/);
+      assert.match(conteudoIcs, /UID:ensaio-\d+@bandify\r\n/);
       assert.match(conteudoIcs, /RRULE:FREQ=WEEKLY\r\n/);
       assert.match(conteudoIcs, /SUMMARY:Garagem do Beto — Ensaio de sexta\r\n/);
 

@@ -133,7 +133,7 @@ test('secretaria importa alunos via CSV (lote parcial + 7 dias), monta Banda fec
     gestPage.waitForEvent('download'),
     dlgRes.getByRole('button', { name: 'Baixar CSV de credenciais' }).click()
   ]);
-  assert.equal(downloadCred.suggestedFilename(), 'credenciais-alunos-garage-rock.csv');
+  assert.equal(downloadCred.suggestedFilename(), 'credenciais-alunos-bandify.csv');
   await dlgRes.getByRole('button', { name: 'Já salvei, fechar' }).click();
   await dlgRes.waitFor({ state: 'detached' });
 

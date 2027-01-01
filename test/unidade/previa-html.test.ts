@@ -15,16 +15,16 @@ describe('web/index.html e prévia padrão', () => {
   const htmlReal = readFileSync(INDEX_HTML, 'utf8');
 
   it('inclui metatags og: e twitter:card padrão apontando para previa-padrao.png', () => {
-    expect(htmlReal).toContain('<meta property="og:site_name" content="Garage Rock" />');
+    expect(htmlReal).toContain('<meta property="og:site_name" content="Bandify" />');
     expect(htmlReal).toContain('<meta property="og:locale" content="pt_BR" />');
     expect(htmlReal).toContain('<meta property="og:type" content="website" />');
-    expect(htmlReal).toContain('<meta property="og:title" content="Garage Rock" />');
+    expect(htmlReal).toContain('<meta property="og:title" content="Bandify" />');
     expect(htmlReal).toMatch(/<meta property="og:description" content="[^"]+" \/>/);
     expect(htmlReal).toContain('<meta property="og:image" content="https://garage-rock.vercel.app/previa-padrao.png" />');
     expect(htmlReal).toContain('<meta property="og:image:type" content="image/png" />');
     expect(htmlReal).toContain('<meta property="og:image:width" content="1200" />');
     expect(htmlReal).toContain('<meta property="og:image:height" content="630" />');
-    expect(htmlReal).toContain('<meta property="og:image:alt" content="Garage Rock" />');
+    expect(htmlReal).toContain('<meta property="og:image:alt" content="Bandify" />');
     expect(htmlReal).toContain('<meta name="twitter:card" content="summary_large_image" />');
   });
 
@@ -40,8 +40,8 @@ describe('web/index.html e prévia padrão', () => {
         versao: '3'
       },
       'anuncio',
-      'https://garage-rock.vercel.app',
-      'https://garage-rock.vercel.app/anuncio/42'
+      'https://bandify.vercel.app',
+      'https://bandify.vercel.app/anuncio/42'
     );
 
     const resultado = comMetas(htmlReal, metas);
@@ -65,7 +65,7 @@ describe('web/index.html e prévia padrão', () => {
     expect(contarMeta(resultado, 'name', 'description')).toBe(1);
     expect(contarMeta(resultado, 'name', 'twitter:card')).toBe(1);
     expect(resultado).toContain('<meta property="og:title" content="Os Ruídos" />');
-    expect(resultado).toContain('<meta property="og:image" content="https://garage-rock.vercel.app/api/anuncios/42/imagem.png?v=3" />');
+    expect(resultado).toContain('<meta property="og:image" content="https://bandify.vercel.app/api/anuncios/42/imagem.png?v=3" />');
     expect(resultado).not.toContain('previa-padrao.png');
   });
 });

@@ -39,7 +39,7 @@ describe('compartilhar Ensaio no WhatsApp', () => {
   it('monta resumo com Banda, título, data/hora, duração, local, itens pendentes da Pauta e link, sem Pós-ensaio nem concluídos', () => {
     const resumo = resumoEnsaioParaCompartilhar(
       criarEnsaio(),
-      'https://garage-rock.vercel.app/',
+      'https://bandify.vercel.app/',
       { fuso: FUSO_BRASILIA }
     );
 
@@ -50,7 +50,7 @@ describe('compartilhar Ensaio no WhatsApp', () => {
     expect(resumo).toContain('Estúdio 404, Asa Norte');
     expect(resumo).toContain('Passar música nova');
     expect(resumo).toContain('Definir setlist');
-    expect(resumo).toContain('https://garage-rock.vercel.app/ensaios?ensaio=77');
+    expect(resumo).toContain('https://bandify.vercel.app/ensaios?ensaio=77');
 
     // Nunca inclui notas privadas de Pós-ensaio nem itens já concluídos da Pauta.
     expect(resumo).not.toContain('SEGREDO POS ENSAIO PRIVADO');
@@ -60,17 +60,17 @@ describe('compartilhar Ensaio no WhatsApp', () => {
   it('omite linha de local e seção de Pauta quando não existem', () => {
     const resumo = resumoEnsaioParaCompartilhar(
       criarEnsaio({ localTexto: '   ', notas: [] }),
-      'https://garage-rock.vercel.app',
+      'https://bandify.vercel.app',
       { fuso: FUSO_BRASILIA }
     );
 
     expect(resumo).not.toContain('Local:');
     expect(resumo).not.toContain('Pauta:');
-    expect(resumo).toContain('https://garage-rock.vercel.app/ensaios?ensaio=77');
+    expect(resumo).toContain('https://bandify.vercel.app/ensaios?ensaio=77');
   });
 
   it('usa o fuso atual (UTC no runner) quando nenhum fuso é passado', () => {
-    const resumo = resumoEnsaioParaCompartilhar(criarEnsaio(), 'https://garage-rock.vercel.app');
+    const resumo = resumoEnsaioParaCompartilhar(criarEnsaio(), 'https://bandify.vercel.app');
     expect(resumo).toContain('Sáb, 19 dez · 22:00');
   });
 
@@ -84,7 +84,7 @@ describe('adicionar Ensaio à agenda (Google Agenda e .ics)', () => {
   const AGORA_MS = Date.UTC(2026, 11, 11, 15, 30, 0);
 
   it('monta URL do Google Agenda com datas UTC, título, local, detalhes sem Pós-ensaio e sem RRULE em ensaio avulso', () => {
-    const href = urlGoogleAgenda(criarEnsaio({ duracaoMin: 90 }), 'https://garage-rock.vercel.app/');
+    const href = urlGoogleAgenda(criarEnsaio({ duracaoMin: 90 }), 'https://bandify.vercel.app/');
     const u = new URL(href);
 
     expect(u.origin + u.pathname).toBe('https://calendar.google.com/calendar/render');
@@ -96,13 +96,13 @@ describe('adicionar Ensaio à agenda (Google Agenda e .ics)', () => {
 
     const details = u.searchParams.get('details') ?? '';
     expect(details).toContain('Passar música nova');
-    expect(details).toContain('https://garage-rock.vercel.app/ensaios?ensaio=77');
+    expect(details).toContain('https://bandify.vercel.app/ensaios?ensaio=77');
     expect(details).not.toContain('SEGREDO POS ENSAIO PRIVADO');
     expect(details).not.toContain('Afinar caixa');
   });
 
   it('inclui recur=RRULE:FREQ=WEEKLY no Google Agenda quando repete é true e omite location quando vazio', () => {
-    const href = urlGoogleAgenda(criarEnsaio({ repete: true, localTexto: '' }), 'https://garage-rock.vercel.app');
+    const href = urlGoogleAgenda(criarEnsaio({ repete: true, localTexto: '' }), 'https://bandify.vercel.app');
     const u = new URL(href);
 
     expect(u.searchParams.get('recur')).toBe('RRULE:FREQ=WEEKLY');
@@ -120,7 +120,7 @@ describe('adicionar Ensaio à agenda (Google Agenda e .ics)', () => {
       ]
     });
 
-    const ics = gerarIcsEnsaio(ensaioEspecial, 'https://garage-rock.vercel.app', AGORA_MS);
+    const ics = gerarIcsEnsaio(ensaioEspecial, 'https://bandify.vercel.app', AGORA_MS);
 
     expect(ics.endsWith('\r\n')).toBe(true);
     // Nenhuma quebra de linha solta sem CR antes.
@@ -130,25 +130,25 @@ describe('adicionar Ensaio à agenda (Google Agenda e .ics)', () => {
     expect(linhas).toContain('BEGIN:VCALENDAR');
     expect(linhas).toContain('VERSION:2.0');
     expect(linhas).toContain('BEGIN:VEVENT');
-    expect(linhas).toContain('UID:ensaio-91@garage-rock');
+    expect(linhas).toContain('UID:ensaio-91@bandify');
     expect(linhas).toContain('DTSTAMP:20261211T153000Z');
     expect(linhas).toContain('DTSTART:20261219T220000Z');
     expect(linhas).toContain('DTEND:20261220T000000Z');
     expect(linhas).toContain('SUMMARY:Os Ruídos — Ensaio\\; som\\, teste\\\\final');
     expect(linhas).toContain('LOCATION:Sala 2\\, Bloco B\\; Asa Sul\\nSubsolo');
-    expect(linhas).toContain('URL:https://garage-rock.vercel.app/ensaios?ensaio=91');
+    expect(linhas).toContain('URL:https://bandify.vercel.app/ensaios?ensaio=91');
     expect(linhas).toContain('END:VEVENT');
     expect(linhas).toContain('END:VCALENDAR');
     expect(linhas.some(l => l.startsWith('RRULE:'))).toBe(false);
 
     const linhaDesc = linhas.find(l => l.startsWith('DESCRIPTION:')) ?? '';
     expect(linhaDesc).toContain('Música A\\, B\\; parte\\\\1');
-    expect(linhaDesc).toContain('https://garage-rock.vercel.app/ensaios?ensaio=91');
+    expect(linhaDesc).toContain('https://bandify.vercel.app/ensaios?ensaio=91');
     expect(linhaDesc).not.toContain('Nota privada');
   });
 
   it('inclui RRULE:FREQ=WEEKLY no .ics somente quando repete é true', () => {
-    const ics = gerarIcsEnsaio(criarEnsaio({ repete: true, localTexto: '' }), 'https://garage-rock.vercel.app', AGORA_MS);
+    const ics = gerarIcsEnsaio(criarEnsaio({ repete: true, localTexto: '' }), 'https://bandify.vercel.app', AGORA_MS);
     const linhas = ics.replace(/\r\n /g, '').split('\r\n');
 
     expect(linhas).toContain('RRULE:FREQ=WEEKLY');
@@ -165,7 +165,7 @@ describe('adicionar Ensaio à agenda (Google Agenda e .ics)', () => {
           { id: 1, autorId: 1, autorNome: 'Ana', momento: 'pauta', texto: itemLongo, concluido: false, criadoEm: INICIO_MS }
         ]
       }),
-      'https://garage-rock.vercel.app',
+      'https://bandify.vercel.app',
       AGORA_MS
     );
 

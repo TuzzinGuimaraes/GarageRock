@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Gera o APK oficial (Trusted Web Activity) que abre o site do Garage Rock. Sem lojas.
-# Uso: DOMINIO=garage-rock.vercel.app npm run apk
+# Gera o APK oficial (Trusted Web Activity) que abre o site do Bandify. Sem lojas.
+# Uso: DOMINIO=bandify.vercel.app npm run apk
 #   DOMINIO        domínio HTTPS onde o app está publicado (sem https://)          [obrigatório]
 #   ANDROID_PACKAGE identificador do app (padrão: domínio invertido + .twa)
 #   APK_VERSAO     número inteiro da versão; aumente a cada nova distribuição (padrão: 1)
@@ -8,7 +8,7 @@
 # sem ela não é possível publicar atualizações do mesmo app.
 set -euo pipefail
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
-: "${DOMINIO:?Defina DOMINIO, por exemplo: DOMINIO=garage-rock.vercel.app npm run apk}"
+: "${DOMINIO:?Defina DOMINIO, por exemplo: DOMINIO=bandify.vercel.app npm run apk}"
 DOMINIO="${DOMINIO#https://}"; DOMINIO="${DOMINIO%%/*}"
 padrao="$(echo "$DOMINIO" | awk -F. '{for(i=NF;i>0;i--) printf "%s%s", $i, (i>1?".":"")}' | tr -c 'a-zA-Z0-9.\n' '_')"
 PACOTE="${ANDROID_PACKAGE:-$padrao.twa}"

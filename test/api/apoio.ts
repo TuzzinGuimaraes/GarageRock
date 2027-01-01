@@ -74,7 +74,7 @@ export async function iniciar({
     pendentes.add(q);
     return q;
   };
-  const config = { ...lerConfig(env), android: { pacote: 'br.app.garagerock.twa', impressoes: ['AA:BB'] } };
+  const config = { ...lerConfig(env), android: { pacote: 'br.app.bandify.twa', impressoes: ['AA:BB'] } };
   const observabilidade = criarObservabilidade({
     db,
     agora,

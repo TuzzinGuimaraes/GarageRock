@@ -22,7 +22,7 @@ import { MuralPage } from './MuralPage.tsx';
 const JANELA_POS_MS = 4 * 86_400_000;
 
 function dispensadosSalvos(): number[] {
-  try { return JSON.parse(localStorage.getItem('gr_pos_dispensados') || '[]') as number[]; } catch { return []; }
+  try { return JSON.parse(localStorage.getItem('bandify_pos_dispensados') || '[]') as number[]; } catch { return []; }
 }
 
 export function InicioPage() {
@@ -99,7 +99,7 @@ function InicioAutenticado({ intencao, ehMenor }: { intencao: Intencao | null; e
   const dispensarPos = (id: number) => {
     const novos = [...new Set([...dispensados, id])];
     setDispensados(novos);
-    try { localStorage.setItem('gr_pos_dispensados', JSON.stringify(novos)); } catch { /* noop */ }
+    try { localStorage.setItem('bandify_pos_dispensados', JSON.stringify(novos)); } catch { /* noop */ }
   };
 
   const notaMut = useMutation({

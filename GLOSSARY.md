@@ -1,6 +1,6 @@
-# Garage Rock
+# Bandify
 
-Glossário do domínio: os termos que o código, a interface e as conversas sobre o projeto usam. O Garage Rock ajuda bandas a se organizarem (ensaios, presença, anotações) e ajuda músicos de qualquer nível, sobretudo quem está começando, a achar ou formar banda para tocar presencialmente. O idioma do domínio é o português. Para o porquê das decisões, leia `docs/adr/`.
+Glossário do domínio: os termos que o código, a interface e as conversas sobre o projeto usam. O Bandify ajuda bandas a se organizarem (ensaios, presença, anotações) e ajuda músicos de qualquer nível, sobretudo quem está começando, a achar ou formar banda para tocar presencialmente. O idioma do domínio é o português. Para o porquê das decisões, leia `docs/adr/`.
 
 ## Banda
 
@@ -32,7 +32,7 @@ Link que o Líder compartilha para qualquer pessoa entrar na Banda como Integran
 _Avoid_: convite da banda
 
 **Prévia**:
-O cartão que o WhatsApp mostra quando alguém compartilha o Anúncio ou o Link da banda: nome, estilos, Região, Vagas abertas e uma imagem com a capa da Banda. Banda removida ou de Líder suspenso, e Anúncio fora do Mural, mostram só o Garage Rock.
+O cartão que o WhatsApp mostra quando alguém compartilha o Anúncio ou o Link da banda: nome, estilos, Região, Vagas abertas e uma imagem com a capa da Banda. Banda removida ou de Líder suspenso, e Anúncio fora do Mural, mostram só o Bandify.
 _Avoid_: preview, card
 
 ## Procura
@@ -138,7 +138,7 @@ Aviso de Vaga nova para quem ligou "Avise-me de vagas" no perfil: chega quando a
 _Avoid_: match, recomendação
 
 **Admin**:
-Pessoa da equipe do Garage Rock que cadastra Escolas parceiras, atua como supergestor multi-escola em `/escola`, modera Denúncias e gera Senhas temporárias.
+Pessoa da equipe do Bandify que cadastra Escolas parceiras, atua como supergestor multi-escola em `/escola`, modera Denúncias e gera Senhas temporárias.
 _Avoid_: moderador
 
 **Denúncia**:
@@ -151,7 +151,7 @@ Impede que outra conta entre em contato com quem bloqueou, em qualquer Anúncio.
 Senha que o Admin ou um Gestor da escola (apenas para Alunos vinculados à sua escola) gera para primeiro acesso ou recuperação. Vale uma vez, encerra as outras sessões e obriga a definir uma senha nova: 7 dias no primeiro acesso cadastrado pela escola e 30 minutos na recuperação de conta existente.
 
 **Escola parceira**:
-Escola de música parceira do Garage Rock, cadastrada pelo Admin, com equipe própria de Gestores, Alunos vinculados, Salas de ensaio e painel web dedicado (`/escola`).
+Escola de música parceira do Bandify, cadastrada pelo Admin, com equipe própria de Gestores, Alunos vinculados, Salas de ensaio e painel web dedicado (`/escola`).
 _Avoid_: cliente, organização
 
 **Gestor da escola**:

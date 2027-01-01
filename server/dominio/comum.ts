@@ -4,7 +4,7 @@ import { proibido } from '../erros.js';
 import type { ContextoSessao } from './contas.js';
 
 /** Garante que a sessão pertence a um Admin (papel === 'admin'). */
-export function exigirAdmin(ctx: ContextoSessao | null, mensagem = 'Área restrita à equipe do Garage Rock.'): void {
+export function exigirAdmin(ctx: ContextoSessao | null, mensagem = 'Área restrita à equipe do Bandify.'): void {
   if (ctx?.usuario?.papel !== 'admin') throw proibido(mensagem);
 }
 

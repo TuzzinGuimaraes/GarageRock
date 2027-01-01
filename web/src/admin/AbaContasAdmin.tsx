@@ -187,7 +187,7 @@ export function AbaContasAdmin() {
         <>
           <div className="hidden overflow-x-auto rounded-xl border border-borda bg-superficie md:block">
             <table className="w-full border-collapse text-left text-[0.86rem]">
-              <caption className="sr-only">Contas cadastradas no Garage Rock</caption>
+              <caption className="sr-only">Contas cadastradas no Bandify</caption>
               <thead>
                 <tr className="border-b border-borda bg-alta text-[0.75rem] font-bold uppercase tracking-wider text-suave">
                   <th scope="col" className="px-4 py-3">Conta</th>

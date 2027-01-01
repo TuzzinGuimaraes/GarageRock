@@ -84,13 +84,13 @@ describe('observabilidade: sanitização, normalização e formatação', () => 
     expect(discord.headers['content-type']).toBe('application/json');
     expect(JSON.parse(discord.corpo).content).toContain('Banco fora');
 
-    const ntfy = montarEnvioAlerta('https://ntfy.sh/garagerock-alertas', reg);
+    const ntfy = montarEnvioAlerta('https://ntfy.sh/bandify-alertas', reg);
     expect(ntfy.headers['content-type']).toContain('text/plain');
     expect(ntfy.headers.Title).toContain('servidor');
     expect(ntfy.corpo).toContain('Banco fora');
 
     const generico = montarEnvioAlerta('https://hooks.exemplo.com/erros', reg);
     expect(generico.headers['content-type']).toBe('application/json');
-    expect(JSON.parse(generico.corpo)).toMatchObject({ app: 'garage-rock', origem: 'servidor', ocorrencias: 4 });
+    expect(JSON.parse(generico.corpo)).toMatchObject({ app: 'bandify', origem: 'servidor', ocorrencias: 4 });
   });
 });

@@ -98,12 +98,12 @@ const NOME_PERIGOSO = 'Os <Ruídos> & "o" Gama';
 const NOME_ESCAPADO = 'Os &lt;Ruídos&gt; &amp; &quot;o&quot; Gama';
 
 function conferirGenericas(m: Record<string, string>, html: string, url: string) {
-  assert.equal(m['og:title'], 'Garage Rock');
+  assert.equal(m['og:title'], 'Bandify');
   assert.match(m['og:description'], /banda/);
   assert.equal(m['og:image'], `${app.base}/previa-padrao.png`);
   assert.equal(m['og:url'], url);
   assert.equal(m['twitter:card'], 'summary_large_image');
-  assert.match(html, /<title>Garage Rock<\/title>/);
+  assert.match(html, /<title>Bandify<\/title>/);
 }
 
 test('prévia do Anúncio: o HTML do app traz og: com nome, estilos, Região e Vagas abertas, com o texto escapado', async () => {
@@ -111,7 +111,7 @@ test('prévia do Anúncio: o HTML do app traz og: com nome, estilos, Região e V
   const { html, m, r } = await paginaDoApp(`/anuncio/${banda.id}`);
   assert.equal(html.includes('<Ruídos>'), false);
   assert.equal(m['og:title'], NOME_ESCAPADO);
-  assert.match(html, /<title>Garage Rock<\/title>/, 'o título da aba continua o do app');
+  assert.match(html, /<title>Bandify<\/title>/, 'o título da aba continua o do app');
   assert.equal(m['og:description'], 'Rock, Indie · Gama · Procura Voz e Bateria');
   assert.equal(m.description, m['og:description']);
   assert.match(m['og:image'], new RegExp(`^${app.base}/api/anuncios/${banda.id}/imagem\\.png\\?v=[\\w-]+$`));
@@ -124,7 +124,7 @@ test('prévia do Anúncio: o HTML do app traz og: com nome, estilos, Região e V
 
   // O resto do app continua estático: outra rota recebe o index.html com a Prévia padrão do app (sem dados da Banda).
   const mural = await paginaDoApp('/mural');
-  assert.equal(mural.m['og:title'], 'Garage Rock');
+  assert.equal(mural.m['og:title'], 'Bandify');
   assert.equal(mural.m['og:image'], 'https://garage-rock.vercel.app/previa-padrao.png');
 });
 

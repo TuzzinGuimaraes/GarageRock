@@ -212,7 +212,7 @@ finish() {
 # Replace the example below. Set TOTAL_STAGES to match the stages you write.
 # ──────────────────────────────────────────────────────────────────────────
 #
-# Publicação do Garage Rock: Neon (banco) → Vercel (app + API) → APK → UptimeRobot.
+# Publicação do Bandify: Neon (banco) → Vercel (app + API) → APK → UptimeRobot.
 # Uso: bash scripts/assistente-publicacao.sh   (na raiz do projeto)
 # Os valores ficam em .env.producao (fora do Git e da Vercel). Pode parar e rodar de novo:
 # o que já foi salvo vira o padrão de cada pergunta.
@@ -245,7 +245,7 @@ conferir() {
   warn "sem a resposta esperada em $url"; return 1
 }
 
-banner "Publicar o Garage Rock (Neon + Vercel + APK + UptimeRobot)"
+banner "Publicar o Bandify (Neon + Vercel + APK + UptimeRobot)"
 
 # ── 1 ─────────────────────────────────────────────────────────────────────
 stage "Conferir as ferramentas"
@@ -261,7 +261,7 @@ pause
 stage "Neon: criar o projeto e copiar a conexão do dono"
 note "Docs: https://neon.com/docs/connect/connect-from-any-app"
 open_url "https://console.neon.tech/app/projects"
-step "Crie um projeto (New Project): nome garage-rock, Postgres 17 ou mais novo, região AWS São Paulo (sa-east-1)."
+step "Crie um projeto (New Project): nome bandify, Postgres 17 ou mais novo, região AWS São Paulo (sa-east-1)."
 step "No projeto, clique em Connect (barra do console)."
 step "Desligue o botão Connection pooling (queremos a conexão direta, sem '-pooler' no host)."
 step "Com o papel dono (o padrão, ex.: neondb_owner), copie a connection string."
@@ -325,7 +325,7 @@ pause
 stage "Vercel: entrar e criar o projeto"
 note "Docs: https://vercel.com/docs/cli/link"
 say "A Vercel CLI vai pedir login no navegador e depois perguntar sobre o projeto."
-step "Quando perguntar o nome do projeto, use garage-rock. O domínio será garage-rock.vercel.app (ou com sufixo, se já existir)."
+step "Quando perguntar o nome do projeto, use bandify. O domínio será bandify.vercel.app (ou com sufixo, se já existir)."
 step "Se perguntar sobre configurações de build, aceite as do vercel.json."
 pause "Enter para abrir o login da Vercel"
 $VERCEL login || warn "login não concluído"
@@ -349,7 +349,7 @@ if confirm "Publicar em produção agora?"; then
   $VERCEL deploy --prod --yes || warn "deploy falhou; veja a saída acima"
 fi
 step "Na saída acima (ou em Project › Settings › Domains), veja o domínio de produção."
-ask DOMINIO "Domínio de produção, sem https:// (ex.: garage-rock.vercel.app):"
+ask DOMINIO "Domínio de produção, sem https:// (ex.: bandify.vercel.app):"
 DOMINIO="${DOMINIO#https://}"; DOMINIO="${DOMINIO%%/*}"
 write_env DOMINIO "$DOMINIO"
 conferir "https://$DOMINIO/api/ping" '"ok":true' || true

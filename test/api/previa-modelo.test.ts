@@ -24,7 +24,7 @@ test('sem dist/, um deploy que responde mal dá o modelo mínimo, que leva ao ap
   status = 500;
   const html = await lerModeloDoApp('/caminho/que/nao/existe', origem);
   assert.match(html, /<div id="root"><\/div>/);
-  assert.match(html, /Abrir o Garage Rock/);
+  assert.match(html, /Abrir o Bandify/);
 });
 
 test('sem dist/, o modelo vem do /index.html do deploy e fica na memória', async () => {

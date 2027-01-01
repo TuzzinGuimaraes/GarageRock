@@ -1,4 +1,4 @@
-# Padrões de código do Garage Rock
+# Padrões de código do Bandify
 
 Fonte do eixo **Standards** da skill `code-review`. Aqui ficam só regras de julgamento; o que o CI já cobra (`.github/workflows/ci.yml`: typecheck, build, testes de API e E2E) não vira achado de revisão. Cada regra aponta para a decisão que a sustenta. Se a regra e o ADR divergirem, vale o ADR.
 

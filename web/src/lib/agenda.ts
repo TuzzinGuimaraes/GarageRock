@@ -119,11 +119,11 @@ export function gerarIcsEnsaio(ensaio: Ensaio, origem: string, agoraMs = Date.no
   const linhas: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Garage Rock//Ensaios//PT-BR',
+    'PRODID:-//Bandify//Ensaios//PT-BR',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:ensaio-${ensaio.id}@garage-rock`,
+    `UID:ensaio-${ensaio.id}@bandify`,
     `DTSTAMP:${formatarUtcIcs(agoraMs)}`,
     `DTSTART:${inicio}`,
     `DTEND:${fim}`,

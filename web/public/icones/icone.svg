@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Ícone do Garage Rock na direção Disco & Capa (ticket 17): capa quadrada na frente de um disco, sem texto. -->
+  <!-- Ícone do Bandify na direção Disco & Capa (ticket 17): capa quadrada na frente de um disco, sem texto. -->
   <rect width="512" height="512" rx="96" fill="#1C1B1F"/>
   <g transform="translate(256 256) scale(1.1) translate(-256 -256)">
   <circle cx="318" cy="256" r="150" fill="#2B2A2E"/>
